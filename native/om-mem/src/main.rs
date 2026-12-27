@@ -15,6 +15,7 @@
 mod chain;
 mod dump;
 mod json;
+mod kmod;
 mod maps;
 mod reader;
 mod scan;
@@ -109,6 +110,13 @@ fn address(spec: &str, modules: &[maps::Module]) -> u64 {
 }
 
 fn open(pid: i32) -> (ProcReader, Vec<maps::Region>) {
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some(regions) = km.maps(pid) {
+            if let Ok(reader) = ProcReader::open(pid) {
+                return (reader, regions);
+            }
+        }
+    }
     let reader = ProcReader::open(pid).unwrap_or_else(|e| fail(&format!("process {pid}: {e}")));
     if reader.how() == "none" {
         fail("the memory of that process cannot be read (no root?)");
@@ -154,11 +162,21 @@ fn cmd_modules(args: &Args) {
 }
 
 fn cmd_read(args: &Args) {
-    let (reader, regions) = open(args.pid());
+    let pid = args.pid();
+    let (reader, regions) = open(pid);
     let modules = maps::modules(&regions);
     let at = address(args.need("addr"), &modules);
     let size = args.num("size", 64).min(1 << 20) as usize;
-    let bytes = reader::read_vec(&reader, at, size);
+    let (bytes, how) = match kmod::KmodClient::open_if_available().and_then(|km| {
+        let mut buf = vec![0u8; size];
+        km.read_at(pid, at, &mut buf).map(|n| {
+            buf.truncate(n);
+            buf
+        })
+    }) {
+        Some(b) => (b, "kmod"),
+        None => (reader::read_vec(&reader, at, size), reader.how()),
+    };
     if bytes.is_empty() {
         fail("nothing could be read there (the page is not present)");
     }
@@ -166,7 +184,7 @@ fn cmd_read(args: &Args) {
         "{{\"address\":{at},\"read\":{},\"hex\":{},\"how\":{}}}",
         bytes.len(),
         quote(&hex(&bytes)),
-        quote(reader.how())
+        quote(how)
     );
 }
 
@@ -226,15 +244,26 @@ fn cmd_string(args: &Args) {
 }
 
 fn cmd_scan(args: &Args) {
-    let (reader, regions) = open(args.pid());
-    let pagemap = Pagemap::open(args.pid());
+    let pid = args.pid();
+    let (reader, regions) = open(pid);
+    let pagemap = Pagemap::open(pid);
     let pattern = scan::Pattern::parse(args.need("pattern")).unwrap_or_else(|e| fail(&e));
     let sel = scan::Where {
         writable_only: args.num("writable", 1) != 0,
         include_file_backed: args.num("files", 0) != 0,
     };
     let limit = args.num("limit", 1000).min(100_000) as usize;
-    let hits = scan::scan(&reader, &pagemap, &regions, &pattern, &sel, limit);
+    let kmod_hits = if !sel.include_file_backed && pattern.len() <= kmod::MAX_PAT {
+        let perms = kmod::VMA_READ | if sel.writable_only { kmod::VMA_WRITE } else { 0 };
+        kmod::KmodClient::open_if_available()
+            .and_then(|km| km.scan(pid, pattern.raw_bytes(), pattern.raw_mask(), perms, limit))
+    } else {
+        None
+    };
+    let (hits, how) = match kmod_hits {
+        Some(h) => (h, "kmod"),
+        None => (scan::scan(&reader, &pagemap, &regions, &pattern, &sel, limit), reader.how()),
+    };
     let modules = maps::modules(&regions);
     let list: Vec<String> = hits
         .iter()
@@ -243,11 +272,12 @@ fn cmd_scan(args: &Args) {
             None => format!("{{\"address\":{a}}}"),
         })
         .collect();
-    println!("{{\"found\":{},\"hits\":[{}],\"how\":{}}}", hits.len(), list.join(","), quote(reader.how()));
+    println!("{{\"found\":{},\"hits\":[{}],\"how\":{}}}", hits.len(), list.join(","), quote(how));
 }
 
 fn cmd_chain(args: &Args) {
-    let (reader, regions) = open(args.pid());
+    let pid = args.pid();
+    let (reader, regions) = open(pid);
     let modules = maps::modules(&regions);
     let base = address(args.need("base"), &modules);
     let offsets: Vec<i64> = args
@@ -256,6 +286,21 @@ fn cmd_chain(args: &Args) {
         .filter(|s| !s.trim().is_empty())
         .map(|s| parse_i64(s).unwrap_or_else(|| fail(&format!("offset \"{s}\" is not a number"))))
         .collect();
+    if let Some((ok, final_addr, done)) = kmod::KmodClient::open_if_available()
+        .and_then(|km| km.chain(pid, base, &offsets, 8))
+    {
+        if ok {
+            let in_module = maps::module_at(&modules, final_addr)
+                .map(|m| format!(",\"module\":{},\"offset\":{}", quote(m.name()), final_addr - m.base))
+                .unwrap_or_default();
+            println!(
+                "{{\"resolved\":true,\"address\":{final_addr}{in_module},\"steps_done\":{done},\"how\":\"kmod\"}}"
+            );
+        } else {
+            println!("{{\"resolved\":false,\"steps_done\":{done},\"how\":\"kmod\"}}");
+        }
+        return;
+    }
     let r = chain::resolve(&reader, base, &offsets);
     let steps: Vec<String> = r
         .steps

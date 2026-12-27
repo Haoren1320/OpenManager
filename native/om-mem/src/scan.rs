@@ -50,6 +50,14 @@ impl Pattern {
         self.bytes.len()
     }
 
+    pub fn raw_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn raw_mask(&self) -> &[bool] {
+        &self.mask
+    }
+
     /// Does the pattern sit at the start of `window`?
     fn matches(&self, window: &[u8]) -> bool {
         window.len() >= self.bytes.len()
