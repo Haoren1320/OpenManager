@@ -59,6 +59,7 @@ class SettingsDatabaseActivity : AppActivity() {
     private lateinit var tabs: LinearLayout
     private lateinit var search: EditText
     private lateinit var notice: View
+    private lateinit var noticeText: TextView
     private lateinit var progress: ProgressBar
     private lateinit var empty: TextView
     private lateinit var addItem: MenuItem
@@ -66,7 +67,8 @@ class SettingsDatabaseActivity : AppActivity() {
 
     private var tab = SettingsList.NAMESPACES.first()
     private var rows = emptyList<SettingsDatabase.Row>()
-    private var canWrite = false
+    /** The tables that can be changed now. */
+    private var writable = emptySet<String>()
     private var loadJob: Job? = null
     private val shizukuListener: () -> Unit = { runOnUiThread { if (isUiAlive) load() } }
 
@@ -138,7 +140,8 @@ class SettingsDatabaseActivity : AppActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = box(palette.cardBg)
-            addView(text(13f, palette.textPrimary).apply { setText(R.string.om_sdb_read_only) })
+            noticeText = text(13f, palette.textPrimary)
+            addView(noticeText)
             addView(LinearLayout(context).apply {
                 setPadding(0, dp(10), 0, 0)
                 addView(OmToolUi.pill(context, palette, getString(R.string.running_apps_action_request_root), true) { askRoot() })
@@ -213,16 +216,31 @@ class SettingsDatabaseActivity : AppActivity() {
         progress.isVisible = rows.isEmpty()
         empty.isVisible = false
         loadJob = lifecycleScope.launch {
-            val (loaded, writable) = withContext(Dispatchers.IO) {
-                (if (tab == TAB_CHANGED) database.listChanged() else database.list(tab)) to database.canWrite
+            val (loaded, tables, isPartial) = withContext(Dispatchers.IO) {
+                Triple(
+                    if (tab == TAB_CHANGED) database.listChanged() else database.list(tab),
+                    database.writableNamespaces(), database.isPartial
+                )
             }
             rows = loaded
-            canWrite = writable
+            writable = tables
             progress.isVisible = false
-            notice.isVisible = !writable
-            addItem.isVisible = writable && tab != TAB_CHANGED
+            showNotice(
+                if (tab == TAB_CHANGED) SettingsAccess.notice(loaded.mapTo(mutableSetOf()) { it.namespace }, tables, false)
+                else SettingsAccess.notice(setOf(tab), tables, isPartial)
+            )
+            addItem.isVisible = tab in tables
             filter()
             onLoaded?.invoke()
+        }
+    }
+
+    private fun showNotice(kind: SettingsAccess.Notice) {
+        notice.isVisible = kind != SettingsAccess.Notice.NONE
+        when (kind) {
+            SettingsAccess.Notice.READ_ONLY -> noticeText.setText(R.string.om_sdb_read_only)
+            SettingsAccess.Notice.PARTIAL -> noticeText.setText(R.string.om_sdb_partial)
+            SettingsAccess.Notice.NONE -> Unit
         }
     }
 
@@ -295,7 +313,7 @@ class SettingsDatabaseActivity : AppActivity() {
     // region Changing a setting
 
     private fun showEdit(row: SettingsDatabase.Row) {
-        if (!canWrite) {
+        if (row.namespace !in writable) {
             showMenu(row)
             return
         }
@@ -356,7 +374,7 @@ class SettingsDatabaseActivity : AppActivity() {
             R.string.om_dex_copy_name to { copy(row.name) },
             R.string.om_sdb_copy_value to { copy(row.value.orEmpty()) }
         )
-        if (canWrite) {
+        if (row.namespace in writable) {
             actions.add(0, R.string.edit to { showEdit(row) })
             database.original(row.namespace, row.name)?.let { original ->
                 actions += R.string.om_backup_restore to { write(row.namespace, row.name, original.value) }

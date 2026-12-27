@@ -89,7 +89,7 @@ class OmCodeLanguage(
             }
         }
         before.append(content.getLine(line), 0, column)
-        val suggestions = if (OmCompletionProvider.hasOwnRules(language)) OmCompletionProvider.suggest(before, language)
+        val suggestions = if (OmCompletionProvider.hasOwnRules(language)) OmCompletionProvider.suggest(before, language, nearbyLines(content, line))
         else if (OmCompletionProvider.wordPrefix(before) == null) return
         else OmCompletionProvider.suggestWords(before, language, nearbyLines(content, line))
         if (suggestions.isEmpty()) return

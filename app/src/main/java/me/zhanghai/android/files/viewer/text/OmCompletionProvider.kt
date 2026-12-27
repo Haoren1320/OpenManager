@@ -9,8 +9,9 @@ import java.util.Locale
 
 /**
  * Suggestions while typing, as MT Manager shows them (users ag14379030653050290, a875): in XML
- * (AndroidManifest.xml, layouts) tag names after `<`, `android:` attributes, and the values of an
- * attribute inside its quotes (`android:debuggable="` → `true`, `false`); in Smali directives and
+ * (AndroidManifest.xml, layouts) tag names after `<`, `android:` attributes, the values of an
+ * attribute inside its quotes (`android:debuggable="` → `true`, `false`), and between tags the
+ * tags and names a new line can go on with (Telegram #1188); in Smali directives and
  * Dalvik opcodes; in the other languages the words of the text around the cursor and the ones of
  * the language. Pure Kotlin, so the rules are unit tested; [OmCodeLanguage] turns the result into
  * the editor's completion items on the editor's completion thread.
@@ -49,10 +50,13 @@ object OmCompletionProvider {
 
     /**
      * The suggestions at the end of [textBefore] (the text before the cursor: the current line,
-     * with some lines before it for XML).
+     * with some lines before it for XML). [nearby] has the lines around, the closest first: XML
+     * takes names from them between tags, and reads them only then.
      */
-    fun suggest(textBefore: CharSequence, language: SyntaxLanguage): List<Suggestion> = when (language) {
-        SyntaxLanguage.XML -> suggestXml(textBefore)
+    fun suggest(
+        textBefore: CharSequence, language: SyntaxLanguage, nearby: Sequence<CharSequence> = emptySequence()
+    ): List<Suggestion> = when (language) {
+        SyntaxLanguage.XML -> suggestXml(textBefore, nearby)
         SyntaxLanguage.SMALI -> suggestSmali(currentLine(textBefore))
         else -> emptyList()
     }
@@ -66,6 +70,24 @@ object OmCompletionProvider {
         // Prose, not code.
         language.commentLine?.let { if (line.trimStart().startsWith(it)) return emptyList() }
         val found = LinkedHashMap<String, String>()
+        for (word in nearbyWords(nearby, prefix, ::isWordChar) { it !in language.keywords && it !in language.types }) {
+            found[word] = ""
+        }
+        for ((words, detail) in listOf(language.keywords to "keyword", language.types to "type")) {
+            for (word in words) {
+                if (word.length > prefix.length && word.all(::isWordChar) && word.startsWith(prefix, ignoreCase = true)) found[word] = detail
+            }
+        }
+        // What is written in the same case is more likely to be the one.
+        return found.entries.sortedByDescending { it.key.startsWith(prefix) }.take(MAX_SUGGESTIONS)
+            .map { Suggestion(it.key, it.key, prefix.length, it.value) }
+    }
+
+    /** The words of [nearby] that go on after [prefix], each once, the closest first. */
+    private inline fun nearbyWords(
+        nearby: Sequence<CharSequence>, prefix: String, isWordChar: (Char) -> Boolean, isWanted: (String) -> Boolean
+    ): Set<String> {
+        val found = LinkedHashSet<String>()
         for (text in nearby) {
             var i = 0
             while (i < text.length && found.size < MAX_SUGGESTIONS) {
@@ -78,18 +100,11 @@ object OmCompletionProvider {
                 // Shorter or the same: nothing to complete.
                 if (i - start <= prefix.length || i - start > MAX_WORD || !text.startsWith(prefix, start, ignoreCase = true)) continue
                 val word = text.subSequence(start, i).toString()
-                if (word !in language.keywords && word !in language.types) found[word] = ""
+                if (isWanted(word)) found += word
             }
             if (found.size >= MAX_SUGGESTIONS) break
         }
-        for ((words, detail) in listOf(language.keywords to "keyword", language.types to "type")) {
-            for (word in words) {
-                if (word.length > prefix.length && word.all(::isWordChar) && word.startsWith(prefix, ignoreCase = true)) found[word] = detail
-            }
-        }
-        // What is written in the same case is more likely to be the one.
-        return found.entries.sortedByDescending { it.key.startsWith(prefix) }.take(MAX_SUGGESTIONS)
-            .map { Suggestion(it.key, it.key, prefix.length, it.value) }
+        return found
     }
 
     /** The word being written at the end of [line], if there is enough of it. */
@@ -204,10 +219,11 @@ object OmCompletionProvider {
 
     private val PERMISSION_TAGS = setOf("uses-permission", "uses-permission-sdk-23", "permission")
 
-    private fun suggestXml(text: CharSequence): List<Suggestion> {
+    private fun suggestXml(text: CharSequence, nearby: Sequence<CharSequence>): List<Suggestion> {
         val from = (text.length - MAX_CONTEXT_CHARS).coerceAtLeast(0)
         val open = lastIndexOf(text, '<', from)
-        if (open < 0 || lastIndexOf(text, '>', from) > open) return emptyList()
+        if (open < 0) return emptyList()
+        if (isClosed(text, open)) return suggestBetweenTags(text, from, nearby)
         // Inside a tag: its name, then attributes and their values.
         var i = open + 1
         val n = text.length
@@ -253,6 +269,48 @@ object OmCompletionProvider {
         if (wordStart < 0) return emptyList()
         val word = text.subSequence(wordStart, n).toString()
         return suggestAttributes(word)
+    }
+
+    /** Whether what the `<` at [open] starts has ended. A `>` inside quotes is part of a value. */
+    private fun isClosed(text: CharSequence, open: Int): Boolean {
+        if (text.startsWith("<!--", open)) return text.indexOf("-->", open) >= 0
+        var quote = 0.toChar()
+        for (i in open + 1 until text.length) {
+            val c = text[i]
+            when {
+                quote != 0.toChar() -> if (c == quote) quote = 0.toChar()
+                c == '"' || c == '\'' -> quote = c
+                c == '>' -> return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * A new line between tags (Telegram #1188: "an" between two tags offered nothing): the tags
+     * that start like it, written with their `<`, and the names used around it (`android:name`,
+     * `android.permission.INTERNET`). Only for the first word of a line: after one it is the text
+     * of an element.
+     */
+    private fun suggestBetweenTags(text: CharSequence, from: Int, nearby: Sequence<CharSequence>): List<Suggestion> {
+        val line = currentLine(text)
+        var start = line.length
+        while (start > 0 && isXmlNameChar(line[start - 1])) start--
+        val prefix = line.subSequence(start, line.length).toString()
+        if (prefix.length !in MIN_WORD_PREFIX..MAX_WORD || !prefix[0].isLetter()) return emptyList()
+        for (k in 0 until start) if (!line[k].isWhitespace()) return emptyList()
+        // Prose: a comment with tags in it.
+        val comment = text.lastIndexOf("<!--")
+        if (comment >= from && text.indexOf("-->", comment) < 0) return emptyList()
+        val out = ArrayList<Suggestion>()
+        for (tag in MANIFEST_TAGS) {
+            if (tag.startsWith(prefix, ignoreCase = true)) out += Suggestion(tag, "<$tag", prefix.length, "<$tag>")
+        }
+        for (name in nearbyWords(nearby, prefix, ::isXmlNameChar) { it !in MANIFEST_TAGS }) {
+            if (out.size >= MAX_SUGGESTIONS) break
+            out += Suggestion(name, name, prefix.length, "")
+        }
+        return out
     }
 
     private fun suggestAttributes(word: String): List<Suggestion> {

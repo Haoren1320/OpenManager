@@ -806,6 +806,7 @@
     <string name="om_sdb_original_format">Sebelumnya: %1$s</string>
     <string name="om_sdb_empty">Tidak ada apa pun di sini</string>
     <string name="om_sdb_read_only">Hanya baca: Android hanya menampilkan sebagian setelannya kepada aplikasi. Dengan root atau Shizuku, semuanya terlihat dan bisa diubah.</string>
+    <string name="om_sdb_partial">Anda bisa mengubah setelan ini, tetapi Android hanya menampilkan sebagiannya kepada aplikasi. Dengan root atau Shizuku, semuanya terlihat.</string>
     <string name="om_sdb_warning">Ini adalah nilai yang dipakai Android sendiri. Nilai yang salah dapat merusak sebagian sistem. OpenManager mengingat nilai awal setiap setelan sehingga bisa dipulihkan di “Diubah”.</string>
     <string name="om_sdb_understood">Saya mengerti</string>
     <string name="om_sdb_delete_message">Hapus setelan ini? Android akan memakai nilai bawaannya atau membuatnya lagi.</string>

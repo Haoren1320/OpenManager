@@ -4223,6 +4223,7 @@
     <string name="om_sdb_original_format">Antes: %1$s</string>
     <string name="om_sdb_empty">No hay nada aquí</string>
     <string name="om_sdb_read_only">Solo lectura: Android muestra a las apps solo una parte de sus ajustes. Con root o Shizuku los ves todos y puedes cambiarlos.</string>
+    <string name="om_sdb_partial">Puedes cambiar estos ajustes, pero Android muestra a las apps solo una parte. Con root o Shizuku los ves todos.</string>
     <string name="om_sdb_warning">Son los valores con los que trabaja el propio Android. Uno incorrecto puede estropear parte del sistema. OpenManager recuerda el valor que tenía cada ajuste para que puedas restaurarlo en «Cambiados».</string>
     <string name="om_sdb_understood">Entendido</string>
     <string name="om_sdb_delete_message">¿Eliminar este ajuste? Android usará su valor predeterminado o lo volverá a crear.</string>
