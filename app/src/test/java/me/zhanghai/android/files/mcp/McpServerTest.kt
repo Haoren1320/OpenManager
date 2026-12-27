@@ -212,6 +212,8 @@ class McpServerTest {
         assertEquals(400, raw("POST /mcp HTTP/1.1\r\n${auth}Host: other\r\n\r\n").status)
         assertEquals(400, raw("POST /mcp HTTP/1.1\r\n${auth}Content-Length: -1\r\n\r\n").status)
         assertEquals(413, raw("POST /mcp HTTP/1.1\r\n${auth}Content-Length: 999999999\r\n\r\n").status)
+        // Nobody without a key makes the phone keep 16 MB.
+        assertEquals(401, raw("POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 15000000\r\n\r\n").status)
         assertEquals(431, raw("POST /mcp HTTP/1.1\r\n${auth}X: ${"x".repeat(40_000)}\r\n\r\n").status)
         assertEquals(400, raw("hello\r\n\r\n").status)
     }

@@ -97,6 +97,53 @@ def dexes(path):
                 yield Dex(file.read(name))
 
 
+class Android:
+    """The classes of android.jar, read when they are needed."""
+
+    def __init__(self, path):
+        self.file = zipfile.ZipFile(path)
+        self.names = {"L" + n[:-6] + ";" for n in self.file.namelist() if n.endswith(".class")}
+        self.known = {}
+
+    def __contains__(self, kind):
+        return kind in self.names
+
+    def __getitem__(self, kind):
+        if kind not in self.known:
+            self.known[kind] = self.parse(self.file.read(kind[1:-1] + ".class"))
+        return self.known[kind]
+
+    @staticmethod
+    def parse(data):
+        count, at, pool, i = struct.unpack_from(">H", data, 8)[0], 10, {}, 1
+        while i < count:
+            tag = data[at]
+            if tag == 1:
+                size = struct.unpack_from(">H", data, at + 1)[0]
+                pool[i] = data[at + 3:at + 3 + size].decode("utf-8", "replace")
+                at += 3 + size
+            else:
+                if tag == 7:
+                    pool[i] = struct.unpack_from(">H", data, at + 1)[0]
+                at += {3: 5, 4: 5, 5: 9, 6: 9, 7: 3, 8: 3, 9: 5, 10: 5, 11: 5, 12: 5, 15: 4, 16: 3, 17: 5, 18: 5, 19: 3, 20: 3}[tag]
+                i += tag in (5, 6)
+            i += 1
+        _, _, parent, n = struct.unpack_from(">4H", data, at)
+        above = [x for x in (parent, *struct.unpack_from(">%dH" % n, data, at + 8)) if x]
+        at += 8 + 2 * n
+        members = set()
+        for _ in range(2):
+            n = struct.unpack_from(">H", data, at)[0]
+            at += 2
+            for _ in range(n):
+                _, name, kind, attributes = struct.unpack_from(">4H", data, at)
+                members.add((pool[name], pool[kind]))
+                at += 8
+                for _ in range(attributes):
+                    at += 6 + struct.unpack_from(">I", data, at + 2)[0]
+        return ["L" + pool[pool[x]] + ";" for x in above], members
+
+
 def readable(kind):
     n = len(kind) - len(kind.lstrip("["))
     kind = kind[n:]
@@ -121,8 +168,7 @@ def main():
     has = {}
     for dex in dexes(apk):
         has.update(dex.definitions())
-    with zipfile.ZipFile(android) as file:
-        system = {"L" + n[:-6] + ";" for n in file.namelist() if n.endswith(".class")}
+    system = Android(android)
     own, types, fields, methods = set(), set(), set(), set()
     for dex in dexes(plugin):
         own.update(name for name, _ in dex.definitions())
@@ -132,21 +178,19 @@ def main():
         methods.update(m)
 
     def find(kind, member, seen):
-        # What Android has was already checked by the compiler.
-        if kind in system:
-            return True
-        if kind in seen or kind not in has:
+        if kind in seen or kind not in has and kind not in system:
             return False
         seen.add(kind)
-        above, members = has[kind]
-        return member in members or any(find(k, member, seen) for k in above if k != "Ljava/lang/Object;" or member[0] in OBJECT)
+        above, members = has[kind] if kind in has else system[kind]
+        return member in members or any(find(k, member, seen) for k in above)
 
     missing = defaultdict(set)
     for kind in types:
         if kind.startswith("L") and kind not in own and kind not in system and kind not in has:
             missing[kind]
     for owner, name, kind in fields | methods:
-        if owner.startswith("L") and owner not in own and not find(owner, (name, kind), set()):
+        # What is called on Android itself was already checked by the compiler.
+        if owner.startswith("L") and owner not in own and owner not in system and not find(owner, (name, kind), set()):
             missing[owner].add((name, kind))
     if "--rules" in sys.argv:
         missing = {k: v for k, v in missing.items() if not k.startswith("Lme/zhanghai/")}
@@ -166,5 +210,4 @@ def main():
 
 # Only for tools that read the code: Android goes on without them.
 ANNOTATIONS = ("Ldalvik/annotation/", "Lorg/jetbrains/annotations/", "Lkotlin/jvm/internal/SourceDebugExtension;")
-OBJECT = {"<init>", "equals", "hashCode", "toString", "getClass", "notify", "notifyAll", "wait", "clone", "finalize"}
 main()

@@ -154,6 +154,9 @@ class McpProtocol(
             McpResult.error(if (e is McpToolException) e.message.orEmpty() else "${e.javaClass.simpleName}: ${e.message}")
         } catch (e: OutOfMemoryError) {
             McpResult.error("It does not fit in the memory of the app: ask for a smaller part")
+        } catch (e: Error) {
+            // Of one tool: the rest of the app has nothing to do with it.
+            McpResult.error(e.toString())
         }
         onDone(client, tool, summary, if (result.isError) Outcome.FAILED else Outcome.DONE)
         return result.toJson()

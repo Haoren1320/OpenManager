@@ -105,6 +105,8 @@ class McpServer(
             // It left.
         } catch (e: InterruptedException) {
             // The server is being closed.
+        } catch (e: OutOfMemoryError) {
+            // Too many at once: this one is let go.
         } finally {
             discard(connection)
         }
@@ -233,13 +235,17 @@ class McpServer(
             output.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray())
             output.flush()
         }
+        // Who has no key does not make the phone keep much.
+        val isKnown = McpClient.find(clients(), headers["authorization"]) != null
+        val max = if (isKnown) MAX_BODY else MAX_UNKNOWN
+        val status = if (isKnown) 413 else 401
         val body = if (headers["transfer-encoding"] != null) {
             if (!headers["transfer-encoding"].equals("chunked", true) || "content-length" in headers) throw HttpException(400, "Length")
             val all = java.io.ByteArrayOutputStream()
             while (true) {
                 left = MAX_HEAD
                 val size = line()?.substringBefore(';')?.trim()?.toIntOrNull(16)?.takeIf { it >= 0 } ?: throw HttpException(400, "Chunk")
-                if (size > MAX_BODY - all.size()) throw HttpException(413, "Too big")
+                if (size > max - all.size()) throw HttpException(status, "Too big")
                 if (size == 0) {
                     while (!line().isNullOrEmpty()) Unit
                     break
@@ -250,7 +256,7 @@ class McpServer(
             all.toByteArray()
         } else {
             val size = headers["content-length"]?.let { it.toLongOrNull()?.takeIf { n -> n >= 0 } ?: throw HttpException(400, "Length") } ?: 0
-            if (size > MAX_BODY) throw HttpException(413, "Too big")
+            if (size > max) throw HttpException(status, "Too big")
             exactly(input, size.toInt())
         }
         return Request(first[0], first[1], headers, body)
@@ -274,6 +280,7 @@ class McpServer(
         private const val MAX_CONNECTIONS = 16
         private const val MAX_HEAD = 32 * 1024
         private const val MAX_BODY = 16 * 1024 * 1024
+        private const val MAX_UNKNOWN = 64 * 1024
         private const val IDLE_MS = 60_000
         private const val FIRST_WAIT_MS = 3_000L
         private const val KEEP_ALIVE_MS = 5_000L

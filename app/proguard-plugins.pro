@@ -81,6 +81,9 @@
     void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
     void checkNotNullParameter(java.lang.Object, java.lang.String);
 }
+-keep class kotlin.ranges.IntRange {
+    boolean contains(int);
+}
 -keep class kotlin.ranges.RangesKt* {
     int coerceAtLeast(int, int);
     long coerceAtLeast(long, long);

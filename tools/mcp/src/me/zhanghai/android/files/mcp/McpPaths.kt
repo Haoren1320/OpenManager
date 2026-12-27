@@ -90,6 +90,8 @@ class McpPaths(private val context: Context) {
 
     private fun isPrivate(path: String): Boolean {
         val parts = path.split('/').filter { it.isNotEmpty() }
+        // Other ways to the same folders, that only root can follow: /proc/1/root, /proc/1/cwd, /proc/1/fd/3.
+        if (parts.firstOrNull() == "proc" && parts.any { it in setOf("root", "cwd", "fd", "map_files") }) return true
         val isOfData = parts.firstOrNull() in setOf("data", "data_mirror") && parts.getOrNull(1) !in setOf("app", "media")
         return isOfData && context.packageName in parts ||
             path == context.applicationInfo.dataDir || path.startsWith(context.applicationInfo.dataDir + "/")

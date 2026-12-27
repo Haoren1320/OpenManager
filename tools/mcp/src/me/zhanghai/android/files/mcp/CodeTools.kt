@@ -64,9 +64,10 @@ class CodeTools(private val context: Context, private val paths: McpPaths) : Clo
         return Opened(key, folder, dexes).also { opened = it }
     }
 
-    override fun close() {
+    override fun close() = synchronized(work) {
         opened = null
         work.deleteRecursively()
+        Unit
     }
 
     private fun descriptor(name: String): String = if (name.startsWith("L") && name.endsWith(";")) name else "L" + name.replace('.', '/') + ";"
@@ -254,7 +255,10 @@ class CodeTools(private val context: Context, private val paths: McpPaths) : Clo
             else ApkSignerHelper.signFileDirect(from, to, customKey = key(call))
             McpResult.text("Signed: $to")
         }
-    )
+    ).map { tool ->
+        // One after the other: they share the files of the last APK.
+        McpTool(tool.name, tool.group, tool.access, tool.title, tool.description, tool.schema, tool.isDestructive, tool.needsRoot, tool.summary) { call -> synchronized(work) { tool.run(call) } }
+    }
 
     private fun cancellable(run: () -> Unit) {
         try {
