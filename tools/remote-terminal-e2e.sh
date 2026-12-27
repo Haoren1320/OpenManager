@@ -12220,12 +12220,13 @@ adb shell am start -W -n "$MAIN" >/dev/null 2>&1; sleep 3
 demo_bg store; sleep 6
 if st=$(find_text "Store"); then adb shell input tap $st; sleep 3; fi
 store_sizes=""
-for i in 1 2 3 4 5 6; do
+# Slow and with overlap: a fling skips cards.
+for i in 1 2 3 4 5 6 7 8 9; do
     find_contains "takes up" >/dev/null || true
     [ "$i" = 3 ] && shot 53d_store_sizes
     store_sizes="$store_sizes
 $(python3 -c "import html,re,sys; print('\n'.join(t for t in map(html.unescape, re.findall(r' text=\"([^\"]*)\"', open(sys.argv[1], encoding='utf-8', errors='replace').read())) if 'takes up' in t))" "$OUT/ui.xml")"
-    adb shell input swipe 540 1700 540 900 300; sleep 1
+    adb shell input swipe 540 1700 540 1000 800; sleep 1
 done
 log "      weights in the store: $(echo "$store_sizes" | sort -u | tr '\n' ';')"
 # Claude Code and OpenCode: over 100 MB to download and over 250 MB on the phone, with Alpine.
