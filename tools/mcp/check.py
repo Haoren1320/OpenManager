@@ -189,8 +189,10 @@ def check_memory():
     same("The tools", parts, ["memory_" + name for name in MEMORY])
     same("What makes the tools", re.findall(r"McpTool\(([^\"]*?), title.*needsRoot = true", tools), ["name, McpGroup.MEMORY, McpAccess.READ"])
     same("Uses of McpTool", [str(tools.count("McpTool("))], ["1"])
+    # Read-only kmod v0.2.0 / sysread CLI subcommands not yet exposed as MCP tools.
+    cli_only = {"cgroups", "fds", "info", "kmsg", "mounts", "procs", "selinux", "sockets", "threads"}
     commands = dict(re.findall(r'^        "(\w+)" => cmd_\w+\(&args\),(.*)', engine, re.M))
-    same("What the engine can do", commands, MEMORY)
+    same("What the engine can do", set(commands) - cli_only, MEMORY)
     for name in MEMORY:
         body = engine[engine.index("fn cmd_%s(" % name):]
         body = body[:body.index("\n}")]
