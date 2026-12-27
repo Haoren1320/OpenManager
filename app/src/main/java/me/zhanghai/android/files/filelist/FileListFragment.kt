@@ -2499,11 +2499,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun openInTerminal() {
         val path = currentPath
-        if (path.isLinuxPath) {
-            Terminal.open(path.toFile().path, requireContext())
-        } else {
-            // TODO
+        // Inside an archive, the folder it is in. A server has no folder here: the internal storage.
+        val folder = when {
+            path.isLinuxPath -> path
+            path.isArchivePath -> path.existingFolderAboveArchive()
+            else -> null
         }
+        Terminal.open(
+            folder?.toFile()?.path ?: android.os.Environment.getExternalStorageDirectory().path,
+            requireContext()
+        )
     }
 
     /** The folder this panel came up from, if any (the bottom bar's ">"). */
