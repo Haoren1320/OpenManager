@@ -63,7 +63,15 @@ jobs:
                     sizeof(struct om_mem_maps_req) == 32 &&
                     sizeof(struct om_mem_read_req) == 32 &&
                     sizeof(struct om_mem_chain_req) == 296 &&
-                    sizeof(struct om_mem_scan_req) == 576) ? 0 : 1;
+                    sizeof(struct om_mem_scan_req) == 576 &&
+                    sizeof(struct om_mem_proc_entry) == 88 &&
+                    sizeof(struct om_mem_procs_req) == 24 &&
+                    sizeof(struct om_mem_thread_entry) == 56 &&
+                    sizeof(struct om_mem_threads_req) == 24 &&
+                    sizeof(struct om_mem_fd_entry) == 224 &&
+                    sizeof(struct om_mem_fds_req) == 32 &&
+                    sizeof(struct om_mem_proc_info) == 192 &&
+                    sizeof(struct om_mem_sysinfo) == 200) ? 0 : 1;
           }
           EOF
           gcc -I. /tmp/check_uapi.c -o /tmp/check_uapi && /tmp/check_uapi

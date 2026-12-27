@@ -138,6 +138,11 @@ fn main() {
         "scan" => cmd_scan(&args),
         "chain" => cmd_chain(&args),
         "dump" => cmd_dump(&args),
+        "procs" => cmd_procs(&args),
+        "threads" => cmd_threads(&args),
+        "fds" => cmd_fds(&args),
+        "info" => cmd_info(&args),
+        "sysinfo" => cmd_sysinfo(),
         _ => usage(),
     }
 }
@@ -337,4 +342,114 @@ fn cmd_dump(args: &Args) {
     file.write_all(&bytes).unwrap_or_else(|e| fail(&format!("{out}: {e}")));
     let module = maps::module_at(&modules, base).map(|m| m.name().to_string()).unwrap_or_default();
     println!("{{\"base\":{base},\"module\":{},\"size\":{},\"out\":{}}}", quote(&module), bytes.len(), quote(out));
+}
+
+fn state_str(code: u32) -> String {
+    char::from_u32(code).filter(|c| c.is_ascii_graphic()).unwrap_or('?').to_string()
+}
+
+fn cmd_procs(args: &Args) {
+    let limit = args.num("limit", 1024) as usize;
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some((list, truncated)) = km.procs(limit) {
+            let items: Vec<String> = list
+                .iter()
+                .map(|p| {
+                    format!(
+                        "{{\"pid\":{},\"ppid\":{},\"tgid\":{},\"uid\":{},\"gid\":{},\"comm\":{},\"state\":{},\"prio\":{},\"nice\":{},\"threads\":{},\"oom_score_adj\":{},\"utime_ns\":{},\"stime_ns\":{},\"rss_bytes\":{},\"cap_eff\":{}}}",
+                        p.pid, p.ppid, p.tgid, p.uid, p.gid,
+                        quote(&kmod::cstr(&p.comm)), quote(&state_str(p.state)),
+                        p.prio, p.nice, p.nr_threads, p.oom_score_adj,
+                        p.utime_ns, p.stime_ns, p.rss_bytes, quote(&format!("0x{:x}", p.cap_eff))
+                    )
+                })
+                .collect();
+            println!("{{\"count\":{},\"truncated\":{truncated},\"how\":\"kmod\",\"processes\":[{}]}}", items.len(), items.join(","));
+            return;
+        }
+    }
+    fail("procs requires /dev/om_mem (om_mem_kmod v0.2.0+)");
+}
+
+fn cmd_threads(args: &Args) {
+    let pid = args.pid();
+    let limit = args.num("limit", 1024) as usize;
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some((list, truncated)) = km.threads(pid, limit) {
+            let items: Vec<String> = list
+                .iter()
+                .map(|t| {
+                    format!(
+                        "{{\"tid\":{},\"comm\":{},\"state\":{},\"prio\":{},\"nice\":{},\"last_cpu\":{},\"utime_ns\":{},\"stime_ns\":{}}}",
+                        t.tid, quote(&kmod::cstr(&t.comm)), quote(&state_str(t.state)),
+                        t.prio, t.nice, t.last_cpu, t.utime_ns, t.stime_ns
+                    )
+                })
+                .collect();
+            println!("{{\"pid\":{pid},\"count\":{},\"truncated\":{truncated},\"how\":\"kmod\",\"threads\":[{}]}}", items.len(), items.join(","));
+            return;
+        }
+    }
+    fail("threads requires /dev/om_mem (om_mem_kmod v0.2.0+)");
+}
+
+fn cmd_fds(args: &Args) {
+    let pid = args.pid();
+    let limit = args.num("limit", 1024) as usize;
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some((list, truncated)) = km.fds(pid, limit) {
+            let items: Vec<String> = list
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{{\"fd\":{},\"type\":{},\"flags\":{},\"mode\":{},\"pos\":{},\"inode\":{},\"path\":{}}}",
+                        f.fd, quote(kmod::fd_type_name(f.fd_type)),
+                        f.flags, f.mode, f.pos, f.inode, quote(&kmod::cstr(&f.path))
+                    )
+                })
+                .collect();
+            println!("{{\"pid\":{pid},\"count\":{},\"truncated\":{truncated},\"how\":\"kmod\",\"fds\":[{}]}}", items.len(), items.join(","));
+            return;
+        }
+    }
+    fail("fds requires /dev/om_mem (om_mem_kmod v0.2.0+)");
+}
+
+fn cmd_info(args: &Args) {
+    let pid = args.pid();
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some(i) = km.proc_info(pid) {
+            println!(
+                "{{\"pid\":{},\"ppid\":{},\"tgid\":{},\"uid\":{},\"gid\":{},\"comm\":{},\"state\":{},\"prio\":{},\"nice\":{},\"threads\":{},\"oom_score_adj\":{},\"cap_eff\":{},\"utime_ns\":{},\"stime_ns\":{},\"start_boottime_ns\":{},\"rss_anon_bytes\":{},\"rss_file_bytes\":{},\"rss_shmem_bytes\":{},\"swap_bytes\":{},\"min_flt\":{},\"maj_flt\":{},\"io_rchar\":{},\"io_wchar\":{},\"io_read_bytes\":{},\"io_write_bytes\":{},\"ns\":{{\"uts\":{},\"ipc\":{},\"pid\":{},\"net\":{},\"cgroup\":{}}},\"how\":\"kmod\"}}",
+                i.pid, i.ppid, i.tgid, i.uid, i.gid,
+                quote(&kmod::cstr(&i.comm)), quote(&state_str(i.state)),
+                i.prio, i.nice, i.nr_threads, i.oom_score_adj,
+                quote(&format!("0x{:x}", i.cap_eff)),
+                i.utime_ns, i.stime_ns, i.start_boottime_ns,
+                i.rss_anon_bytes, i.rss_file_bytes, i.rss_shmem_bytes, i.swap_bytes,
+                i.min_flt, i.maj_flt,
+                i.io_rchar, i.io_wchar, i.io_read_bytes, i.io_write_bytes,
+                i.ns_uts, i.ns_ipc, i.ns_pid, i.ns_net, i.ns_cgroup
+            );
+            return;
+        }
+    }
+    fail("info requires /dev/om_mem (om_mem_kmod v0.2.0+)");
+}
+
+fn cmd_sysinfo() {
+    if let Some(km) = kmod::KmodClient::open_if_available() {
+        if let Some(s) = km.sysinfo() {
+            println!(
+                "{{\"uptime_sec\":{},\"total_ram_bytes\":{},\"free_ram_bytes\":{},\"shared_ram_bytes\":{},\"buffer_ram_bytes\":{},\"total_swap_bytes\":{},\"free_swap_bytes\":{},\"page_size\":{},\"num_cpus\":{},\"release\":{},\"machine\":{},\"how\":\"kmod\"}}",
+                s.uptime_sec, s.total_ram_bytes, s.free_ram_bytes,
+                s.shared_ram_bytes, s.buffer_ram_bytes,
+                s.total_swap_bytes, s.free_swap_bytes,
+                s.page_size, s.num_cpus,
+                quote(&kmod::cstr(&s.release)), quote(&kmod::cstr(&s.machine))
+            );
+            return;
+        }
+    }
+    fail("sysinfo requires /dev/om_mem (om_mem_kmod v0.2.0+)");
 }
