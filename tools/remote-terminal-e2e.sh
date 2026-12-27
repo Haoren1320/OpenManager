@@ -8244,7 +8244,13 @@ if pos=$(find_text_prefix "Clean Toasts") || { sleep 4; pos=$(find_text_prefix "
         fail "cleaning Toasts did not finish in 240 s ($result)"
     fi
     # a973: the cleaned DEX came out as 040, which Android 10 and older refuse: it keeps its format.
-    if adb pull /sdcard/om_toast/tc_cleaned.apk "$OUT/tc_cleaned.apk" >/dev/null 2>&1; then
+    # The file is there before it is signed: until it can be opened, it is not finished.
+    for _ in $(seq 1 30); do
+        adb pull /sdcard/om_toast/tc_cleaned.apk "$OUT/tc_cleaned.apk" >/dev/null 2>&1 || break
+        python3 -I -c 'import sys, zipfile; sys.exit(zipfile.ZipFile(sys.argv[1]).testzip() is not None)' "$OUT/tc_cleaned.apk" 2>/dev/null && break
+        sleep 1
+    done
+    if [ -s "$OUT/tc_cleaned.apk" ]; then
         dex_versions() {
             python3 -I -c '
 import sys, zipfile
