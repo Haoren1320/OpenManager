@@ -1,0 +1,3 @@
+• New App activity screen (root): live, the files any app opens, where it connects, what it runs and which Android services it calls, seen from the kernel with eBPF and hardly slowing it down
+• Terminal opens from inside an archive or a server; before, nothing happened
+• The APK weighs the same

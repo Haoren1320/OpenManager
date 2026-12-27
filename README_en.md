@@ -145,6 +145,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **App backups** with data and permissions (root): restored even when the app is no longer installed, ROM-Shifter ones too.
 - **Detections**: trackers inside your apps, identity permissions, and folders left behind by uninstalled apps.
 - **Android settings database**: see, search, change and restore (root or Shizuku to write).
+- **App activity** (root): live, the files an app opens, where it connects, what it runs and which Android services it calls, seen from the kernel with eBPF.
 - **Running apps** with their real memory use and what is heating up the phone.
 
 ### 🎬 Watch, read and listen
@@ -262,6 +263,7 @@ To sign with your own key, copy `signing.properties.example` to `signing.propert
 | `native/om-extract` | Rust core: extraction, folder walking and binary XML |
 | `native/om-vault` | Encryption of the Vault (Rust) |
 | `native/om-sentinel` | The watcher of protected run (Rust) |
+| `native/om-kernel` | What an app does, seen from the kernel (eBPF and Rust) |
 | `native/om-box`, `om-py`, `om-proot` | Terminal tools, Python, and Linux without root |
 | `tools` | End-to-end tests on the emulator |
 | `web` | The [website](https://uamo11.github.io/OpenManager/) |

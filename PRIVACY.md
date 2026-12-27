@@ -30,6 +30,7 @@ A server that you add without encryption (FTP, or WebDAV with `http://`) receive
 - **Settings, bookmarks and history of the app**, in its private storage.
 - **Passwords and keys.** Those of SSH connections and the translator's key are encrypted with a key of Android's keystore. Those of network storages are in the app's private storage, which other apps cannot read without root.
 - **Error reports.** If the app crashes, it writes a text file in `OM2/logs`. It is not sent to anyone: you decide whether to share it. Look at it first, since it can contain names of files.
+- **App activity** (root). While you watch an app, the files, addresses and services it uses are written to the app's private storage. The list is deleted when you leave that screen, unless you save it, and it is not sent to anyone.
 - **Backups and the recycle bin**, in the folders you see in Settings.
 
 If Android's own backup is on in your phone, Android may include the app's settings in it, in your Google account. You can turn it off in Android's settings.
@@ -82,6 +83,7 @@ Un servidor que añadas sin cifrado (FTP, o WebDAV con `http://`) recibe tu cont
 - **Ajustes, marcadores e historial de la app**, en su almacenamiento privado.
 - **Contraseñas y claves.** Las de las conexiones SSH y la clave del traductor se cifran con una clave del almacén de claves de Android. Las de los almacenamientos de red están en el almacenamiento privado de la app, que otras apps no pueden leer sin root.
 - **Informes de error.** Si la app se cierra por un fallo, escribe un archivo de texto en `OM2/logs`. No se envía a nadie: tú decides si lo compartes. Míralo antes, porque puede contener nombres de archivos.
+- **Actividad de la app** (root). Mientras vigilas una app, los archivos, direcciones y servicios que usa se escriben en el almacenamiento privado de OpenManager. La lista se borra al salir de esa pantalla, salvo que la guardes, y no se envía a nadie.
 - **Copias de seguridad y papelera**, en las carpetas que ves en Ajustes.
 
 Si la copia de seguridad de Android está activada en tu teléfono, Android puede incluir en ella los ajustes de la app, en tu cuenta de Google. Puedes desactivarla en los ajustes de Android.

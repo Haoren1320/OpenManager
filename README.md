@@ -145,6 +145,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **Backups de apps** con sus datos y permisos (root): se restauran aunque la app ya no esté instalada, también los de ROM-Shifter.
 - **Detecciones**: rastreadores dentro de tus apps, permisos de identidad y carpetas que dejaron las apps desinstaladas.
 - **Base de datos de ajustes de Android**: ver, buscar, cambiar y restaurar (root o Shizuku para escribir).
+- **Actividad de la app** (root): en vivo, los archivos que abre, a dónde se conecta, qué ejecuta y a qué servicios de Android llama, visto desde el kernel con eBPF.
 - **Apps en ejecución** con su memoria real y lo que calienta el teléfono.
 
 ### 🎬 Ver, leer y escuchar
@@ -262,6 +263,7 @@ Para firmar con tu clave, copia `signing.properties.example` como `signing.prope
 | `native/om-extract` | Núcleo en Rust: extracción, recorrido de carpetas y XML binario |
 | `native/om-vault` | Cifrado de la Bóveda (Rust) |
 | `native/om-sentinel` | Vigilante de la ejecución protegida (Rust) |
+| `native/om-kernel` | Lo que hace una app, visto desde el kernel (eBPF y Rust) |
 | `native/om-box`, `om-py`, `om-proot` | Herramientas de la terminal, Python y Linux sin root |
 | `tools` | Pruebas de principio a fin en el emulador |
 | `web` | El [sitio web](https://uamo11.github.io/OpenManager/) |

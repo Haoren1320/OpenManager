@@ -1,0 +1,3 @@
+• Nueva pantalla Actividad de la app (root): en vivo, los archivos que abre cualquier app, a dónde se conecta, qué ejecuta y a qué servicios de Android llama, visto desde el kernel con eBPF y sin apenas frenarla
+• Terminal se abre desde dentro de un comprimido o de un servidor; antes no pasaba nada
+• El APK pesa lo mismo

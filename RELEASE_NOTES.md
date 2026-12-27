@@ -1,3 +1,20 @@
+# OpenManager v3.8.23: Lo que hace una app, en vivo
+
+### 🔬 Actividad de la app (root)
+- En **Aplicaciones → toca una app → Actividad de la app** ves en vivo qué archivos abre, crea o borra, a dónde se conecta, qué programas ejecuta y a qué servicios de Android llama, con el nombre del método.
+- Funciona con cualquier app instalada y **sin tocarla**: OpenManager mira desde dentro del kernel con **eBPF**, así que la app casi no se frena.
+- Sigue mientras usas la otra app, hasta 30 minutos, con filtros, buscador y opción de guardar la lista.
+- Solo mira: no cambia ni bloquea nada. La lista se queda en tu teléfono y se borra al salir de la pantalla.
+- Al empezar comprueba qué deja ver el kernel de tu teléfono y, si falta algo, te lo dice. Probado en Android 10, 12, 13, 14 y 16 de 64 bits.
+
+### 🛠️ Arreglado
+- **Terminal** no hacía nada si estabas dentro de un comprimido o de un servidor. Ahora se abre en la carpeta que contiene el comprimido, o en el almacenamiento interno.
+
+### 📦 Peso
+- El APK pesa lo mismo que antes aunque lleva el motor nuevo: se quitaron archivos de una biblioteca que la app no usaba.
+
+---
+
 # OpenManager v3.8.22: Archivos comprimidos por partes
 
 ### 🧩 Comprimidos en varias partes

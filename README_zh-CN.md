@@ -145,6 +145,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **应用备份**，包含数据和权限（需 Root）：应用已卸载也能恢复，还支持 ROM-Shifter 的备份。
 - **检测**：应用内的跟踪器、身份相关权限以及已卸载应用的残留文件夹。
 - **Android 设置数据库**：查看、搜索、更改和恢复（写入需要 Root 或 Shizuku）。
+- **应用活动**（root）：实时查看应用打开的文件、连接的地址、运行的程序以及调用的 Android 服务，通过 eBPF 在内核中观察。
 - **正在运行的应用**：真实内存占用以及手机发热的原因。
 
 ### 🎬 观看、阅读与收听
@@ -262,6 +263,7 @@ cd OpenManager
 | `native/om-extract` | Rust 核心：解压、文件夹遍历和二进制 XML |
 | `native/om-vault` | 保险库加密（Rust） |
 | `native/om-sentinel` | 受保护运行的监控程序（Rust） |
+| `native/om-kernel` | 在内核中观察应用的行为（eBPF 与 Rust） |
 | `native/om-box`、`om-py`、`om-proot` | 终端工具、Python 和免 Root 的 Linux |
 | `tools` | 模拟器上的端到端测试 |
 | `web` | [官方网站](https://uamo11.github.io/OpenManager/) |
