@@ -22,8 +22,8 @@ android {
         //noinspection OldTargetApi
         targetSdk 36
         // -PomVersionCode / -PomVersionName let CI build an "older" app to test self-updates.
-        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 261
-        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.22'
+        versionCode project.hasProperty('omVersionCode') ? project.property('omVersionCode').toInteger() : 262
+        versionName project.hasProperty('omVersionName') ? project.property('omVersionName').toString() : '3.8.23'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
         buildConfigField 'String', 'FILE_PROVIDIER_AUTHORITY', 'APPLICATION_ID + ".file_provider"'
         resValue 'string', 'app_provider_authority', applicationId + '.app_provider'
@@ -110,6 +110,9 @@ android {
                     '/META-INF/DEPENDENCIES',
                     '/META-INF/INDEX.LIST',
                     'META-INF/*.version',
+                    // What ANTLR's tool writes parsers in other languages with: smali only runs one.
+                    '/org/antlr/codegen/**',
+                    '/org/antlr/tool/templates/**',
             ]
             pickFirsts += [
                     '**/*.txt',
@@ -334,6 +337,27 @@ tasks.register('buildOmProot') {
         }
     }
 }
+// om-kernel (native/om-kernel, Rust + eBPF): what an app does, seen from inside the kernel with
+// root. Only for 64 bits, packaged as lib/<abi>/libomkernel.so.
+def omKernelOut = layout.buildDirectory.dir('generated/omKernel/jniLibs')
+android.sourceSets.main.jniLibs.srcDirs += omKernelOut
+tasks.register('buildOmKernel') {
+    def crateDir = rootProject.file('native/om-kernel')
+    inputs.dir(new File(crateDir, 'src'))
+    inputs.dir(new File(crateDir, 'bpf'))
+    inputs.file(new File(crateDir, 'Cargo.toml'))
+    inputs.file(new File(crateDir, 'Cargo.lock'))
+    inputs.file(new File(crateDir, 'build.sh'))
+    outputs.dir(omKernelOut)
+    doLast {
+        def host = org.gradle.internal.os.OperatingSystem.current().isMacOsX() ? 'darwin-x86_64' : 'linux-x86_64'
+        omSentinelServices.execOps.exec {
+            commandLine 'bash', new File(crateDir, 'build.sh').path,
+                    new File(omSentinelNdk.get().asFile, "toolchains/llvm/prebuilt/${host}/bin").path,
+                    android.defaultConfig.minSdk.toString(), omKernelOut.get().asFile.path
+        }
+    }
+}
 // Only the APK needs them (unit tests do not): before the native libraries are merged.
 tasks.configureEach { task ->
     if (task.name.startsWith('merge') && task.name.endsWith('JniLibFolders')) {
@@ -341,6 +365,7 @@ tasks.configureEach { task ->
         task.dependsOn 'buildOmExtract'
         task.dependsOn 'buildOmPy'
         task.dependsOn 'buildOmProot'
+        task.dependsOn 'buildOmKernel'
     }
 }
 

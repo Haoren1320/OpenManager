@@ -1078,6 +1078,14 @@ class InstalledAppsActivity : AppActivity() {
             AppDetailsViewerHelper.showComponentsViewer(this, app.packageName, app.label, File(app.sourceDir))
         }
 
+        // 4c. What it does while it is used (root)
+        dialogBinding.btnActionWatch.visibility =
+            if (app.isInstalled && me.zhanghai.android.files.appmanager.watch.AppWatch.isSupported(this)) View.VISIBLE else View.GONE
+        dialogBinding.btnActionWatch.setOnClickListener {
+            dialog.dismiss()
+            startActivity(me.zhanghai.android.files.appmanager.watch.AppWatchActivity.createIntent(this, app.packageName))
+        }
+
         // 4c. Ver AndroidManifest.xml decodificado
         dialogBinding.btnActionViewManifest.setOnClickListener {
             dialog.dismiss()

@@ -1321,6 +1321,11 @@ open class FileListActivity : AppActivity() {
                     }
                     "apps" -> startActivity(Intent(this, InstalledAppsActivity::class.java))
                     "running", "running_apps" -> startActivity(Intent(this, RunningAppsActivity::class.java))
+                    "app_watch" -> startActivity(
+                        me.zhanghai.android.files.appmanager.watch.AppWatchActivity
+                            .createIntent(this, intent.getStringExtra("DEMO_WATCH_PACKAGE").orEmpty())
+                            .putExtra("DEMO_WATCH_START", intent.getBooleanExtra("DEMO_WATCH_START", false))
+                    )
                     "settings_database" -> startActivity(
                         Intent(this, me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabaseActivity::class.java)
                             .putExtras(intent)

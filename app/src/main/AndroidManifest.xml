@@ -522,6 +522,13 @@
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
+            android:name="me.zhanghai.android.files.appmanager.watch.AppWatchActivity"
+            android:exported="false"
+            android:label="@string/om_watch_title"
+            android:theme="@style/Theme.MaterialFiles"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name="me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabaseActivity"
             android:exported="false"
             android:label="@string/om_sdb_title"
