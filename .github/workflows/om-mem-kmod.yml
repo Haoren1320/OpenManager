@@ -1,6 +1,10 @@
 name: Build GKI om-mem-kmod (read-only)
 
 on:
+  push:
+    paths:
+      - 'native/om-mem-kmod/**'
+      - '.github/workflows/om-mem-kmod.yml'
   workflow_dispatch:
     inputs:
       branch:
