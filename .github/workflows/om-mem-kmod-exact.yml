@@ -55,6 +55,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: native/om-mem-kmod
 
       - name: Security audit (strictly read-only source)
         run: |
@@ -124,13 +126,16 @@ jobs:
 
           lz4 -dc /tmp/gki/art/Image.lz4 > /tmp/gki/art/Image
 
-          echo "Downloading kernel/common@${KERNEL_COMMIT}..."
-          fetch "https://android.googlesource.com/kernel/common/+archive/${KERNEL_COMMIT}.tar.gz" /tmp/gki/dl/src.tar.gz
-          tar -xzf /tmp/gki/dl/src.tar.gz -C /tmp/gki/src
-
-          echo "Downloading Android ${CLANG_DIR}@${CLANG_REV}..."
-          fetch "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_REV}/${CLANG_DIR}.tar.gz" /tmp/gki/dl/clang.tar.gz
-          tar -xzf /tmp/gki/dl/clang.tar.gz -C /tmp/gki/clang
+          echo "Downloading kernel/common@${KERNEL_COMMIT} and ${CLANG_DIR}@${CLANG_REV} in parallel..."
+          GITILES=https://android.googlesource.com
+          { fetch "${GITILES}/kernel/common/+archive/${KERNEL_COMMIT}.tar.gz" /tmp/gki/dl/src.tar.gz \
+              && tar -xzf /tmp/gki/dl/src.tar.gz -C /tmp/gki/src; } &
+          SRC_PID=$!
+          { fetch "${GITILES}/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_REV}/${CLANG_DIR}.tar.gz" /tmp/gki/dl/clang.tar.gz \
+              && tar -xzf /tmp/gki/dl/clang.tar.gz -C /tmp/gki/clang; } &
+          CLANG_PID=$!
+          wait "${SRC_PID}"
+          wait "${CLANG_PID}"
           rm -rf /tmp/gki/dl
 
           /tmp/gki/clang/bin/clang --version
@@ -166,14 +171,20 @@ jobs:
           # Prove that config and struct layouts are identical to Google's build.
           OFFICIAL=/tmp/gki/art/kernel-headers/include/generated
           OURS=/tmp/gki/out/include/generated
+          # Only exception: probes for whether the host can link arm64 userspace
+          # programs (no arm64 libc on the runner). They never reach module code.
+          HOST_ONLY='^#define CONFIG_(CC_CAN_LINK|CC_CAN_LINK_STATIC|UAPI_HEADER_TEST) 1$'
+          defines() { grep '^#define' "$1" | grep -vE "${HOST_ONLY}" | LC_ALL=C sort; }
+          FAILED=0
           for h in autoconf.h asm-offsets.h bounds.h utsrelease.h; do
-            if ! diff <(grep '^#define' "${OFFICIAL}/${h}" | LC_ALL=C sort) \
-                      <(grep '^#define' "${OURS}/${h}" | LC_ALL=C sort); then
+            if diff <(defines "${OFFICIAL}/${h}") <(defines "${OURS}/${h}"); then
+              echo "OK: ${h} identical to the official build ($(defines "${OURS}/${h}" | wc -l) defines)"
+            else
               echo "ERROR: ${h} differs from the official build"
-              exit 1
+              FAILED=1
             fi
-            echo "OK: ${h} identical to the official build ($(grep -c '^#define' "${OURS}/${h}") defines)"
           done
+          test "${FAILED}" = 0
 
       - name: Build om_mem_kmod.ko against exact GKI headers and symvers
         run: |
