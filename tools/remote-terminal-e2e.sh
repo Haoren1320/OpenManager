@@ -10329,7 +10329,8 @@ demo icon_style_7; sleep 1
 # The emulator runs with the system's animations off: there it has to be a still picture.
 still=$(empty_folder still)
 adb shell settings put global animator_duration_scale 1; sleep 2
-jump_to /sdcard/
+# With Back: a jump that was not read left it in the empty folder, and nothing started to float.
+adb shell input keyevent KEYCODE_BACK; sleep 3
 empty_satin=$(empty_folder satin)
 # Out of the empty folder first: the new style would start to float, and uiautomator cannot read a
 # screen that moves (the next folder was not opened, and one that had already landed was measured).
