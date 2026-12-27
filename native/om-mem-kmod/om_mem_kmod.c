@@ -53,7 +53,8 @@ MODULE_VERSION("0.2.0");
 
 #if defined(CONFIG_ANDROID_VENDOR_HOOKS) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
 MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
-#elif defined(CONFIG_ANDROID_VENDOR_HOOKS) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#elif defined(CONFIG_ANDROID_VENDOR_HOOKS) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+/* android15-6.6 already exports path_get() in this namespace. */
 MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
 #endif
 
