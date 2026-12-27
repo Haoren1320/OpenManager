@@ -1,64 +1,107 @@
-# Privacy Policy
+# Privacy
 
-Hai Zhang built the Material Files app as an Open Source app. This SERVICE is provided by Hai Zhang at no cost and is intended for use as is.
+[English](#english) · [Español](#español)
 
-This page is used to inform visitors regarding my policies with the collection, use, and disclosure of Personal Information if anyone decided to use my Service.
+## English
 
-If you choose to use my Service, then you agree to the collection and use of information in relation to this policy. The Personal Information that I collect is used for providing and improving the Service. I will not use or share your information with anyone except as described in this Privacy Policy.
+*Last change: December 27, 2026 (version 3.8.22).*
 
-The terms used in this Privacy Policy have the same meanings as in our Terms and Conditions, which is accessible at Material Files unless otherwise defined in this Privacy Policy.
+OpenManager has **no ads, no analytics, no accounts and no server of its own**. Nobody receives your files, the list of your apps or how you use the app.
 
-## Information Collection and Use
+### When it uses the internet
 
-For a better experience, while using our Service, I may require you to provide us with certain personally identifiable information. The information that I request will be retained on your device and is not collected by me in any way.
+Only for this:
 
-The app does use third party services that may collect information used to identify you.
+| What | Where it connects | How to avoid it |
+| --- | --- | --- |
+| Checking for updates, and downloading them | GitHub | Turn off the automatic check in Settings |
+| Plugin and theme store | GitHub, or the repositories you add | Do not open the store |
+| Installing a plugin with a program, Linux or the terminal's packages | The site of that program (GitHub, Alpine Linux, kernel.org, the distribution's mirrors) | Do not install it |
+| Online translation | The service you choose: Google, MyMemory, LibreTranslate, DeepL, Microsoft or one compatible with OpenAI. **It receives the text you translate** | Do not use the translator |
+| Servers and clouds you add (SFTP, SMB, FTP, WebDAV, SSH, Google Drive and others) | Those servers | Do not add them |
+| What you run or open: terminal commands, scripts, web pages | Where they say | It is up to you |
 
-Link to privacy policy of third party service providers used by the app
+As with any connection, the other side sees your IP address. Each of those services has its own privacy policy. The programs you install with a plugin are made by others and connect on their own.
 
-- [Google Play Services](https://policies.google.com/privacy)
-- [Google Analytics for Firebase](https://policies.google.com/privacy)
-- [Firebase Crashlytics](https://firebase.google.com/support/privacy)
+A server that you add without encryption (FTP, or WebDAV with `http://`) receives your password and your files without encryption: use it only in a network you trust.
 
-## Log Data
+### What stays on your phone
 
-I want to inform you that whenever you use my Service, in a case of an error in the app I collect data and information (through third party products) on your phone called Log Data. This Log Data may include information such as your device Internet Protocol (“IP”) address, device name, operating system version, the configuration of the app when utilizing my Service, the time and date of your use of the Service, and other statistics.
+- **Settings, bookmarks and history of the app**, in its private storage.
+- **Passwords and keys.** Those of SSH connections and the translator's key are encrypted with a key of Android's keystore. Those of network storages are in the app's private storage, which other apps cannot read without root.
+- **Error reports.** If the app crashes, it writes a text file in `OM2/logs`. It is not sent to anyone: you decide whether to share it. Look at it first, since it can contain names of files.
+- **Backups and the recycle bin**, in the folders you see in Settings.
 
-## Cookies
+If Android's own backup is on in your phone, Android may include the app's settings in it, in your Google account. You can turn it off in Android's settings.
 
-Cookies are files with a small amount of data that are commonly used as anonymous unique identifiers. These are sent to your browser from the websites that you visit and are stored on your device's internal memory.
+### Permissions
 
-This Service does not use these “cookies” explicitly. However, the app may use third party code and libraries that use “cookies” to collect information and improve their services. You have the option to either accept or refuse these cookies and know when a cookie is being sent to your device. If you choose to refuse our cookies, you may not be able to use some portions of this Service.
+| Permission | Why |
+| --- | --- |
+| All files | It is a file manager |
+| See the installed apps, install and uninstall | App manager and APK installer |
+| Usage access (optional) | Size and last use of each app |
+| Notifications and work in the background | Copies, downloads, servers, terminal and audio playback |
+| Network | What the table above says |
+| Start with the phone | To put back what you left on, such as protections or servers |
+| Root and Shizuku (optional) | Only if you grant them, for what needs them |
 
-## Service Providers
+### Deleting your data
 
-I may employ third-party companies and individuals due to the following reasons:
+Uninstalling the app, or clearing its data in Android's settings, deletes everything in its private storage. The `OM2` folder is yours and stays: delete it by hand if you do not want it.
 
-- To facilitate our Service;
-- To provide the Service on our behalf;
-- To perform Service-related services; or
-- To assist us in analyzing how our Service is used.
+### Changes and contact
 
-I want to inform users of this Service that these third parties have access to your Personal Information. The reason is to perform the tasks assigned to them on our behalf. However, they are obligated not to disclose or use the information for any other purpose.
+Changes to this page are in [its history](https://github.com/uamo11/OpenManager/commits/main/PRIVACY.md). Questions: [an issue on GitHub](https://github.com/uamo11/OpenManager/issues) or [Telegram](https://t.me/yOpenManager).
 
-## Security
+## Español
 
-I value your trust in providing us your Personal Information, thus we are striving to use commercially acceptable means of protecting it. But remember that no method of transmission over the internet, or method of electronic storage is 100% secure and reliable, and I cannot guarantee its absolute security.
+*Último cambio: 27 de diciembre de 2026 (versión 3.8.22).*
 
-## Links to Other Sites
+OpenManager **no tiene anuncios, ni analíticas, ni cuentas, ni servidor propio**. Nadie recibe tus archivos, la lista de tus apps ni cómo usas la app.
 
-This Service may contain links to other sites. If you click on a third-party link, you will be directed to that site. Note that these external sites are not operated by me. Therefore, I strongly advise you to review the Privacy Policy of these websites. I have no control over and assume no responsibility for the content, privacy policies, or practices of any third-party sites or services.
+### Cuándo usa internet
 
-## Children’s Privacy
+Solo para esto:
 
-These Services do not address anyone under the age of 13\. I do not knowingly collect personally identifiable information from children under 13\. In the case I discover that a child under 13 has provided me with personal information, I immediately delete this from our servers. If you are a parent or guardian and you are aware that your child has provided us with personal information, please contact me so that I will be able to do necessary actions.
+| Qué | A dónde se conecta | Cómo evitarlo |
+| --- | --- | --- |
+| Buscar actualizaciones y descargarlas | GitHub | Desactiva la búsqueda automática en Ajustes |
+| Tienda de plugins y temas | GitHub, o los repositorios que añadas | No abras la tienda |
+| Instalar un plugin con programa, Linux o los paquetes de la terminal | El sitio de ese programa (GitHub, Alpine Linux, kernel.org, los servidores de la distribución) | No lo instales |
+| Traducción en línea | El servicio que elijas: Google, MyMemory, LibreTranslate, DeepL, Microsoft o uno compatible con OpenAI. **Recibe el texto que traduces** | No uses el traductor |
+| Servidores y nubes que añadas (SFTP, SMB, FTP, WebDAV, SSH, Google Drive y otros) | Esos servidores | No los añadas |
+| Lo que ejecutes o abras: comandos de la terminal, scripts, páginas web | Donde ellos digan | Depende de ti |
 
-## Changes to This Privacy Policy
+Como en cualquier conexión, el otro lado ve tu dirección IP. Cada uno de esos servicios tiene su propia política de privacidad. Los programas que instalas con un plugin los hacen otros y se conectan por su cuenta.
 
-I may update our Privacy Policy from time to time. Thus, you are advised to review this page periodically for any changes. I will notify you of any changes by posting the new Privacy Policy on this page. These changes are effective immediately after they are posted on this page.
+Un servidor que añadas sin cifrado (FTP, o WebDAV con `http://`) recibe tu contraseña y tus archivos sin cifrar: úsalo solo en una red de confianza.
 
-## Contact Us
+### Qué se queda en tu teléfono
 
-If you have any questions or suggestions about my Privacy Policy, do not hesitate to contact me at https://github.com/zhanghai/MaterialFiles.
+- **Ajustes, marcadores e historial de la app**, en su almacenamiento privado.
+- **Contraseñas y claves.** Las de las conexiones SSH y la clave del traductor se cifran con una clave del almacén de claves de Android. Las de los almacenamientos de red están en el almacenamiento privado de la app, que otras apps no pueden leer sin root.
+- **Informes de error.** Si la app se cierra por un fallo, escribe un archivo de texto en `OM2/logs`. No se envía a nadie: tú decides si lo compartes. Míralo antes, porque puede contener nombres de archivos.
+- **Copias de seguridad y papelera**, en las carpetas que ves en Ajustes.
 
-This privacy policy page was created at [privacypolicytemplate.net](https://privacypolicytemplate.net) and modified/generated by [App Privacy Policy Generator](https://app-privacy-policy-generator.firebaseapp.com/)
+Si la copia de seguridad de Android está activada en tu teléfono, Android puede incluir en ella los ajustes de la app, en tu cuenta de Google. Puedes desactivarla en los ajustes de Android.
+
+### Permisos
+
+| Permiso | Para qué |
+| --- | --- |
+| Todos los archivos | Es un gestor de archivos |
+| Ver las apps instaladas, instalar y desinstalar | Gestor de apps e instalador de APK |
+| Acceso de uso (opcional) | Tamaño y último uso de cada app |
+| Notificaciones y trabajo en segundo plano | Copias, descargas, servidores, terminal y audio |
+| Red | Lo que dice la tabla de arriba |
+| Iniciarse con el teléfono | Volver a poner lo que dejaste activado, como protecciones o servidores |
+| Root y Shizuku (opcionales) | Solo si los concedes, para lo que los necesita |
+
+### Borrar tus datos
+
+Desinstalar la app, o borrar sus datos en los ajustes de Android, elimina todo lo que hay en su almacenamiento privado. La carpeta `OM2` es tuya y se queda: bórrala a mano si no la quieres.
+
+### Cambios y contacto
+
+Los cambios de esta página están en [su historial](https://github.com/uamo11/OpenManager/commits/main/PRIVACY.md). Preguntas: [un issue en GitHub](https://github.com/uamo11/OpenManager/issues) o [Telegram](https://t.me/yOpenManager).

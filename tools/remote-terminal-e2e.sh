@@ -10589,6 +10589,14 @@ else
 fi
 adb shell "su 0 rm -rf /data/media/0/om_x"; adb shell rm -rf $X
 
+log "=== Split archives: opened by any of their parts and extracted as one ==="
+adb shell am force-stop $PKG; sleep 1
+if bash tools/split-e2e.sh "$OUT/split"; then
+    pass "split archives (.7z.001, .zip.001, .z01, .part1.rar, .r00): see split/split.txt"
+else
+    fail "split archives: $(grep '^FAIL' "$OUT/split/split.txt" | tr '\n' ';')"
+fi
+
 log "=== MDict dictionaries: .mdx/.mdd unpacked and packed by om-extract (song shougen, 3.1.1) ==="
 # Fixtures made by the reference writemdict.py: UTF-16 with an encrypted keyword index, GBK 1.2,
 # and an .mdd whose keys include "\..\..\evil.txt".

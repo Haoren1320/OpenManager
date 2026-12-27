@@ -1,3 +1,27 @@
+# OpenManager v3.8.22: Archivos comprimidos por partes
+
+### 🧩 Comprimidos en varias partes
+- Se abren y se extraen los que vienen divididos: `.7z.001`, `.zip.001`, `.zip` con `.z01`, `.part1.rar` y los antiguos `.r00`. Toca **cualquiera** de las partes y entras como en una carpeta; al extraer, la carpeta toma el nombre sin el número.
+- Todas las partes deben estar en la misma carpeta. Si falta una, el mensaje dice **cuál**, y no se escribe nada a medias.
+- Si seleccionas todas las partes y extraes, se extrae una sola vez.
+- Un comprimido por partes se puede leer y extraer, pero no modificar por dentro.
+
+### ⚡ RAR con muchos archivos, más rápido
+- Al extraer un RAR completo se lee **una sola vez**. Antes se volvía a leer desde el principio por cada archivo, así que uno grande podía tardar muchísimo.
+
+### 🛠️ Base de datos de ajustes de Android
+- Nueva pantalla en **Aplicaciones → menú ⋮ → Base de datos de ajustes de Android**: las tablas System, Secure y Global de Android, con buscador por nombre y por valor.
+- Con **root o Shizuku** se puede cambiar, añadir y eliminar. Sin ellos, solo lectura, y Android enseña solo una parte.
+- OpenManager guarda el valor que tenía cada ajuste antes de tu primer cambio: en **Cambiados** los ves todos y los restauras.
+
+### 🆔 ANDROID_ID de cada app
+- En **Detecciones** ya se puede cambiar el ANDROID_ID de una app y restaurar el original. Necesita root y reiniciar; Android 12 a 17.
+
+### 📄 Privacidad y seguridad
+- La política de privacidad y la de seguridad están reescritas: dicen qué hace de verdad OpenManager, a dónde se conecta y qué se queda en tu teléfono.
+
+---
+
 # OpenManager v3.8.21: El editor, fluido con líneas larguísimas
 
 ### ⚡ Archivos de una sola línea

@@ -102,6 +102,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### 🗜️ Comprimidos
 - Entra en un ZIP o un APK como en una carpeta: copia, crea, edita y borra dentro, también en un comprimido que está dentro de otro.
+- Abre y extrae comprimidos **por partes**: `.7z.001`, `.zip.001`, `.z01`, `.part1.rar` y `.r00`.
 - Extracción en paralelo con un motor propio en Rust que bloquea las rutas trampa (*Zip Slip*).
 - Contraseña y nivel de compresión al crear un ZIP.
 - Extrae particiones de `payload.bin`, también dentro del ZIP de una OTA.
@@ -143,6 +144,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **Bloatware** clasificado por riesgo con la lista de UAD-ng.
 - **Backups de apps** con sus datos y permisos (root): se restauran aunque la app ya no esté instalada, también los de ROM-Shifter.
 - **Detecciones**: rastreadores dentro de tus apps, permisos de identidad y carpetas que dejaron las apps desinstaladas.
+- **Base de datos de ajustes de Android**: ver, buscar, cambiar y restaurar (root o Shizuku para escribir).
 - **Apps en ejecución** con su memoria real y lo que calienta el teléfono.
 
 ### 🎬 Ver, leer y escuchar
@@ -227,6 +229,7 @@ Funciona con Magisk, KernelSU, KernelSU Next y APatch. [Shizuku](https://shizuku
 - La app solo usa internet para lo que tú abres o activas: buscar actualizaciones en GitHub (se puede desactivar), la tienda de plugins, las traducciones en línea y los servidores que añadas.
 - La traducción en línea envía el texto que traduces al servicio elegido.
 - Los programas que instalas con un plugin se conectan por su cuenta y tienen sus propias condiciones.
+- Todo, con más detalle, en la [política de privacidad](PRIVACY.md#español).
 
 ## Compilar
 

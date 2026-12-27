@@ -679,7 +679,10 @@ reboot_and_collect() {
     reroot
     adb logcat -d -b all > "$OUT/logcat_$1.txt" 2>/dev/null
     grep -E " (SettingsProvider|SettingsState) *:" "$OUT/logcat_$1.txt" > "$OUT/settingsprovider_$1.txt"
-    sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' "$OUT/settingsprovider_$1.txt" | sort -u > "$OUT/settingsprovider_$1.norm"
+    # Android 16 logs over a thousand "invalid override flag name" (feature flags) on every boot,
+    # also with the file untouched, and logcat drops some of them at random: they say nothing here.
+    sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' "$OUT/settingsprovider_$1.txt" \
+        | grep -v "^E SettingsState: invalid override flag name " | sort -u > "$OUT/settingsprovider_$1.norm"
 }
 om_id() {
     adb logcat -c

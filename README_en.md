@@ -102,6 +102,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### 🗜️ Archives
 - Enter a ZIP or an APK like a folder: copy, create, edit and delete inside it, also in an archive that is inside another one.
+- Opens and extracts **split archives**: `.7z.001`, `.zip.001`, `.z01`, `.part1.rar` and `.r00`.
 - Parallel extraction with our own Rust engine, which blocks path traversal (*Zip Slip*).
 - Password and compression level when you create a ZIP.
 - Extracts partitions from `payload.bin`, also inside the ZIP of an OTA.
@@ -143,6 +144,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **Bloatware** rated by risk with the UAD-ng list.
 - **App backups** with data and permissions (root): restored even when the app is no longer installed, ROM-Shifter ones too.
 - **Detections**: trackers inside your apps, identity permissions, and folders left behind by uninstalled apps.
+- **Android settings database**: see, search, change and restore (root or Shizuku to write).
 - **Running apps** with their real memory use and what is heating up the phone.
 
 ### 🎬 Watch, read and listen
@@ -227,6 +229,7 @@ It works with Magisk, KernelSU, KernelSU Next and APatch. [Shizuku](https://shiz
 - The app only uses the internet for what you open or turn on: checking for updates on GitHub (you can turn it off), the plugin store, online translation and the servers you add.
 - Online translation sends the text you translate to the service you choose.
 - Programs that you install with a plugin connect on their own and have their own terms.
+- All of it, in more detail, in the [privacy policy](PRIVACY.md).
 
 ## Build
 

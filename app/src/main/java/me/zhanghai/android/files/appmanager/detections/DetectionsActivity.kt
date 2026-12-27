@@ -588,9 +588,9 @@ class DetectionsActivity : AppActivity() {
     companion object {
         private const val TAG = "OMDetections"
         private const val TRACKERS_ASSET = "trackers_exodus.json"
-        // Changing an app's ANDROID_ID stays read only for users until the 5-step emulator
-        // protocol passes on every image (step 4 once failed on Android 16). The debug hook
-        // (DEMO_SSAID_RESET_*) still runs it in CI.
-        private const val SSAID_WRITE_ENABLED = false
+        // Changing an app's ANDROID_ID needs a binary settings_ssaid.xml (Android 12 and later):
+        // the 5-step protocol of tools/abx-e2e.sh, with its reboot, passes on Android 12 to 17.
+        // Older versions stay read only.
+        private val SSAID_WRITE_ENABLED = Build.VERSION.SDK_INT in 31..37
     }
 }
