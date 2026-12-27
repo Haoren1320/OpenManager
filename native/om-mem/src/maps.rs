@@ -40,12 +40,15 @@ impl Region {
     }
 }
 
-/// A file mapped into the process: where it begins and how much of it is mapped.
+/// A file mapped into the process: where it begins and what of it is mapped. Between `base` and `end`
+/// there may be holes, with other modules in them: the JIT cache of ART has them of hundreds of GB.
 pub struct Module {
     pub path: String,
     pub base: u64,
     pub end: u64,
     pub executable: bool,
+    /// Each of its mappings, from start to end.
+    pub ranges: Vec<(u64, u64)>,
 }
 
 impl Module {
@@ -53,10 +56,19 @@ impl Module {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
 
+    /// The bytes that are mapped, without the holes.
+    pub fn size(&self) -> u64 {
+        self.ranges.iter().map(|(start, end)| end - start).sum()
+    }
+
+    pub fn contains(&self, address: u64) -> bool {
+        self.ranges.iter().any(|(start, end)| address >= *start && address < *end)
+    }
+
     pub fn to_json(&self) -> String {
         format!(
             "{{\"name\":{},\"path\":{},\"base\":{},\"end\":{},\"size\":{},\"executable\":{}}}",
-            quote(self.name()), quote(&self.path), self.base, self.end, self.end - self.base, self.executable
+            quote(self.name()), quote(&self.path), self.base, self.end, self.size(), self.executable
         )
     }
 }
@@ -117,16 +129,33 @@ pub fn modules(regions: &[Region]) -> Vec<Module> {
                 m.base = m.base.min(r.start);
                 m.end = m.end.max(r.end);
                 m.executable |= r.exec;
+                m.ranges.push((r.start, r.end));
             }
-            None => out.push(Module { path: r.path.clone(), base: r.start, end: r.end, executable: r.exec }),
+            None => out.push(Module {
+                path: r.path.clone(),
+                base: r.start,
+                end: r.end,
+                executable: r.exec,
+                ranges: vec![(r.start, r.end)],
+            }),
         }
     }
     out
 }
 
-/// The module a given address falls in, if any.
+/// The module a given address falls in, if any. Not one that only has it in a hole.
 pub fn module_at<'a>(modules: &'a [Module], address: u64) -> Option<&'a Module> {
-    modules.iter().find(|m| address >= m.base && address < m.end)
+    modules.iter().find(|m| m.contains(address))
+}
+
+/// How many bytes a pointer has in the process. One of 64 bits always has something above the first
+/// 4 GB: its stack, at least.
+pub fn pointer_size(regions: &[Region]) -> usize {
+    if regions.iter().any(|r| r.end > u32::MAX as u64) {
+        8
+    } else {
+        4
+    }
 }
 
 /// A one-line summary of the map: how many regions and how much memory, by kind.
@@ -188,5 +217,40 @@ mod tests {
         let m = modules(&parse(SAMPLE));
         assert_eq!(module_at(&m, 0x7f1000050100).map(|m| m.name()), Some("libc.so"));
         assert!(module_at(&m, 0x12c00000).is_none());
+    }
+
+    /// The JIT cache of ART: the same file in parts that are very far apart, with others between them.
+    #[test]
+    fn a_module_does_not_have_its_holes() {
+        let m = modules(&parse(
+            "\
+50000000-52000000 r--s 00000000 00:01 9   /memfd:jit-cache (deleted)
+7000000000-7000050000 r-xp 00000000 fd:00 123   /system/lib64/libc.so
+7f00000000-7f02000000 r-xs 02000000 00:01 9   /memfd:jit-cache (deleted)
+",
+        ));
+        assert_eq!(m.len(), 2);
+        assert_eq!((m[0].base, m[0].end), (0x50000000, 0x7f02000000));
+        assert_eq!(m[0].size(), 0x4000000);
+        assert!(m[0].to_json().contains("\"size\":67108864,"));
+        assert_eq!(m[1].size(), 0x50000);
+        // The last byte of each part, what is inside of the hole, and the hole.
+        assert_eq!(module_at(&m, 0x51ffffff).map(|m| m.name()), Some("memfd:jit-cache (deleted)"));
+        assert_eq!(module_at(&m, 0x7f01ffffff).map(|m| m.name()), Some("memfd:jit-cache (deleted)"));
+        assert_eq!(module_at(&m, 0x7000000010).map(|m| m.name()), Some("libc.so"));
+        assert!(module_at(&m, 0x52000000).is_none());
+        assert!(module_at(&m, 0x7f02000000).is_none());
+    }
+
+    #[test]
+    fn a_pointer_is_as_wide_as_the_process() {
+        assert_eq!(pointer_size(&parse(SAMPLE)), 8);
+        // One of 32 bits, with something as high as it can be.
+        let narrow = "\
+12c00000-12e00000 rw-p 00000000 00:00 0   [anon:dalvik-main space]
+ff800000-ffffe000 rw-p 00000000 00:00 0   [stack]
+ffff0000-ffff1000 r-xp 00000000 00:00 0   [vectors]
+";
+        assert_eq!(pointer_size(&parse(narrow)), 4);
     }
 }

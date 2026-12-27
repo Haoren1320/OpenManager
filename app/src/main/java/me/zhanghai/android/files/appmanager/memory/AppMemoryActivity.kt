@@ -350,7 +350,9 @@ class AppMemoryActivity : AppActivity() {
                     }
                 }
         } else {
-            modules.filter { if (at != null) at >= it.base && at < it.end else it.path.contains(query, true) }
+            // Not from its base to its end: there may be others between its parts.
+            val pathAt = at?.let { maps?.regionAt(it)?.path }
+            modules.filter { if (at != null) it.path == pathAt else it.path.contains(query, true) }
                 .map { Row(it.name, it.base) { "${AppMemory.hex(it.base)} · ${bytes(it.size)}\n${it.path}" } }
         }
         return Results(rows = rows)

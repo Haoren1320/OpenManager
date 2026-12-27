@@ -220,9 +220,11 @@ fn cmd_value(args: &Args) {
         "i8" | "u8" => 1,
         "i16" | "u16" => 2,
         "i32" | "u32" | "f32" => 4,
-        "i64" | "u64" | "f64" | "ptr" => 8,
+        "i64" | "u64" | "f64" => 8,
+        "ptr" => maps::pointer_size(&regions),
         _ => fail("--type is one of i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 ptr"),
     };
+    // A pointer of 4 bytes leaves zeros in the other 4, so it is the same number read as a u64.
     let mut b = [0u8; 8];
     if reader.read_at(at, &mut b[..size]) < size {
         fail("the value could not be read there");
@@ -309,8 +311,9 @@ fn cmd_chain(args: &Args) {
         .filter(|s| !s.trim().is_empty())
         .map(|s| parse_i64(s).unwrap_or_else(|| fail(&format!("offset \"{s}\" is not a number"))))
         .collect();
+    let ptr_size = maps::pointer_size(&regions);
     if let Some((ok, final_addr, done)) = kmod::KmodClient::open_if_available()
-        .and_then(|km| km.chain(pid, base, &offsets, 8))
+        .and_then(|km| km.chain(pid, base, &offsets, ptr_size as u32))
     {
         if ok {
             let in_module = maps::module_at(&modules, final_addr)
@@ -324,7 +327,7 @@ fn cmd_chain(args: &Args) {
         }
         return;
     }
-    let r = chain::resolve(&reader, base, &offsets);
+    let r = chain::resolve(&reader, base, &offsets, ptr_size);
     let steps: Vec<String> = r
         .steps
         .iter()
@@ -346,7 +349,7 @@ fn cmd_dump(args: &Args) {
     let modules = maps::modules(&regions);
     let base = address(args.need("base"), &modules);
     let out = args.need("out");
-    let bytes = dump::dump(&reader, base).unwrap_or_else(|e| fail(&e));
+    let dump::Dump { bytes, skipped } = dump::dump(&reader, base).unwrap_or_else(|e| fail(&e));
     // O_NOFOLLOW: never write through a link planted in our place.
     use std::os::unix::fs::OpenOptionsExt;
     let mut file = std::fs::OpenOptions::new()
@@ -359,7 +362,12 @@ fn cmd_dump(args: &Args) {
     use std::io::Write;
     file.write_all(&bytes).unwrap_or_else(|e| fail(&format!("{out}: {e}")));
     let module = maps::module_at(&modules, base).map(|m| m.name().to_string()).unwrap_or_default();
-    println!("{{\"base\":{base},\"module\":{},\"size\":{},\"out\":{}}}", quote(&module), bytes.len(), quote(out));
+    println!(
+        "{{\"base\":{base},\"module\":{},\"size\":{},\"skipped_bytes\":{skipped},\"out\":{}}}",
+        quote(&module),
+        bytes.len(),
+        quote(out)
+    );
 }
 
 fn state_str(code: u32) -> String {

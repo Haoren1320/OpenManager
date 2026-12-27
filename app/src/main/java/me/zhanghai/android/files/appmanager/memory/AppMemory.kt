@@ -47,9 +47,11 @@ object AppMemory {
         val size: ULong get() = end - start
     }
 
-    class Module(val name: String, val path: String, val base: ULong, val end: ULong, val isExecutable: Boolean) {
-        val size: ULong get() = end - base
-    }
+    /** [size]: what is mapped of it, less than from [base] to [end] if there are holes between its parts. */
+    class Module(
+        val name: String, val path: String, val base: ULong, val end: ULong, val isExecutable: Boolean,
+        val size: ULong = end - base
+    )
 
     class Maps(val count: Int, val total: ULong, val writable: ULong, val regions: List<Region>) {
         /** Every process of 64 bits has something above the first 4 GB: its stack, at least. */
@@ -387,7 +389,7 @@ object AppMemory {
             val base = it.number("base")
             val end = it.number("end")
             if (end <= base) throw JSONException("module $base-$end")
-            Module(it.getString("name"), it.getString("path"), base, end, it.getBoolean("executable"))
+            Module(it.getString("name"), it.getString("path"), base, end, it.getBoolean("executable"), it.number("size"))
         }
     }
 

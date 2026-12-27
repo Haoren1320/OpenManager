@@ -3,8 +3,9 @@
 //! Cheat Engine or GameGuardian.
 //!
 //! The chain resolves to an ADDRESS. Starting at `base`, for every offset but the last we read the
-//! 8 bytes there as a pointer and go to it; the last offset is added without a read, because it
-//! names the field, not another pointer. Each step is reported, so a broken link is easy to see.
+//! pointer there (`4` bytes on 32-bit, `8` on 64-bit) and go to it; the last offset is added
+//! without a read, because it names the field, not another pointer. Each step is reported, so a
+//! broken link is easy to see.
 
 use crate::reader::MemReader;
 
@@ -18,16 +19,16 @@ pub struct Resolved {
     pub steps: Vec<Step>,
 }
 
-fn read_pointer(reader: &dyn MemReader, address: u64) -> Option<u64> {
+fn read_pointer(reader: &dyn MemReader, address: u64, ptr_size: usize) -> Option<u64> {
     let mut buf = [0u8; 8];
-    if reader.read_at(address, &mut buf) == 8 {
-        Some(u64::from_ne_bytes(buf))
+    if reader.read_at(address, &mut buf[..ptr_size]) == ptr_size {
+        Some(u64::from_le_bytes(buf))
     } else {
         None
     }
 }
 
-pub fn resolve(reader: &dyn MemReader, base: u64, offsets: &[i64]) -> Resolved {
+pub fn resolve(reader: &dyn MemReader, base: u64, offsets: &[i64], ptr_size: usize) -> Resolved {
     let mut steps = Vec::new();
     if offsets.is_empty() {
         return Resolved { address: Some(base), steps };
@@ -38,7 +39,7 @@ pub fn resolve(reader: &dyn MemReader, base: u64, offsets: &[i64]) -> Resolved {
         if i == offsets.len() - 1 {
             return Resolved { address: Some(here), steps };
         }
-        let pointer = read_pointer(reader, here);
+        let pointer = read_pointer(reader, here, ptr_size);
         steps.push(Step { read_at: here, pointer });
         match pointer {
             Some(p) if p != 0 => address = p,
@@ -82,16 +83,29 @@ mod tests {
         // Next read is at 0x1100 + 0x20 = 0x1120, i.e. offset 0x120 into the image.
         bytes[0x120..0x128].copy_from_slice(&0x1200u64.to_ne_bytes());
         let fake = Fake { base, bytes };
-        let r = resolve(&fake, base, &[0x10, 0x20, 0x8]);
+        let r = resolve(&fake, base, &[0x10, 0x20, 0x8], 8);
         assert_eq!(r.address, Some(0x1208));
         assert_eq!(r.steps.len(), 2);
         assert_eq!(r.steps[0].pointer, Some(0x1100));
     }
 
     #[test]
+    fn follows_32bit_pointers_without_reading_neighboring_bytes() {
+        let base = 0x1000u64;
+        let mut bytes = vec![0xFFu8; 0x400];
+        bytes[0x10..0x14].copy_from_slice(&0x1100u32.to_le_bytes());
+        bytes[0x120..0x124].copy_from_slice(&0x1200u32.to_le_bytes());
+        let fake = Fake { base, bytes };
+        let r = resolve(&fake, base, &[0x10, 0x20, 0x4], 4);
+        assert_eq!(r.address, Some(0x1204));
+        assert_eq!(r.steps[0].pointer, Some(0x1100));
+        assert_eq!(r.steps[1].pointer, Some(0x1200));
+    }
+
+    #[test]
     fn a_null_link_breaks_the_chain() {
         let fake = Fake { base: 0x1000, bytes: vec![0u8; 0x400] };
-        let r = resolve(&fake, 0x1000, &[0x10, 0x20]);
+        let r = resolve(&fake, 0x1000, &[0x10, 0x20], 8);
         assert_eq!(r.address, None);
         assert_eq!(r.steps.last().unwrap().pointer, Some(0));
     }
@@ -99,6 +113,6 @@ mod tests {
     #[test]
     fn no_offsets_is_the_base_itself() {
         let fake = Fake { base: 0x1000, bytes: vec![0u8; 16] };
-        assert_eq!(resolve(&fake, 0x1234, &[]).address, Some(0x1234));
+        assert_eq!(resolve(&fake, 0x1234, &[], 8).address, Some(0x1234));
     }
 }

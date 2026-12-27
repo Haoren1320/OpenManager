@@ -139,6 +139,9 @@ class MemoryRulesTest {
         assertEquals("0xffff", MemoryRules.answer("{\"address\":16,\"type\":\"ptr\",\"value\":65535}").get("value"))
         assertEquals("-9007199254740993", MemoryRules.answer("{\"address\":16,\"type\":\"i64\",\"value\":-9007199254740993}").get("value"))
         assertEquals(-5, MemoryRules.answer("{\"address\":16,\"type\":\"i32\",\"value\":-5}").getInt("value"))
+        // Sizes are not addresses: they stay as numbers.
+        val dump = MemoryRules.answer("{\"base\":4096,\"module\":\"libc.so\",\"size\":8192,\"skipped_bytes\":4096,\"out\":\"/x\"}")
+        assertEquals("0x1000 8192 4096", "${dump.get("base")} ${dump.getLong("size")} ${dump.getLong("skipped_bytes")}")
         val chain = MemoryRules.answer("{\"resolved\":false,\"steps\":[{\"read_at\":4096,\"pointer\":null}]}")
         assertTrue(chain.getJSONArray("steps").getJSONObject(0).run { getString("read_at") == "0x1000" && isNull("pointer") })
         // A text of the process that looks like a part of the answer stays as it is.

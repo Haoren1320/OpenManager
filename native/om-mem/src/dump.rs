@@ -77,8 +77,35 @@ struct Load {
     phdr_at: usize,
 }
 
-/// Reads the ELF at `base`, rebuilds it and returns the bytes of the repaired file.
-pub fn dump(reader: &dyn MemReader, base: u64) -> Result<Vec<u8>, String> {
+/// The repaired file, and how much of its segments could not be read: that is zeros in `bytes`.
+pub struct Dump {
+    pub bytes: Vec<u8>,
+    pub skipped: u64,
+}
+
+/// Fills `buf` from `address`. What cannot be read is left as it was, and the reading goes on in the
+/// next page. Returns how many bytes were left out.
+fn read_over_holes(reader: &dyn MemReader, address: u64, buf: &mut [u8]) -> u64 {
+    // The smallest page there is; a larger one only takes more steps.
+    const PAGE: u64 = 4096;
+    let mut at = 0usize;
+    let mut skipped = 0u64;
+    while at < buf.len() {
+        let here = address + at as u64;
+        let n = reader.read_at(here, &mut buf[at..]);
+        if n > 0 {
+            at += n;
+            continue;
+        }
+        let hole = ((PAGE - here % PAGE) as usize).min(buf.len() - at);
+        skipped += hole as u64;
+        at += hole;
+    }
+    skipped
+}
+
+/// Reads the ELF at `base` and rebuilds it.
+pub fn dump(reader: &dyn MemReader, base: u64) -> Result<Dump, String> {
     let mut head = vec![0u8; 64];
     if reader.read_at(base, &mut head) < 64 {
         return Err("the start of the library could not be read".into());
@@ -120,6 +147,7 @@ pub fn dump(reader: &dyn MemReader, base: u64) -> Result<Vec<u8>, String> {
         return Err("the ELF size is not sensible".into());
     }
     let mut out = vec![0u8; size];
+    let mut skipped = 0u64;
 
     // Each segment, copied from memory to the file offset we are about to declare for it.
     for l in &loads {
@@ -129,7 +157,7 @@ pub fn dump(reader: &dyn MemReader, base: u64) -> Result<Vec<u8>, String> {
         if file_off + want > out.len() {
             continue;
         }
-        reader.read_at(mem_at, &mut out[file_off..file_off + want]);
+        skipped += read_over_holes(reader, mem_at, &mut out[file_off..file_off + want]);
     }
 
     // The header and program headers are inside the first segment (file offset 0); rewrite the
@@ -168,7 +196,7 @@ pub fn dump(reader: &dyn MemReader, base: u64) -> Result<Vec<u8>, String> {
         put_u16(&mut out, 0x32, 0, elf.little);
     }
 
-    Ok(out)
+    Ok(Dump { bytes: out, skipped })
 }
 
 fn put_u16(out: &mut [u8], at: usize, v: u16, little: bool) {
@@ -199,14 +227,31 @@ mod tests {
         }
     }
 
-    /// A minimal ELF64 with one PT_LOAD covering the whole image, as it looks in memory: one byte
-    /// of "code" past the headers. The dump must come back a valid ELF with e_shoff cleared.
-    #[test]
-    fn repairs_a_small_elf64() {
-        let little = true;
-        let phoff = 64u64;
+    /// The same, but some of its bytes are not there: a read stops where they begin.
+    struct Holed {
+        inner: Fake,
+        hole: std::ops::Range<u64>,
+    }
+    impl MemReader for Holed {
+        fn read_at(&self, address: u64, buf: &mut [u8]) -> usize {
+            if self.hole.contains(&address) {
+                return 0;
+            }
+            let until = if address < self.hole.start { (self.hole.start - address) as usize } else { usize::MAX };
+            let n = buf.len().min(until);
+            self.inner.read_at(address, &mut buf[..n])
+        }
+        fn how(&self) -> &'static str {
+            "holed"
+        }
+    }
+
+    const PHOFF: usize = 64;
+
+    /// A minimal ELF64 with one PT_LOAD covering the whole image, as it looks in memory.
+    fn small_elf64(memsz: u64) -> Vec<u8> {
+        let phoff = PHOFF as u64;
         let phentsize = 56usize;
-        let memsz = 0x2000u64;
         let mut img = vec![0u8; memsz as usize];
         img[..4].copy_from_slice(b"\x7fELF");
         img[4] = 2; // 64-bit
@@ -217,16 +262,27 @@ mod tests {
         img[0x38..0x3a].copy_from_slice(&1u16.to_le_bytes()); // e_phnum
         img[0x3c..0x3e].copy_from_slice(&7u16.to_le_bytes()); // e_shnum (to be cleared)
         // One PT_LOAD at vaddr 0, memsz 0x2000, but p_filesz smaller as if on disk.
-        let at = phoff as usize;
+        let at = PHOFF;
         img[at..at + 4].copy_from_slice(&1u32.to_le_bytes()); // p_type = PT_LOAD
         img[at + 0x08..at + 0x10].copy_from_slice(&0u64.to_le_bytes()); // p_offset
         img[at + 0x10..at + 0x18].copy_from_slice(&0u64.to_le_bytes()); // p_vaddr
         img[at + 0x20..at + 0x28].copy_from_slice(&0x40u64.to_le_bytes()); // p_filesz (wrong on purpose)
         img[at + 0x28..at + 0x30].copy_from_slice(&memsz.to_le_bytes()); // p_memsz
+        img
+    }
+
+    /// One byte of "code" past the headers. The dump must come back a valid ELF with e_shoff cleared.
+    #[test]
+    fn repairs_a_small_elf64() {
+        let little = true;
+        let at = PHOFF;
+        let memsz = 0x2000u64;
+        let mut img = small_elf64(memsz);
         img[0x1fff] = 0xAB; // a byte near the end, only present in memory
 
         let fake = Fake { base: 0x7f0000000000, bytes: img };
-        let out = dump(&fake, fake.base).unwrap();
+        let Dump { bytes: out, skipped } = dump(&fake, fake.base).unwrap();
+        assert_eq!(skipped, 0);
         assert_eq!(out.len(), memsz as usize);
         assert_eq!(&out[..4], b"\x7fELF");
         // Section headers dropped.
@@ -236,6 +292,32 @@ mod tests {
         assert_eq!(u64v(&out, at + 0x20, little), memsz);
         // The late byte made it into the dump.
         assert_eq!(out[0x1fff], 0xAB);
+    }
+
+    /// Two pages in the middle are not there: they are zeros and counted, and what follows is not lost.
+    #[test]
+    fn counts_the_pages_that_could_not_be_read() {
+        let mut img = small_elf64(0x5000);
+        img[0x1000..].fill(0xAB);
+        let base = 0x7f0000000000u64;
+        let holed = Holed { inner: Fake { base, bytes: img }, hole: base + 0x2000..base + 0x4000 };
+        let d = dump(&holed, base).unwrap();
+        assert_eq!(d.skipped, 0x2000);
+        assert_eq!(d.bytes.len(), 0x5000);
+        assert!(d.bytes[0x1000..0x2000].iter().all(|b| *b == 0xAB));
+        assert!(d.bytes[0x2000..0x4000].iter().all(|b| *b == 0));
+        assert!(d.bytes[0x4000..].iter().all(|b| *b == 0xAB));
+    }
+
+    /// The memory ends before the segment does, and not at the end of a page.
+    #[test]
+    fn counts_what_is_missing_at_the_end() {
+        let mut img = small_elf64(0x3000);
+        img.truncate(0x1800);
+        let fake = Fake { base: 0x10000, bytes: img };
+        let d = dump(&fake, fake.base).unwrap();
+        assert_eq!(d.skipped, 0x1800);
+        assert_eq!(d.bytes.len(), 0x3000);
     }
 
     #[test]

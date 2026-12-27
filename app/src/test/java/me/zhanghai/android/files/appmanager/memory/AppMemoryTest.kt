@@ -169,6 +169,20 @@ class AppMemoryTest {
     }
 
     @Test
+    fun `the size of a module is what is mapped and not its holes`() {
+        // The JIT cache of ART: two parts of 32 MB, with more than 500 GB between them.
+        val module = AppMemory.parseModules(answer("""{"count":1,"modules":[{"name":"memfd:jit-cache (deleted)","path":"/memfd:jit-cache (deleted)","base":1342177280,"end":545494401024,"size":67108864,"executable":true}]}""")).single()
+        assertEquals(545494401024UL, module.end)
+        assertEquals(67108864UL, module.size)
+        // To extract, each part counts on its own, with all that would be saved of it.
+        val path = "/memfd:jit-cache (deleted)"
+        val found = AppMemory.libraries(
+            listOf(region(0x50000000, 0x52000000, "r-xs", 0, path), region(0x7f00000000, 0x7f02000000, "r-xs", 0x2000000, path))
+        )
+        assertEquals(listOf(0x2000000UL, 0x2000000UL), found.map { it.size })
+    }
+
+    @Test
     fun `bytes, texts, hits, chains and dumps`() {
         assertArrayEquals(byteArrayOf(0, 0x7f, -1), AppMemory.parseBytes(answer("""{"address":16,"read":3,"hex":"007fff","how":"process_vm_readv"}""")).bytes)
         val text = AppMemory.parseText(answer("""{"address":16,"length":3,"text":"a\u000ab","hex":"610a62"}"""))
@@ -183,7 +197,7 @@ class AppMemoryTest {
         val broken = AppMemory.parseChain(answer("""{"resolved":false,"steps":[{"read_at":32,"pointer":null}]}"""))
         assertNull(broken.address)
         assertNull(broken.steps.single().pointer)
-        assertEquals(8192L, AppMemory.parseDump(answer("""{"base":4096,"module":"libc.so","size":8192,"out":"/x"}""")).size)
+        assertEquals(8192L, AppMemory.parseDump(answer("""{"base":4096,"module":"libc.so","size":8192,"skipped_bytes":4096,"out":"/x"}""")).size)
     }
 
     @Test
