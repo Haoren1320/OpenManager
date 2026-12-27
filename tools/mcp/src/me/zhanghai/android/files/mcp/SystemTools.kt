@@ -19,6 +19,7 @@ import me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabase
 import me.zhanghai.android.files.appmanager.watch.AppWatch
 import me.zhanghai.android.files.appmanager.watch.BinderNames
 import me.zhanghai.android.files.appmanager.watch.WatchLog
+import me.zhanghai.android.files.compat.waitForCompat
 import me.zhanghai.android.files.filelist.ScriptRunnerHelper
 import me.zhanghai.android.files.provider.root.DeadManProtectionManager
 import me.zhanghai.android.files.provider.root.ShizukuManager
@@ -276,7 +277,7 @@ class SystemTools(private val context: Context) {
                 process.outputStream.close()
                 val until = SystemClock.elapsedRealtime() + seconds * 1000
                 while (!isEnded && SystemClock.elapsedRealtime() < until) {
-                    isEnded = process.waitFor(1, TimeUnit.SECONDS)
+                    isEnded = process.waitForCompat(1, TimeUnit.SECONDS)
                     synchronized(end) { call.progress((seconds * 1000 - (until - SystemClock.elapsedRealtime())) / 1000.0, null, end.lastOrNull()?.take(200)) }
                 }
             } finally {
@@ -306,7 +307,7 @@ class SystemTools(private val context: Context) {
     private fun kill(pid: File, isRoot: Boolean) {
         val number = runCatching { pid.readText().trim().toInt() }.getOrNull() ?: return
         val script = "k() { for c in \$(pgrep -P \$1); do k \$c; done; kill -9 \$1; }; k $number"
-        runCatching { ProcessBuilder(if (isRoot) listOf("su", "-c", script) else listOf("/system/bin/sh", "-c", script)).start().waitFor(3, TimeUnit.SECONDS) }
+        runCatching { ProcessBuilder(if (isRoot) listOf("su", "-c", script) else listOf("/system/bin/sh", "-c", script)).start().waitForCompat(3, TimeUnit.SECONDS) }
     }
 
     private fun device(): McpResult {

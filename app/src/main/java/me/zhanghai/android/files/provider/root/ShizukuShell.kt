@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.root
 
 import android.util.Log
+import me.zhanghai.android.files.compat.waitForCompat
 import rikka.shizuku.ShizukuProcessFactory
 import rikka.shizuku.ShizukuRemoteProcess
 import java.io.BufferedReader
@@ -61,7 +62,7 @@ object ShizukuShell {
             val finished = if (p is ShizukuRemoteProcess) {
                 p.waitForTimeout(timeoutSeconds, TimeUnit.SECONDS)
             } else {
-                p.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+                p.waitForCompat(timeoutSeconds, TimeUnit.SECONDS)
             }
 
             if (!finished) {

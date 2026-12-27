@@ -72,6 +72,12 @@ jobs:
       run: |
         android=$(ls -d "$ANDROID_HOME"/platforms/android-[0-9]* | sort -V | tail -1)/android.jar
         for apk in app/build/outputs/apk/*/*.apk; do echo "$apk"; python3 tools/mcp/check.py /tmp/mcp/code.jar "$apk" "$android"; done
+        # And what it calls on Android itself, against the oldest one it works on.
+        if (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-24" > /dev/null 2>&1; then
+          python3 tools/mcp/check.py /tmp/mcp/code.jar app/build/outputs/apk/release/app-release.apk "$ANDROID_HOME/platforms/android-24/android.jar" --oldest
+        else
+          echo "::warning::Android 7 could not be downloaded, so the plugin was not checked against it"
+        fi
 
     - name: Upload the MCP plugin
       uses: actions/upload-artifact@v4

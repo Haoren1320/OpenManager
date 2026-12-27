@@ -8,6 +8,7 @@ package me.zhanghai.android.files.filejob
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
+import me.zhanghai.android.files.compat.waitForCompat
 
 /**
  * Root mode of the native extractor: the internal storage the apps see
@@ -96,7 +97,7 @@ object RootExtract {
                     }
                 }
             }
-            process.waitFor(5, TimeUnit.SECONDS)
+            process.waitForCompat(5, TimeUnit.SECONDS)
         } catch (e: InterruptedIOException) {
             pid?.let { kill(it) }
             throw e
@@ -111,7 +112,7 @@ object RootExtract {
 
     private fun kill(pid: String) {
         try {
-            ProcessBuilder("su", "-c", "kill -TERM $pid").start().waitFor(3, TimeUnit.SECONDS)
+            ProcessBuilder("su", "-c", "kill -TERM $pid").start().waitForCompat(3, TimeUnit.SECONDS)
         } catch (e: Exception) {
             // The launcher also stops when its output is closed.
         }

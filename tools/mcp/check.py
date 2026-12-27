@@ -5,8 +5,11 @@ R8 leaves out of the APK what the app itself does not use of its libraries, and 
 that calls it would only fail when it gets there.
 
     python3 tools/mcp/check.py <code.jar> <apk> <android.jar> [--rules]
+    python3 tools/mcp/check.py <code.jar> <apk> <oldest android.jar> --oldest
 
 With --rules it writes the rules that keep what is missing, for app/proguard-plugins.pro.
+With --oldest it checks instead what is called on Android itself, against its oldest version:
+what is newer has to be in NEWER, which says where the code looks at the version first.
 """
 import struct
 import sys
@@ -184,6 +187,11 @@ def main():
         above, members = has[kind] if kind in has else system[kind]
         return member in members or any(find(k, member, seen) for k in above)
 
+    if "--oldest" in sys.argv:
+        newer = {f"{readable(owner)}.{name}" for owner, name, kind in fields | methods
+                 if owner.startswith("L") and owner not in own and owner not in has and not find(owner, (name, kind), set())}
+        print("\n".join(sorted(newer - NEWER)))
+        sys.exit("The oldest Android does not have this, that the plugin uses" if newer - NEWER else 0)
     missing = defaultdict(set)
     for kind in types:
         if kind.startswith("L") and kind not in own and kind not in system and kind not in has:
@@ -207,6 +215,8 @@ def main():
     if missing and "--rules" not in sys.argv:
         sys.exit("The APK does not have this, that the plugin uses: see app/proguard-plugins.pro")
 
+
+NEWER = {"android.content.pm.PackageInfo.getLongVersionCode"}
 
 # Only for tools that read the code: Android goes on without them.
 ANNOTATIONS = ("Ldalvik/annotation/", "Lorg/jetbrains/annotations/", "Lkotlin/jvm/internal/SourceDebugExtension;")

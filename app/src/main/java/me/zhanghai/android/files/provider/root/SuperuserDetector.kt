@@ -11,6 +11,8 @@ import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.compat.destroyForciblyCompat
+import me.zhanghai.android.files.compat.waitForCompat
 import me.zhanghai.android.files.util.valueCompat
 import java.io.BufferedReader
 import java.io.File
@@ -506,14 +508,14 @@ object SuperuserDetector {
                 val process = ProcessBuilder(*cmd)
                     .redirectErrorStream(true)
                     .start()
-                val completed = process.waitFor(500, TimeUnit.MILLISECONDS)
+                val completed = process.waitForCompat(500, TimeUnit.MILLISECONDS)
                 if (completed && process.exitValue() == 0) {
                     val version = BufferedReader(InputStreamReader(process.inputStream)).use { it.readLine()?.trim() }
                     if (!version.isNullOrBlank()) {
                         return version
                     }
                 } else {
-                    process.destroyForcibly()
+                    process.destroyForciblyCompat()
                 }
             } catch (_: Throwable) {}
         }
@@ -537,7 +539,7 @@ object SuperuserDetector {
                 val process = ProcessBuilder(*cmd)
                     .redirectErrorStream(true)
                     .start()
-                val completed = process.waitFor(1500, TimeUnit.MILLISECONDS)
+                val completed = process.waitForCompat(1500, TimeUnit.MILLISECONDS)
                 if (completed && process.exitValue() == 0) {
                     val output = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
                     val isRoot = output.contains("uid=0(root)") ||
@@ -554,7 +556,7 @@ object SuperuserDetector {
                         return true
                     }
                 } else {
-                    process.destroyForcibly()
+                    process.destroyForciblyCompat()
                 }
             } catch (_: Throwable) {}
         }

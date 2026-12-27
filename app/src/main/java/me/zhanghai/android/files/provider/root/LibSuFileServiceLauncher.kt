@@ -20,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.compat.destroyForciblyCompat
+import me.zhanghai.android.files.compat.waitForCompat
 import me.zhanghai.android.files.provider.remote.IRemoteFileService
 import me.zhanghai.android.files.provider.remote.RemoteFileServiceInterface
 import me.zhanghai.android.files.provider.remote.RemoteFileSystemException
@@ -119,9 +121,9 @@ object LibSuFileServiceLauncher {
         for (cmd in candidateCommands) {
             try {
                 val process = Runtime.getRuntime().exec(cmd)
-                val finished = process.waitFor(1200, TimeUnit.MILLISECONDS)
+                val finished = process.waitForCompat(1200, TimeUnit.MILLISECONDS)
                 if (!finished) {
-                    process.destroyForcibly()
+                    process.destroyForciblyCompat()
                 } else if (process.exitValue() == 0) {
                     val out = process.inputStream.bufferedReader().readText()
                     val isGranted = out.contains("uid=0(root)") ||
