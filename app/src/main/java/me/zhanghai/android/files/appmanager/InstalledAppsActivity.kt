@@ -1086,6 +1086,14 @@ class InstalledAppsActivity : AppActivity() {
             startActivity(me.zhanghai.android.files.appmanager.watch.AppWatchActivity.createIntent(this, app.packageName))
         }
 
+        // 4c. What it has in memory (root, read only)
+        dialogBinding.btnActionMemory.visibility =
+            if (app.isInstalled && me.zhanghai.android.files.appmanager.memory.AppMemory.isSupported(this)) View.VISIBLE else View.GONE
+        dialogBinding.btnActionMemory.setOnClickListener {
+            dialog.dismiss()
+            startActivity(me.zhanghai.android.files.appmanager.memory.AppMemoryActivity.createIntent(this, app.packageName))
+        }
+
         // 4c. Ver AndroidManifest.xml decodificado
         dialogBinding.btnActionViewManifest.setOnClickListener {
             dialog.dismiss()
