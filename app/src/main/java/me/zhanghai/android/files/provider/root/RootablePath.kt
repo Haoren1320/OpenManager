@@ -59,6 +59,7 @@ fun <T, R> callRootable(
                     try {
                         rootObject.block()
                     } catch (e2: Exception) {
+                        if (e2 !== e) e.addSuppressed(e2)
                         throw e
                     }
                 }
@@ -106,6 +107,7 @@ fun <T, R> callRootable(
                     try {
                         rootObject.block()
                     } catch (e2: Exception) {
+                        if (e2 !== e) e.addSuppressed(e2)
                         throw e
                     }
                 }

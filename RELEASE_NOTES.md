@@ -1,3 +1,24 @@
+# OpenManager v3.8.24: Tu asistente de IA, dentro del teléfono
+
+### 🤖 Plugin MCP server
+- Conecta **Claude Code, OpenCode** o cualquier asistente compatible con MCP, y trabaja con tu teléfono usando las herramientas de OpenManager. Está en **Plugins y Temas → Tienda**; es opcional y pesa unos 130 KB.
+- **Archivos**: leer, editar, buscar, copiar, comprimir y extraer, también dentro de un ZIP o un APK y en tus servidores guardados.
+- **APK**: buscar en el código, leer una clase en Smali o Java, cambiarla, editar textos y manifiesto, firmar e instalar.
+- **Más**: bytes, SQLite, aplicaciones y sus copias, terminal, procesos, registro, capturas de pantalla y, con root, lo que hace una app **visto desde el kernel**.
+- Desde el propio teléfono, por USB o, si lo permites, por Wi-Fi.
+
+### 🔐 Tú decides
+- Está **apagado** hasta que lo enciendes. Cada asistente tiene su propia clave y los permisos que le des, grupo por grupo. La terminal y el root empiezan desactivados.
+- Antes de borrar, instalar o ejecutar un comando, **te pregunta en el teléfono**. Si no respondes, es que no.
+- Ves todo lo que ha hecho cada uno. Las herramientas de archivos no abren la carpeta privada de OpenManager, donde están tus contraseñas. Con la **terminal** sí podría llegar a ella: actívala solo si te fías.
+- Lo que lee llega al asistente que conectes y a su empresa: dale solo lo que necesite.
+
+### 🛠️ Arreglado
+- Al escribir una ruta nueva con **varias carpetas que no existen**, **Crear y entrar** fallaba. Ahora las crea todas.
+- **Root**: con muchas operaciones a la vez, algunas carpetas daban «Permiso denegado» aunque hubiera root.
+
+---
+
 # OpenManager v3.8.23: Lo que hace una app, en vivo
 
 ### 🔬 Actividad de la app (root)

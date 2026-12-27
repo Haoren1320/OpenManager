@@ -81,8 +81,14 @@ class McpStore private constructor(context: Context) {
         save()
     }
 
+    /** How many times the list of what was done has changed. */
+    @Volatile
+    var changes = 0
+        private set
+
     @Synchronized
     fun add(entry: Entry) {
+        changes++
         runCatching {
             if (logFile.length() > MAX_LOG) {
                 val lines = logFile.readLines()
@@ -107,6 +113,7 @@ class McpStore private constructor(context: Context) {
 
     @Synchronized
     fun clearLog() {
+        changes++
         logFile.delete()
     }
 

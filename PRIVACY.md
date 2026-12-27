@@ -4,7 +4,7 @@
 
 ## English
 
-*Last change: December 27, 2026 (version 3.8.22).*
+*Last change: December 27, 2026 (version 3.8.24).*
 
 OpenManager has **no ads, no analytics, no accounts and no server of its own**. Nobody receives your files, the list of your apps or how you use the app.
 
@@ -18,6 +18,7 @@ Only for this:
 | Plugin and theme store | GitHub, or the repositories you add | Do not open the store |
 | Installing a plugin with a program, Linux or the terminal's packages | The site of that program (GitHub, Alpine Linux, kernel.org, the distribution's mirrors) | Do not install it |
 | Online translation | The service you choose: Google, MyMemory, LibreTranslate, DeepL, Microsoft or one compatible with OpenAI. **It receives the text you translate** | Do not use the translator |
+| The MCP server plugin, while you have it on | It connects to nothing: the assistant you add connects to your phone. **What it reads and sees goes to that assistant and to its company** | It is off by default. Give each assistant only the permissions it needs |
 | Servers and clouds you add (SFTP, SMB, FTP, WebDAV, SSH, Google Drive and others) | Those servers | Do not add them |
 | What you run or open: terminal commands, scripts, web pages | Where they say | It is up to you |
 
@@ -31,6 +32,7 @@ A server that you add without encryption (FTP, or WebDAV with `http://`) receive
 - **Passwords and keys.** Those of SSH connections and the translator's key are encrypted with a key of Android's keystore. Those of network storages are in the app's private storage, which other apps cannot read without root.
 - **Error reports.** If the app crashes, it writes a text file in `OM2/logs`. It is not sent to anyone: you decide whether to share it. Look at it first, since it can contain names of files.
 - **App activity** (root). While you watch an app, the files, addresses and services it uses are written to the app's private storage. The list is deleted when you leave that screen, unless you save it, and it is not sent to anyone.
+- **MCP server** (plugin). Of each assistant's key only its SHA-256 is kept. The list of what each one has done is in the app's private storage, and you can clear it on its screen.
 - **Backups and the recycle bin**, in the folders you see in Settings.
 
 If Android's own backup is on in your phone, Android may include the app's settings in it, in your Google account. You can turn it off in Android's settings.
@@ -57,7 +59,7 @@ Changes to this page are in [its history](https://github.com/uamo11/OpenManager/
 
 ## Español
 
-*Último cambio: 27 de diciembre de 2026 (versión 3.8.22).*
+*Último cambio: 27 de diciembre de 2026 (versión 3.8.24).*
 
 OpenManager **no tiene anuncios, ni analíticas, ni cuentas, ni servidor propio**. Nadie recibe tus archivos, la lista de tus apps ni cómo usas la app.
 
@@ -71,6 +73,7 @@ Solo para esto:
 | Tienda de plugins y temas | GitHub, o los repositorios que añadas | No abras la tienda |
 | Instalar un plugin con programa, Linux o los paquetes de la terminal | El sitio de ese programa (GitHub, Alpine Linux, kernel.org, los servidores de la distribución) | No lo instales |
 | Traducción en línea | El servicio que elijas: Google, MyMemory, LibreTranslate, DeepL, Microsoft o uno compatible con OpenAI. **Recibe el texto que traduces** | No uses el traductor |
+| El plugin MCP server, mientras lo tienes encendido | No se conecta a nada: el asistente que añades se conecta a tu teléfono. **Lo que lee y ve llega a ese asistente y a su empresa** | Está apagado por defecto. Da a cada asistente solo los permisos que necesite |
 | Servidores y nubes que añadas (SFTP, SMB, FTP, WebDAV, SSH, Google Drive y otros) | Esos servidores | No los añadas |
 | Lo que ejecutes o abras: comandos de la terminal, scripts, páginas web | Donde ellos digan | Depende de ti |
 
@@ -84,6 +87,7 @@ Un servidor que añadas sin cifrado (FTP, o WebDAV con `http://`) recibe tu cont
 - **Contraseñas y claves.** Las de las conexiones SSH y la clave del traductor se cifran con una clave del almacén de claves de Android. Las de los almacenamientos de red están en el almacenamiento privado de la app, que otras apps no pueden leer sin root.
 - **Informes de error.** Si la app se cierra por un fallo, escribe un archivo de texto en `OM2/logs`. No se envía a nadie: tú decides si lo compartes. Míralo antes, porque puede contener nombres de archivos.
 - **Actividad de la app** (root). Mientras vigilas una app, los archivos, direcciones y servicios que usa se escriben en el almacenamiento privado de OpenManager. La lista se borra al salir de esa pantalla, salvo que la guardes, y no se envía a nadie.
+- **MCP server** (plugin). De la clave de cada asistente solo se guarda su SHA-256. La lista de lo que ha hecho cada uno está en el almacenamiento privado de la app, y puedes borrarla en su pantalla.
 - **Copias de seguridad y papelera**, en las carpetas que ves en Ajustes.
 
 Si la copia de seguridad de Android está activada en tu teléfono, Android puede incluir en ella los ajustes de la app, en tu cuenta de Google. Puedes desactivarla en los ajustes de Android.

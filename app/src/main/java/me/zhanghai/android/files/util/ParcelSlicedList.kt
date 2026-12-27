@@ -87,8 +87,9 @@ class ParcelSlicedList<out T> : Parcelable {
     }
 
     companion object {
-        // @see IBinder.MAX_IPC_SIZE
-        private const val MAX_IPC_SIZE = 64 * 1024
+        // Android gives each app 1 MB for all that it is receiving at once, and each list being read
+        // has two slices in it: with the 64 KB of IBinder.MAX_IPC_SIZE, eight at the same time failed.
+        private const val MAX_IPC_SIZE = 16 * 1024
 
         @JvmField
         val CREATOR = object : Parcelable.Creator<ParcelSlicedList<Parcelable?>> {

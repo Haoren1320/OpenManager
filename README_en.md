@@ -188,6 +188,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 | **Offline Voices** | More than 160 offline voices for the reader and for the whole phone | |
 | **Il2Cpp Dumper (Rodroid)** | Classes, fields and methods of games made with Unity | `il2cpp` |
 | **Lua 5.4** | `.lua` scripts and Lua's console | `lua`, `luac` |
+| **MCP server** | An AI assistant (Claude Code, OpenCode…) works with the phone using OpenManager's tools, with the permissions you give it | |
 | **Key Attestation Checker** | Bootloader, security level and certificates of the phone's chip | |
 | **Run Python** | Runs a `.py` from the file list | |
 | **Translator** | Translates the text you select in the editor, for free or with your own API | |

@@ -16,6 +16,7 @@ import android.os.PersistableBundle
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -25,6 +26,7 @@ import androidx.lifecycle.Observer
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.extensions.OmPluginService
 import me.zhanghai.android.files.extensions.PluginScreen
+import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -34,6 +36,9 @@ class McpScreen : PluginScreen {
     private lateinit var host: PluginScreen.Host
     private lateinit var activity: Activity
     private lateinit var store: McpStore
+    private var shown = 0
+    /** Back here, or after a question: with what they have done meanwhile. */
+    private val focus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus -> if (hasFocus && shown != store.changes) show() }
     private val observer = Observer<OmPluginService.Status> { show() }
 
     override fun open(host: PluginScreen.Host) {
@@ -41,9 +46,13 @@ class McpScreen : PluginScreen {
         activity = host.activity()
         store = McpStore.get(activity)
         OmPluginService.status.observeForever(observer)
+        activity.window.decorView.viewTreeObserver.addOnWindowFocusChangeListener(focus)
     }
 
-    override fun close() = OmPluginService.status.removeObserver(observer)
+    override fun close() {
+        OmPluginService.status.removeObserver(observer)
+        activity.window.decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+    }
 
     private fun show() {
         val status = OmPluginService.status.value!!
@@ -68,8 +77,14 @@ class McpScreen : PluginScreen {
         host.buttons(arrayOf(Texts.ADD.get()), arrayOf(Runnable { edit(null) }))
 
         val log = store.log(30)
-        if (log.isEmpty()) return
+        shown = store.changes
+        if (!isRunning && log.isEmpty()) return
         host.heading(Texts.DONE.get())
+        if (log.isEmpty()) {
+            host.card(PluginScreen.PLAIN, "", Texts.NOTHING_DONE.get())
+            host.buttons(arrayOf(Texts.REFRESH.get()), arrayOf(Runnable { show() }))
+            return
+        }
         val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
         host.table(*log.flatMap { e ->
             val end = when (e.outcome) {
@@ -117,6 +132,9 @@ class McpScreen : PluginScreen {
         return lines.joinToString("\n")
     }
 
+    /** Of what can be touched. */
+    private val accent: Int get() = OpenManagerPalette.from(activity).accentColor
+
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
     /** A new one when [client] is null. */
@@ -149,7 +167,10 @@ class McpScreen : PluginScreen {
             for (group in McpGroup.entries) {
                 // Of what does not change anything it is only yes or no.
                 val steps = if (group in ONLY_READ) listOf(McpAccess.NONE, McpAccess.READ) else if (group == McpGroup.TERMINAL) listOf(McpAccess.NONE, McpAccess.CHANGE) else McpAccess.entries
-                val value = TextView(activity).apply { text = Texts.of(access.getValue(group)).get() }
+                val value = TextView(activity).apply {
+                    text = Texts.of(access.getValue(group)).get()
+                    setTextColor(accent)
+                }
                 addView(LinearLayout(activity).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(10), 0, dp(10))
@@ -215,6 +236,7 @@ class McpScreen : PluginScreen {
             form.addView(TextView(activity).apply {
                 this.text = Texts.COPY_FOR.get(label)
                 textSize = 15f
+                setTextColor(accent)
                 setPadding(dp(24), dp(12), dp(24), dp(12))
                 setOnClickListener { copy(text) }
             })

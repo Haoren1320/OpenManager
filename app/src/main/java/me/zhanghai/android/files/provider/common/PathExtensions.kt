@@ -60,8 +60,23 @@ fun Path.createDirectory(vararg attributes: FileAttribute<*>): Path =
     Files.createDirectory(this, *attributes)
 
 @Throws(IOException::class)
-fun Path.createDirectories(vararg attributes: FileAttribute<*>): Path =
-    Files.createDirectories(this, *attributes)
+fun Path.createDirectories(vararg attributes: FileAttribute<*>): Path {
+    // Files.createDirectories() only works here when a single one is missing.
+    try {
+        return createDirectory(*attributes)
+    } catch (e: IOException) {
+        // It is there (or a link to it is), or what is above it is not.
+        if (isDirectory()) return this
+        val parent = parent
+        if (parent == null || parent.isDirectory()) throw e
+        parent.createDirectories(*attributes)
+    }
+    return try {
+        createDirectory(*attributes)
+    } catch (e: IOException) {
+        if (isDirectory()) this else throw e
+    }
+}
 
 @Throws(IOException::class)
 fun Path.createFile(vararg attributes: FileAttribute<*>): Path =
