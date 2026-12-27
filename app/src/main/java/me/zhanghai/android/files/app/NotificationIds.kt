@@ -17,4 +17,6 @@ object NotificationIds {
     const val VAULT_IMPORT_DONE = 9
     const val TOOL_INSTALL = 10
     const val TOOL_INSTALL_ENDED = 11
+    const val PLUGIN_SERVICE = 12
+    const val PLUGIN_QUESTION = 13
 }

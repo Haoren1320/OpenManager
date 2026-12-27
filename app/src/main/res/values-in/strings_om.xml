@@ -3238,4 +3238,6 @@
     <string name="om_dual_storage_name">Penyimpanan aplikasi ganda (%1$d)</string>
     <string name="om_user_storage_name">Penyimpanan pengguna %1$d</string>
     <string name="om_dual_storage_none">Penyimpanan aplikasi ganda tidak ditemukan, atau ponsel ini hanya menampilkannya dengan root</string>
+    <string name="om_plugin_service_channel">Plugin yang berjalan</string>
+    <string name="om_plugin_question_channel">Pertanyaan plugin</string>
 </resources>

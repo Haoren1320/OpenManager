@@ -50,8 +50,34 @@ jobs:
     - name: Run Unit Tests
       run: ./gradlew testDebugUnitTest --stacktrace
 
+    # It is compiled with the tests, against this same app: tools/mcp/build.sh.
+    - name: Build the MCP plugin
+      run: |
+        classes=$(dirname "$(find app/build -path '*debugUnitTest*' -name McpService.class | head -1)")
+        sh tools/mcp/build.sh "${classes%/me/zhanghai/android/files/mcp}" /tmp/mcp
+        new=$(sha256sum /tmp/mcp/code.jar | cut -d' ' -f1)
+        file=app/src/main/java/me/zhanghai/android/files/extensions/OmPluginCode.kt
+        if ! grep -q "MCP to \"$new\"" $file; then
+          case "$GITHUB_REF" in
+            # While it is being written, each APK takes the plugin of its own code.
+            refs/heads/feature/*|refs/heads/build/*) sed -i "s/MCP to \"[0-9a-f]*\"/MCP to \"$new\"/" $file ;;
+            *) echo "::warning::The MCP plugin of this code is another one than the published: $new" ;;
+          esac
+        fi
+
     - name: Build Debug & Release APKs
       run: ./gradlew assembleDebug assembleRelease --stacktrace
+
+    - name: Check that the APKs have what the MCP plugin uses
+      run: |
+        android=$(ls -d "$ANDROID_HOME"/platforms/android-[0-9]* | sort -V | tail -1)/android.jar
+        for apk in app/build/outputs/apk/*/*.apk; do echo "$apk"; python3 tools/mcp/check.py /tmp/mcp/code.jar "$apk" "$android"; done
+
+    - name: Upload the MCP plugin
+      uses: actions/upload-artifact@v4
+      with:
+        name: mcp-code
+        path: /tmp/mcp/code.jar
 
     - name: Upload Debug APK
       uses: actions/upload-artifact@v4

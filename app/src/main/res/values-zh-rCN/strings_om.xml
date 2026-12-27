@@ -3237,4 +3237,6 @@
     <string name="om_dual_storage_name">应用双开存储（%1$d）</string>
     <string name="om_user_storage_name">用户 %1$d 的存储</string>
     <string name="om_dual_storage_none">未找到应用双开存储，或此手机需要 root 才能显示</string>
+    <string name="om_plugin_service_channel">正在运行的插件</string>
+    <string name="om_plugin_question_channel">插件的询问</string>
 </resources>

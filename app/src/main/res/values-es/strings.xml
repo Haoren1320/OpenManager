@@ -4270,4 +4270,6 @@
     <string name="om_watch_new_process">Crea un proceso o hilo</string>
     <string name="om_watch_exit">Termina un proceso</string>
     <string name="om_watch_change_user">Cambia al usuario %1$s</string>
+    <string name="om_plugin_service_channel">Plugins en marcha</string>
+    <string name="om_plugin_question_channel">Preguntas de los plugins</string>
 </resources>

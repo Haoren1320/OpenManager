@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import dalvik.system.DexClassLoader
 import me.zhanghai.android.files.BuildConfig
+import me.zhanghai.android.files.R
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipInputStream
@@ -23,19 +24,25 @@ object OmPluginCode {
     const val FILE_NAME = "code.jar"
     const val JAVA_TOOLS = "java_tools"
     const val KEY_ATTESTATION = "key_attestation"
+    const val MCP = "mcp"
 
     /** The SHA-256 of the [FILE_NAME] that this version of the app was tested with. */
     internal var trusted: Map<String, String> = mapOf(
         JAVA_TOOLS to "b02933769b0dce8c18e50ae5db94a0555aa02082fed627a69684342e0b6213b7",
-        KEY_ATTESTATION to "86517e3a351d604f43a8b311144e68732c2901f4ac7326a8daba6fa8ac01ffdb"
+        KEY_ATTESTATION to "86517e3a351d604f43a8b311144e68732c2901f4ac7326a8daba6fa8ac01ffdb",
+        MCP to "0df8504867beb25160fa9f222a1e64b4b29f5486f07b33d19e18fc4f34ba428f"
     )
 
     /** The class in it that the app starts from: a [PluginScreen] for the ones of [SCREENS]. */
     private val IMPLEMENTATIONS = mapOf(
         JAVA_TOOLS to "me.zhanghai.android.files.javatools.JavaToolsImpl",
-        KEY_ATTESTATION to "me.zhanghai.android.files.keyattestation.KeyAttestationScreen"
+        KEY_ATTESTATION to "me.zhanghai.android.files.keyattestation.KeyAttestationScreen",
+        MCP to "me.zhanghai.android.files.mcp.McpScreen"
     )
-    private val SCREENS = setOf(KEY_ATTESTATION)
+    private val SCREENS = setOf(KEY_ATTESTATION, MCP)
+
+    /** The [PluginService] of the ones that go on without a screen. */
+    private val SERVICES = mapOf(MCP to "me.zhanghai.android.files.mcp.McpService")
 
     /** The plugin is a screen of its own: see [OmPluginScreenActivity]. */
     fun hasScreen(name: String): Boolean = name in SCREENS
@@ -84,13 +91,29 @@ object OmPluginCode {
 
     /** Starts the code in [folder], which must be [isReady]: call it off the main thread. */
     @Throws(IOException::class)
-    fun load(context: Context, folder: File, name: String): Any {
+    fun load(context: Context, folder: File, name: String): Any = instantiate(context, folder, name, IMPLEMENTATIONS.getValue(name))
+
+    /** Starts the service of an installed plugin: call it off the main thread. */
+    @Throws(IOException::class)
+    fun loadService(context: Context, manifest: OmPluginManifest): PluginService {
+        if (!isSupported) throw IOException(context.getString(R.string.om_plugin_code_android_7))
+        val folder = OmExtensionStorage.pluginDir(context.filesDir, manifest.id)
+        val className = SERVICES[manifest.code]
+        if (className == null || !isReady(folder, manifest.code)) throw IOException(context.getString(R.string.om_plugin_code_outdated))
+        return instantiate(context, folder, manifest.code, className) as PluginService
+    }
+
+    /** One for each code: its screen and its service see the same. */
+    private val loaders = HashMap<String, ClassLoader>()
+
+    private fun instantiate(context: Context, folder: File, name: String, className: String): Any {
         val start = System.nanoTime()
         val path = dexFiles(folder).joinToString(File.pathSeparator) { it.path }
         val optimized = File(context.codeCacheDir, name).apply { mkdirs() }
         val loaded = try {
-            DexClassLoader(path, optimized.path, null, OmPluginCode::class.java.classLoader)
-                .loadClass(IMPLEMENTATIONS.getValue(name)).getConstructor().newInstance()
+            synchronized(loaders) {
+                loaders.getOrPut(name) { DexClassLoader(path, optimized.path, null, OmPluginCode::class.java.classLoader) }
+            }.loadClass(className).getConstructor().newInstance()
         } catch (e: ReflectiveOperationException) {
             throw IOException("$name: $e", e)
         } catch (e: LinkageError) {

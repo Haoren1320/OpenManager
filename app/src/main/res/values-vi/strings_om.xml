@@ -3332,4 +3332,6 @@
     <string name="om_dual_storage_name">Bộ nhớ ứng dụng kép (%1$d)</string>
     <string name="om_user_storage_name">Bộ nhớ của người dùng %1$d</string>
     <string name="om_dual_storage_none">Không tìm thấy bộ nhớ ứng dụng kép, hoặc điện thoại này chỉ hiện khi có root</string>
+    <string name="om_plugin_service_channel">Plugin đang chạy</string>
+    <string name="om_plugin_question_channel">Câu hỏi của plugin</string>
 </resources>

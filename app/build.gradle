@@ -69,7 +69,7 @@ android {
         debug {
             // Same shrinking as the release, so the E2E (debug builds) tests the code users get.
             minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-plugins.pro'
         }
         release {
             // Published APK: ARM only (phones). x86/x86_64 (PC emulators, old Intel phones) were
@@ -86,7 +86,7 @@ android {
             // R8 removes the unused part of the libraries (~half of the dex). See proguard-rules.pro.
             minifyEnabled true
             shrinkResources false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-plugins.pro'
             if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
                 signingConfig signingConfigs.release
             } else {
@@ -149,6 +149,8 @@ def omSentinelOut = layout.buildDirectory.dir('generated/omSentinel/jniLibs')
 def omSentinelNdk = androidComponents.sdkComponents.ndkDirectory
 android.sourceSets.main.jniLibs.srcDirs += omSentinelOut
 android.sourceSets.test.java.srcDir rootProject.file('tools/java-tools/src')
+// The MCP plugin (tools/mcp) uses the engines of the app: it is compiled with the tests, against it.
+android.sourceSets.test.kotlin.srcDir rootProject.file('tools/mcp/src')
 tasks.register('buildOmSentinel') {
     def crateDir = rootProject.file('native/om-sentinel')
     inputs.dir(new File(crateDir, 'src'))

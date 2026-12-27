@@ -31,7 +31,6 @@ import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.util.startActivitySafe
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /** Draws the [PluginScreen] of a plugin that brings one. */
 class OmPluginScreenActivity : OmToolScreen() {
@@ -62,8 +61,17 @@ class OmPluginScreenActivity : OmToolScreen() {
         if (!OmPluginCode.isSupported) throw IOException(getString(R.string.om_plugin_code_android_7))
         val folder = OmExtensionStorage.pluginDir(filesDir, manifest.id)
         if (!OmPluginCode.isReady(folder, manifest.code)) throw IOException(getString(R.string.om_plugin_code_outdated))
-        return loaded.getOrPut(manifest.code) { OmPluginCode.load(applicationContext, folder, manifest.code).javaClass }
-            .getConstructor().newInstance() as PluginScreen
+        return OmPluginCode.load(applicationContext, folder, manifest.code) as PluginScreen
+    }
+
+    override fun onResume() {
+        super.onResume()
+        OmPluginPrompter.attach(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        OmPluginPrompter.detach(this)
     }
 
     override fun onDestroy() {
@@ -153,9 +161,6 @@ class OmPluginScreenActivity : OmToolScreen() {
 
     companion object {
         private const val EXTRA_PLUGIN = "om.plugin"
-
-        /** The classes that were loaded: what they remember lasts while the app is open. */
-        private val loaded = ConcurrentHashMap<String, Class<*>>()
 
         fun createIntent(context: Context, pluginId: String): Intent =
             Intent(context, OmPluginScreenActivity::class.java).putExtra(EXTRA_PLUGIN, pluginId)

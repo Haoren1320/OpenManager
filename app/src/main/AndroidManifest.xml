@@ -430,6 +430,10 @@
             android:name="me.zhanghai.android.files.terminal.tracer.GuardPrompter$AnswerReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name="me.zhanghai.android.files.extensions.OmPluginPrompter$AnswerReceiver"
+            android:exported="false" />
+
         <!-- Vault: FLAG_SECURE screens, reached only through hidden entries. -->
         <activity
             android:name="me.zhanghai.android.files.vault.VaultActivity"
@@ -820,6 +824,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Browser access to this phone's files from a computer on the same network, started and stopped explicitly by the user, who expects it to keep serving while the app is in the background until stopped." />
+        </service>
+
+        <service
+            android:name="me.zhanghai.android.files.extensions.OmPluginService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="A plugin that the user installed and turned on, such as a server for the programs of their own computer, which they expect to keep going while the app is in the background until they stop it." />
         </service>
 
         <service

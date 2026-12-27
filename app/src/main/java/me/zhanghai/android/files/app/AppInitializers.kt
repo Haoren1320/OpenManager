@@ -187,6 +187,8 @@ private fun createNotificationChannels() {
                 scriptExecutionNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.terminal.tracer.commandGuardNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.webaccess.webAccessNotificationTemplate.channelTemplate,
+                me.zhanghai.android.files.extensions.pluginServiceNotificationTemplate.channelTemplate,
+                me.zhanghai.android.files.extensions.pluginQuestionNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.update.updateDownloadNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.linux.toolInstallNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.vault.vaultImportNotificationTemplate.channelTemplate

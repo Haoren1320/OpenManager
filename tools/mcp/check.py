@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Checks that an APK of OpenManager has all that the code of a plugin uses.
+
+R8 leaves out of the APK what the app itself does not use of its libraries, and a plugin
+that calls it would only fail when it gets there.
+
+    python3 tools/mcp/check.py <code.jar> <apk> <android.jar> [--rules]
+
+With --rules it writes the rules that keep what is missing, for app/proguard-plugins.pro.
+"""
+import struct
+import sys
+import zipfile
+from collections import defaultdict
+
+
+class Dex:
+    def __init__(self, data):
+        self.data = data
+        (self.n_string, self.string, self.n_type, self.type, self.n_proto, self.proto,
+         self.n_field, self.field, self.n_method, self.method, self.n_class, self.classes) = struct.unpack_from("<12I", data, 0x38)
+        self.strings = {}
+        self.types = [self.text(self.u32(self.type + 4 * i)) for i in range(self.n_type)]
+
+    def u32(self, at):
+        return struct.unpack_from("<I", self.data, at)[0]
+
+    def leb(self, at):
+        value = shift = 0
+        while True:
+            byte = self.data[at]
+            at += 1
+            value |= (byte & 127) << shift
+            if byte < 128:
+                return value, at
+            shift += 7
+
+    def text(self, i):
+        if i not in self.strings:
+            _, at = self.leb(self.u32(self.string + 4 * i))
+            self.strings[i] = self.data[at:self.data.index(0, at)].decode("utf-8", "replace")
+        return self.strings[i]
+
+    def list(self, at):
+        if not at:
+            return []
+        return [self.types[i] for i in struct.unpack_from("<%dH" % self.u32(at), self.data, at + 4)]
+
+    def protos(self):
+        out = []
+        for i in range(self.n_proto):
+            _, result, parameters = struct.unpack_from("<3I", self.data, self.proto + 12 * i)
+            out.append("(" + "".join(self.list(parameters)) + ")" + self.types[result])
+        return out
+
+    def members(self):
+        """(class, name, type) of the fields and of the methods that it names."""
+        protos = self.protos()
+        fields = []
+        for i in range(self.n_field):
+            owner, kind, name = struct.unpack_from("<HHI", self.data, self.field + 8 * i)
+            fields.append((self.types[owner], self.text(name), self.types[kind]))
+        methods = []
+        for i in range(self.n_method):
+            owner, proto, name = struct.unpack_from("<HHI", self.data, self.method + 8 * i)
+            methods.append((self.types[owner], self.text(name), protos[proto]))
+        return fields, methods
+
+    def definitions(self):
+        """class -> (what it extends and implements, its fields and methods)"""
+        fields, methods = self.members()
+        for i in range(self.n_class):
+            kind, _, parent, interfaces, _, _, at, _ = struct.unpack_from("<8I", self.data, self.classes + 32 * i)
+            above = ([] if parent == 0xFFFFFFFF else [self.types[parent]]) + self.list(interfaces)
+            members = set()
+            if at:
+                counts = []
+                for _ in range(4):
+                    n, at = self.leb(at)
+                    counts.append(n)
+                for part, n in enumerate(counts):
+                    index = 0
+                    for _ in range(n):
+                        step, at = self.leb(at)
+                        index += step
+                        _, at = self.leb(at)
+                        if part > 1:
+                            _, at = self.leb(at)
+                        members.add((fields if part < 2 else methods)[index][1:])
+            yield self.types[kind], (above, members)
+
+
+def dexes(path):
+    with zipfile.ZipFile(path) as file:
+        for name in sorted(file.namelist()):
+            if name.startswith("classes") and name.endswith(".dex"):
+                yield Dex(file.read(name))
+
+
+def readable(kind):
+    n = len(kind) - len(kind.lstrip("["))
+    kind = kind[n:]
+    basic = {"V": "void", "Z": "boolean", "B": "byte", "S": "short", "C": "char", "I": "int", "J": "long", "F": "float", "D": "double"}
+    return (basic.get(kind) or kind[1:-1].replace("/", ".")) + "[]" * n
+
+
+def parameters(proto):
+    text, out, at = proto[1:proto.index(")")], [], 0
+    while at < len(text):
+        end = at
+        while text[end] == "[":
+            end += 1
+        end = text.index(";", end) + 1 if text[end] == "L" else end + 1
+        out.append(readable(text[at:end]))
+        at = end
+    return ", ".join(out)
+
+
+def main():
+    plugin, apk, android = sys.argv[1:4]
+    has = {}
+    for dex in dexes(apk):
+        has.update(dex.definitions())
+    with zipfile.ZipFile(android) as file:
+        system = {"L" + n[:-6] + ";" for n in file.namelist() if n.endswith(".class")}
+    own, types, fields, methods = set(), set(), set(), set()
+    for dex in dexes(plugin):
+        own.update(name for name, _ in dex.definitions())
+        types.update(t.lstrip("[") for t in dex.types if not t.startswith(ANNOTATIONS))
+        f, m = dex.members()
+        fields.update(f)
+        methods.update(m)
+
+    def find(kind, member, seen):
+        # What Android has was already checked by the compiler.
+        if kind in system:
+            return True
+        if kind in seen or kind not in has:
+            return False
+        seen.add(kind)
+        above, members = has[kind]
+        return member in members or any(find(k, member, seen) for k in above if k != "Ljava/lang/Object;" or member[0] in OBJECT)
+
+    missing = defaultdict(set)
+    for kind in types:
+        if kind.startswith("L") and kind not in own and kind not in system and kind not in has:
+            missing[kind]
+    for owner, name, kind in fields | methods:
+        if owner.startswith("L") and owner not in own and not find(owner, (name, kind), set()):
+            missing[owner].add((name, kind))
+    if "--rules" in sys.argv:
+        missing = {k: v for k, v in missing.items() if not k.startswith("Lme/zhanghai/")}
+    for owner in sorted(missing):
+        name = readable(owner)
+        # What is in several files is in classes that this one, empty, extends.
+        print("-keep class %s {" % (name + "*" if name.startswith("kotlin.") and name.endswith("Kt") else name))
+        for name, kind in sorted(missing[owner]):
+            if kind.startswith("("):
+                print("    %s(%s);" % (name if name == "<init>" else readable(kind[kind.index(")") + 1:]) + " " + name, parameters(kind)))
+            else:
+                print("    %s %s;" % (readable(kind), name))
+        print("}")
+    if missing and "--rules" not in sys.argv:
+        sys.exit("The APK does not have this, that the plugin uses: see app/proguard-plugins.pro")
+
+
+# Only for tools that read the code: Android goes on without them.
+ANNOTATIONS = ("Ldalvik/annotation/", "Lorg/jetbrains/annotations/", "Lkotlin/jvm/internal/SourceDebugExtension;")
+OBJECT = {"<init>", "equals", "hashCode", "toString", "getClass", "notify", "notifyAll", "wait", "clone", "finalize"}
+main()

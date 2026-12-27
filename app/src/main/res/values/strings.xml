@@ -4375,4 +4375,6 @@
     <string name="om_watch_new_process">Creates a process or thread</string>
     <string name="om_watch_exit">A process ends</string>
     <string name="om_watch_change_user">Changes to user %1$s</string>
+    <string name="om_plugin_service_channel">Plugins at work</string>
+    <string name="om_plugin_question_channel">Questions of the plugins</string>
 </resources>
