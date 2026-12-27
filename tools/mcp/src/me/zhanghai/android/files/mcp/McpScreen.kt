@@ -140,7 +140,7 @@ class McpScreen : PluginScreen {
     /** A new one when [client] is null. */
     private fun edit(client: McpClient?) {
         val access = McpGroup.entries.associateWithTo(LinkedHashMap()) { group ->
-            client?.access?.get(group) ?: if (group == McpGroup.TERMINAL) McpAccess.NONE else McpAccess.READ
+            client?.access?.get(group) ?: if (group in OFF_AT_FIRST) McpAccess.NONE else McpAccess.READ
         }
         val name = EditText(activity).apply {
             hint = Texts.NAME.get()
@@ -263,6 +263,8 @@ class McpScreen : PluginScreen {
 
     companion object {
         private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
-        private val ONLY_READ = setOf(McpGroup.KERNEL)
+        private val ONLY_READ = setOf(McpGroup.KERNEL, McpGroup.MEMORY)
+        /** The memory of an app has what the person writes in it, also their passwords. */
+        private val OFF_AT_FIRST = setOf(McpGroup.TERMINAL, McpGroup.MEMORY)
     }
 }

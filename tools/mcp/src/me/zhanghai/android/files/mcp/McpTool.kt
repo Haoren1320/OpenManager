@@ -11,7 +11,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** What a program connected to the phone can be allowed to use, each on its own. */
-enum class McpGroup { FILES, APPS, CODE, DATA, TERMINAL, SYSTEM, NETWORK, KERNEL }
+enum class McpGroup { FILES, APPS, CODE, DATA, TERMINAL, SYSTEM, NETWORK, KERNEL, MEMORY }
 
 enum class McpAccess { NONE, READ, CHANGE }
 
@@ -78,6 +78,9 @@ class McpTool(
     val summary: (JSONObject) -> String = { "" },
     val run: (McpCall) -> McpResult
 ) {
+    /** Of one that only looks, but keeps what it saw in a new file: the client is told. */
+    var leavesFile = false
+
     fun toJson(): JSONObject = JSONObject()
         .put("name", name)
         .put("title", title)
@@ -85,7 +88,7 @@ class McpTool(
         .put("inputSchema", schema.toJson())
         .put(
             "annotations",
-            JSONObject().put("title", title).put("readOnlyHint", access == McpAccess.READ)
+            JSONObject().put("title", title).put("readOnlyHint", access == McpAccess.READ && !leavesFile)
                 .put("destructiveHint", isDestructive).put("openWorldHint", group == McpGroup.NETWORK)
         )
 }

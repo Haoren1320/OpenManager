@@ -6,15 +6,20 @@ that calls it would only fail when it gets there.
 
     python3 tools/mcp/check.py <code.jar> <apk> <android.jar> [--rules]
     python3 tools/mcp/check.py <code.jar> <apk> <oldest android.jar> --oldest
+    python3 tools/mcp/check.py
 
 With --rules it writes the rules that keep what is missing, for app/proguard-plugins.pro.
 With --oldest it checks instead what is called on Android itself, against its oldest version:
 what is newer has to be in NEWER, which says where the code looks at the version first.
+Alone, and before each of the others, it checks that the tools of the memory only read and that
+they ask for what native/om-mem understands.
 """
+import re
 import struct
 import sys
 import zipfile
 from collections import defaultdict
+from pathlib import Path
 
 
 class Dex:
@@ -166,8 +171,60 @@ def parameters(proto):
     return ", ".join(out)
 
 
+def check_memory():
+    """The tools of the memory against the engine, from their code: what is wrong with them."""
+    here = Path(__file__).resolve().parent
+    code = here / "src/me/zhanghai/android/files/mcp"
+    tools, engine = (code / "MemoryTools.kt").read_text(), (here / "../../native/om-mem/src/main.rs").read_text()
+    wrong = []
+
+    def same(what, found, expected):
+        if set(found) != set(expected):
+            wrong.append("%s: %s, and not %s" % (what, sorted(found), sorted(expected)))
+
+    # Each tool, until the next one: all are made by the same function, that only lets them read.
+    parts = dict(re.findall(r'^        tool\(\s*"(\w+)"(.*?)(?=^        tool\(|^    \)$)', tools, re.S | re.M))
+    same("The tools", parts, ["memory_" + name for name in MEMORY])
+    same("What makes the tools", re.findall(r"McpTool\(([^\"]*?), title.*needsRoot = true", tools), ["name, McpGroup.MEMORY, McpAccess.READ"])
+    same("Uses of McpTool", [str(tools.count("McpTool("))], ["1"])
+    commands = dict(re.findall(r'^        "(\w+)" => cmd_\w+\(&args\),(.*)', engine, re.M))
+    same("What the engine can do", commands, MEMORY)
+    for name in MEMORY:
+        body = engine[engine.index("fn cmd_%s(" % name):]
+        body = body[:body.index("\n}")]
+        known = set(re.findall(r'(?:need|num|get)\(\s*"(\w+)"', re.sub(r"\s*\n\s*", "", body)))
+        part = parts.get("memory_" + name, "")
+        if name == "dump":
+            part = tools[tools.index("private fun dump("):tools.index("private fun publish(")]
+        if not re.search(r'engine\(\s*call, "%s"' % name, part):
+            wrong.append("memory_%s does not run %s" % (name, name))
+        same("Options of %s" % name, re.findall(r'"(\w+)" to ', part), known)
+    kinds = re.search(r"--type is one of ([\w ]+)", engine).group(1).split()
+    same("Types of memory_value", re.findall(r'"(\w+)"', re.search(r"val TYPES = listOf\((.*)\)", tools).group(1)), kinds)
+    if not re.search(r"ONLY_READ = setOf\(.*McpGroup\.MEMORY", (code / "McpScreen.kt").read_text()):
+        wrong.append("The screen lets the memory be changed")
+    if "MemoryTools(" not in (code / "McpService.kt").read_text():
+        wrong.append("The server does not have the tools of the memory")
+    texts = (code / "Texts.kt").read_text()
+    for name in ("MEMORY", "MEMORY_D"):
+        line = re.search(r"^    %s\((.*)\),$" % name, texts, re.M)
+        if not line or len(re.findall(r'"[^"]+"', line.group(1))) != 7:
+            wrong.append("The text %s is not in the 7 languages" % name)
+    return wrong
+
+
 def main():
+    wrong = check_memory()
+    if wrong:
+        sys.exit("\n".join(wrong))
+    if len(sys.argv) == 1:
+        print("The %d tools of the memory only read, and match native/om-mem" % len(MEMORY))
+        return
     plugin, apk, android = sys.argv[1:4]
+    with zipfile.ZipFile(apk) as file:
+        # Without it these tools say so, and the others work: not an error.
+        if not any(name.startswith("lib/") and name.endswith("/libommem.so") for name in file.namelist()):
+            print("The APK does not have libommem.so: the tools of the memory will not work", file=sys.stderr)
     has = {}
     for dex in dexes(apk):
         has.update(dex.definitions())
@@ -215,6 +272,9 @@ def main():
     if missing and "--rules" not in sys.argv:
         sys.exit("The APK does not have this, that the plugin uses: see app/proguard-plugins.pro")
 
+
+# What native/om-mem does, and there is a tool for: all of it only looks.
+MEMORY = ("maps", "modules", "read", "value", "string", "scan", "chain", "dump")
 
 NEWER = {"android.content.pm.PackageInfo.getLongVersionCode"}
 
