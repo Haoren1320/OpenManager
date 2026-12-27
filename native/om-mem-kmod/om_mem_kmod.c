@@ -655,7 +655,6 @@ static const struct file_operations om_mem_fops = {
 	.owner          = THIS_MODULE,
 	.open           = om_open,
 	.unlocked_ioctl = om_unlocked_ioctl,
-	.llseek         = no_llseek,
 };
 
 static struct miscdevice om_mem_misc = {
