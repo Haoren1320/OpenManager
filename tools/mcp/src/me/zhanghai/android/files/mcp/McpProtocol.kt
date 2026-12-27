@@ -21,6 +21,8 @@ class McpProtocol(
     private val version: String,
     private val instructions: String,
     private val tools: List<McpTool>,
+    /** What the client can read to know how to use all this, without going out to the Internet. */
+    private val docs: List<McpDoc>,
     /** Asks the person on the phone; false if they say no or do not answer. */
     private val approve: (McpClient, McpTool, String) -> Boolean,
     private val onDone: (McpClient, McpTool, String, Outcome) -> Unit
@@ -61,6 +63,10 @@ class McpProtocol(
                     JSONObject().put("tools", JSONArray(tools.filter { client.allows(it) }.map { it.toJson() })), "private"
                 )
                 "tools/call" -> call(params, client, onProgress)
+                // The same for everyone: there is nothing of the phone in them.
+                "resources/list" -> cached(JSONObject().put("resources", JSONArray(docs.map { it.toJson() })), "public")
+                "resources/templates/list" -> cached(JSONObject().put("resourceTemplates", JSONArray()), "public")
+                "resources/read" -> cached(read(params, isModern), "public")
                 else -> throw unknown(method, isModern)
             }
             if (isModern) result.put("resultType", "complete").put("_meta", JSONObject().put(META_SERVER, serverInfo()))
@@ -96,6 +102,7 @@ class McpProtocol(
         mustMatch("MCP-Protocol-Version", meta ?: throw RpcException(HEADER_MISMATCH, "Header mismatch: the body has no protocol version", 400))
         mustMatch("Mcp-Method", method)
         if (method == "tools/call") mustMatch("Mcp-Name", params.optString("name"), true)
+        if (method == "resources/read") mustMatch("Mcp-Name", params.optString("uri"), true)
         return true
     }
 
@@ -110,7 +117,7 @@ class McpProtocol(
 
     private fun serverInfo() = JSONObject().put("name", "OpenManager").put("version", version)
 
-    private fun capabilities() = JSONObject().put("tools", JSONObject())
+    private fun capabilities() = JSONObject().put("tools", JSONObject()).put("resources", JSONObject())
 
     private fun discover() = JSONObject().put("supportedVersions", JSONArray(SUPPORTED))
         .put("capabilities", capabilities()).put("instructions", instructions)
@@ -121,6 +128,14 @@ class McpProtocol(
 
     /** The tools change with the permissions, which the person can touch at any time. */
     private fun cached(result: JSONObject, scope: String) = result.put("ttlMs", 60_000).put("cacheScope", scope)
+
+    private fun read(params: JSONObject, isModern: Boolean): JSONObject {
+        val uri = params.opt("uri") as? String ?: throw RpcException(INVALID_PARAMS, "The request has no uri")
+        val doc = docs.firstOrNull { it.uri == uri } ?: throw RpcException(
+            if (isModern) INVALID_PARAMS else RESOURCE_NOT_FOUND, "Resource not found: resources/list has the ones there are", data = JSONObject().put("uri", uri)
+        )
+        return JSONObject().put("contents", JSONArray().put(doc.toContent()))
+    }
 
     private fun call(params: JSONObject, client: McpClient, onProgress: (JSONObject) -> Unit): JSONObject {
         val name = params.opt("name") as? String ?: throw RpcException(INVALID_PARAMS, "The call has no name")
@@ -173,6 +188,8 @@ class McpProtocol(
         const val INVALID_REQUEST = -32600
         const val METHOD_NOT_FOUND = -32601
         const val INVALID_PARAMS = -32602
+        /** Before 2026-07-28, which uses [INVALID_PARAMS]. */
+        const val RESOURCE_NOT_FOUND = -32002
         const val HEADER_MISMATCH = -32020
         const val UNSUPPORTED_VERSION = -32022
     }

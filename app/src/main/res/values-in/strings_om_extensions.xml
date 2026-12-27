@@ -18,6 +18,7 @@
     <string name="om_ext_apply">Terapkan</string>
     <string name="om_ext_update">Perbarui</string>
     <string name="om_ext_reinstall">Pasang ulang</string>
+    <string name="om_ext_installed">Terpasang</string>
     <string name="om_ext_theme_applied_ms">%1$s diterapkan dalam %2$d ms</string>
     <string name="om_ext_theme_reset_ms">Tema direset dalam %1$d ms</string>
     <string name="om_ext_theme_icons_format">%1$s · %2$d ikon kustom</string>
@@ -67,7 +68,7 @@
     <string name="om_tool_ready_format">%1$s %2$s siap</string>
     <string name="om_tool_failed">Tidak dapat dipasang</string>
     <string name="om_tool_background">Di latar belakang</string>
-    <string name="om_plugin_code_outdated">Plugin ini tidak cocok dengan versi OpenManager ini: perbarui di toko.</string>
+    <string name="om_plugin_code_outdated">Plugin ini tidak cocok dengan versi OpenManager ini: perbarui atau pasang ulang di toko.</string>
     <string name="om_plugin_code_android_7">Memerlukan Android 7 atau yang lebih baru.</string>
     <string name="om_tool_unsupported">Membutuhkan ponsel 64-bit (arm64) dengan Android 7 atau lebih baru.</string>
     <string name="om_tool_first_time_format">%1$s akan diunduh dari situs resminya (sekitar %2$d MB). Berfungsi tanpa root dan tanpa Termux.</string>
@@ -112,6 +113,7 @@
     <string name="om_ext_verified">Diverifikasi oleh OpenManager</string>
     <string name="om_ext_credit_format">Dibuat dengan %1$s, karya %2$s</string>
     <string name="om_ext_remove_confirm">Hapus dari OpenManager?</string>
+    <string name="om_ext_remove_service_confirm">Hapus dari OpenManager? Plugin langsung berhenti, dan asisten yang Anda tambahkan kehilangan kunci dan izinnya.</string>
     <string name="om_proxy_title">Periksa proxy</string>
     <string name="om_proxy_website">Situs yang diperiksa</string>
     <string name="om_proxy_list">Proxy, satu per baris</string>

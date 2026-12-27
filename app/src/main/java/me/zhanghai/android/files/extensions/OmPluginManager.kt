@@ -159,6 +159,7 @@ object OmPluginManager {
     }
 
     fun setEnabled(context: Context, pluginId: String, enabled: Boolean) {
+        if (!enabled) OmPluginService.stop(context, pluginId)
         updateIndex(context.filesDir) { idx ->
             idx.copy(
                 plugins = idx.plugins.map { rec ->
@@ -169,10 +170,14 @@ object OmPluginManager {
     }
 
     fun uninstall(context: Context, pluginId: String) {
+        // First: without its plugin it would go on, with its notification and answering who connects.
+        OmPluginService.stop(context, pluginId)
+        val code = snapshot.records.firstOrNull { it.manifest.id == pluginId }?.manifest?.code.orEmpty()
         runCatching { OmExtensionStorage.pluginDir(context.filesDir, pluginId).deleteRecursively() }
         updateIndex(context.filesDir) { idx ->
             idx.copy(plugins = idx.plugins.filterNot { it.manifest.id == pluginId })
         }
         OmTranslateApi.clear(context, pluginId)
+        if (code.isNotEmpty()) OmPluginCode.forget(context, code)
     }
 }

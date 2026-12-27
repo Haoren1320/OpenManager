@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.extensions;
 
 import android.app.Activity;
+import android.view.View;
 
 import java.io.File;
 
@@ -43,6 +44,9 @@ public interface PluginScreen {
 
         /** Buttons side by side, the first one highlighted. */
         void buttons(String[] labels, Runnable[] actions);
+
+        /** Something the plugin draws itself, below the rest. */
+        void view(View view);
 
         void busy(String text);
 
