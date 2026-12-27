@@ -809,6 +809,7 @@
     <string name="om_sdb_original_format">之前：%1$s</string>
     <string name="om_sdb_empty">这里没有内容</string>
     <string name="om_sdb_read_only">只读：Android 只向应用显示部分设置。使用 root 或 Shizuku 可查看全部设置并进行更改。</string>
+    <string name="om_sdb_partial">您可以更改这些设置，但 Android 只向应用显示其中一部分。使用 root 或 Shizuku 可查看全部设置。</string>
     <string name="om_sdb_warning">这些是 Android 自身使用的值，错误的值可能会损坏系统的部分功能。OpenManager 会记住每个设置项原来的值，您可以在“已更改”中恢复。</string>
     <string name="om_sdb_understood">我明白了</string>
     <string name="om_sdb_delete_message">删除此设置项？Android 将使用默认值或重新创建它。</string>

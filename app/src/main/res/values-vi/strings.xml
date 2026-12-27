@@ -711,6 +711,7 @@
     <string name="om_sdb_original_format">Trước đây: %1$s</string>
     <string name="om_sdb_empty">Không có gì ở đây</string>
     <string name="om_sdb_read_only">Chỉ đọc: Android chỉ cho ứng dụng thấy một phần cài đặt. Với root hoặc Shizuku, bạn thấy tất cả và có thể thay đổi.</string>
+    <string name="om_sdb_partial">Bạn có thể thay đổi các cài đặt này, nhưng Android chỉ cho ứng dụng thấy một phần. Với root hoặc Shizuku, bạn thấy tất cả.</string>
     <string name="om_sdb_warning">Đây là các giá trị mà chính Android sử dụng. Giá trị sai có thể làm hỏng một phần hệ thống. OpenManager ghi nhớ giá trị cũ của từng cài đặt để bạn khôi phục trong “Đã thay đổi”.</string>
     <string name="om_sdb_understood">Tôi hiểu</string>
     <string name="om_sdb_delete_message">Xóa cài đặt này? Android sẽ dùng giá trị mặc định hoặc tạo lại.</string>

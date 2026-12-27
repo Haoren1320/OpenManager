@@ -75,10 +75,12 @@
         <item name="searchViewStyle">@style/Widget.AppCompat.SearchView</item>
     </style>
 
-    <!-- The image viewer's ⋮ menu: dark like the viewer. Its toolbar is dark in every theme, and on
-         the light theme the menu took the light background with the toolbar's white text. -->
-    <style name="ThemeOverlay.OpenManager.ImageViewerPopup" parent="ThemeOverlay.MaterialComponents.Dark">
+    <!-- The ⋮ menu of the screens whose toolbar is dark in every theme (image, PDF and DOCX viewers,
+         ARSC editor). Its background too: the usual one follows the day or night mode instead of the
+         theme of the menu, and was white under white text (Telegram #1191). -->
+    <style name="ThemeOverlay.OpenManager.DarkPopup" parent="ThemeOverlay.MaterialComponents.Dark">
         <item name="colorControlNormal">?android:textColorSecondary</item>
+        <item name="popupMenuBackground">@drawable/om_popup_menu_background_dark</item>
     </style>
 
     <!-- Main ⋮ menu: shorter rows and smaller text, so the long list is less overwhelming. -->

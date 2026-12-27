@@ -116,6 +116,52 @@ class OmCompletionProviderTest {
         assertEquals(2, xml("<us").first().prefixLength)
     }
 
+    /** Telegram #1188: "an" on a new line between two tags of AndroidManifest.xml. */
+    @Test
+    fun namesAndTagsOnANewLineBetweenTags() {
+        val before = listOf(
+            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">",
+            "    <uses-feature",
+            "        android:name=\"android.hardware.camera\">",
+            "    </uses-feature>"
+        )
+        val after = "    <uses-permission android:name=\"android.permission.INTERNET\"/>"
+        fun line(typed: String): List<OmCompletionProvider.Suggestion> {
+            val nearby = listOf(typed, after) + before.reversed()
+            return OmCompletionProvider.suggest(
+                (before + typed).joinToString("\n"), SyntaxLanguage.XML, nearby.asSequence()
+            )
+        }
+        val an = line("    an")
+        assertEquals(
+            listOf("android:name", "android.permission.INTERNET", "android.hardware.camera", "android"), labels(an)
+        )
+        assertTrue(an.all { it.prefixLength == 2 && it.commit == it.label })
+        // A tag comes with the '<' that was not typed, also with its whole name written.
+        val us = line("us")
+        assertEquals(
+            listOf("uses-permission", "uses-permission-sdk-23", "uses-feature", "uses-sdk", "uses-library"), labels(us)
+        )
+        assertEquals("<uses-permission", us.first().commit)
+        assertEquals(2, us.first().prefixLength)
+        assertEquals(listOf("<data"), line("\tdata").map { it.commit })
+        // One letter, nothing typed yet, or the text of an element: no list in the way.
+        assertTrue(line("    a").isEmpty())
+        assertTrue(line("    ").isEmpty())
+        assertTrue(line("    <string name=\"a\">an").isEmpty())
+        assertTrue(line("    some an").isEmpty())
+    }
+
+    @Test
+    fun whereATagEnds() {
+        // A '>' inside quotes does not close the tag.
+        assertEquals(listOf("android:exported"), labels(xml("<activity android:label=\"a > b\"\n    android:exp")))
+        // The apostrophe of a comment is not a quote, and inside a comment there is only prose.
+        assertEquals(listOf("<service"), xml("<manifest>\n<!-- don't -->\nser").map { it.commit })
+        assertTrue(xml("<manifest>\n<!-- as in <data/>\nser").isEmpty())
+        assertTrue(xml("<manifest>\n<!-- a > b\nser").isEmpty())
+    }
+
     @Test
     fun nothingOutsideTagsOrInComments() {
         assertTrue(xml("<application>\n    some text").isEmpty())

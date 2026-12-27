@@ -903,6 +903,7 @@
     <string name="om_sdb_original_format">Было: %1$s</string>
     <string name="om_sdb_empty">Здесь ничего нет</string>
     <string name="om_sdb_read_only">Только чтение: Android показывает приложениям лишь часть настроек. С root или Shizuku видны все, и их можно менять.</string>
+    <string name="om_sdb_partial">Эти настройки можно менять, но Android показывает приложениям лишь их часть. С root или Shizuku видны все.</string>
     <string name="om_sdb_warning">С этими значениями работает сам Android. Ошибка может нарушить часть системы. OpenManager запоминает прежнее значение каждого параметра: вернуть его можно на вкладке «Изменённые».</string>
     <string name="om_sdb_understood">Понятно</string>
     <string name="om_sdb_delete_message">Удалить этот параметр? Android возьмёт значение по умолчанию или создаст его заново.</string>
