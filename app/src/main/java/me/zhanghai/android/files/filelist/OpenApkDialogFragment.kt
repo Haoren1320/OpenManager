@@ -313,7 +313,8 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             val hostActivity = activity as? FragmentActivity
             val capturedListener = listener
             val targetPkg = parsedPackageName
-            if (hasSignatureMismatch && !isRootAvailable && targetPkg != null) {
+            val installer = ApkInstallHelper.preferredInstaller()
+            if (hasSignatureMismatch && installer != ApkInstallHelper.Installer.ROOT && targetPkg != null) {
                 dialog.dismissSafely()
                 val dialogContext = hostActivity ?: context
                 MaterialAlertDialogBuilder(dialogContext)
@@ -341,7 +342,7 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
                     .show()
                 return@setOnClickListener
             }
-            if (hasVersionDowngrade && !isRootAvailable && targetPkg != null) {
+            if (hasVersionDowngrade && installer != ApkInstallHelper.Installer.ROOT && targetPkg != null) {
                 dialog.dismissSafely()
                 val dialogContext = hostActivity ?: context
                 MaterialAlertDialogBuilder(dialogContext)
@@ -370,8 +371,8 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             }
             dialog.dismissSafely()
             when {
-                isRootAvailable -> capturedListener.installApkWithRoot(file)
-                isShizukuAvailable && hostActivity != null -> installApkWithShizuku(hostActivity, file)
+                installer == ApkInstallHelper.Installer.ROOT -> capturedListener.installApkWithRoot(file)
+                installer == ApkInstallHelper.Installer.SHIZUKU && hostActivity != null -> installApkWithShizuku(hostActivity, file)
                 else -> capturedListener.installApk(file)
             }
         }

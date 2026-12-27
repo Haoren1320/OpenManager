@@ -1693,16 +1693,16 @@ object UpdateChecker {
 
     private fun launchApkInstallation(activity: FragmentActivity, apkFile: File) {
         activity.lifecycleScope.launch {
-            if (Settings.USE_ROOT_INSTALL.valueCompat && ApkInstallHelper.isRootAvailable()) {
+            if (Settings.USE_SHIZUKU_INSTALL.valueCompat && ApkInstallHelper.isShizukuAvailable()) {
                 Toast.makeText(activity, activity.getString(R.string.update_installing_title), Toast.LENGTH_SHORT).show()
-                val (success, message) = ApkInstallHelper.installApkWithRoot(activity, apkFile)
+                val (success, message) = ApkInstallHelper.installApkWithShizuku(activity, apkFile)
                 if (success) {
                     Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                     return@launch
                 }
-            } else if (Settings.USE_SHIZUKU_INSTALL.valueCompat && ApkInstallHelper.isShizukuAvailable()) {
+            } else if (Settings.USE_ROOT_INSTALL.valueCompat && ApkInstallHelper.isRootAvailable()) {
                 Toast.makeText(activity, activity.getString(R.string.update_installing_title), Toast.LENGTH_SHORT).show()
-                val (success, message) = ApkInstallHelper.installApkWithShizuku(activity, apkFile)
+                val (success, message) = ApkInstallHelper.installApkWithRoot(activity, apkFile)
                 if (success) {
                     Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                     return@launch

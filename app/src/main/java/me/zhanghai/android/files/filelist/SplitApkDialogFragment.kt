@@ -128,11 +128,12 @@ class SplitApkDialogFragment : AppCompatDialogFragment() {
             val hostActivity = activity as? FragmentActivity
             val parentListener = parentFragment as? Listener
             dialog.dismissSafely()
+            val installer = ApkInstallHelper.preferredInstaller()
             when {
-                ApkInstallHelper.isRootAvailable() && parentListener != null -> {
+                installer == ApkInstallHelper.Installer.ROOT && parentListener != null -> {
                     parentListener.installApkWithRoot(file)
                 }
-                ApkInstallHelper.isShizukuAvailable() && hostActivity != null -> {
+                installer == ApkInstallHelper.Installer.SHIZUKU && hostActivity != null -> {
                     hostActivity.runWithProgressDialog(
                         title = hostActivity.getString(R.string.om_split_install_title),
                         initialMessage = hostActivity.getString(R.string.loading)
