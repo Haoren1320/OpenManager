@@ -1,7 +1,7 @@
 # OpenManager v3.8.24: Tu asistente de IA, dentro del teléfono
 
 ### 🤖 Plugin MCP server
-- Conecta **Claude Code, OpenCode** o cualquier asistente compatible con MCP, y trabaja con tu teléfono usando las herramientas de OpenManager. Está en **Plugins y Temas → Tienda**; es opcional y pesa unos 130 KB.
+- Conecta **Claude Code, OpenCode** o cualquier asistente compatible con MCP, y trabaja con tu teléfono usando las herramientas de OpenManager. Está en **Plugins y Temas → Tienda**; es opcional y pesa unos 290 KB.
 - **Archivos**: leer, editar, buscar, copiar, comprimir y extraer, también dentro de un ZIP o un APK y en tus servidores guardados.
 - **APK**: buscar en el código, leer una clase en Smali o Java, cambiarla, editar textos y manifiesto, firmar e instalar.
 - **Más**: bytes, SQLite, aplicaciones y sus copias, terminal, procesos, registro, capturas de pantalla y, con root, lo que hace una app **visto desde el kernel**.
