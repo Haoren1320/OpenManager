@@ -8,7 +8,7 @@
     <string name="om_ext_search_hint">Pesquisar plugins ou temas…</string>
     <string name="om_ext_import_file">Importar .omplugin / .omtheme…</string>
     <string name="om_ext_add_repo">Adicionar repo do GitHub</string>
-    <string name="om_ext_refresh">Atualizar</string>
+    <string name="om_ext_refresh">Recarregar</string>
     <string name="om_ext_section_plugins">PLUGINS (%1$d)</string>
     <string name="om_ext_section_themes">TEMAS (%1$d)</string>
     <string name="om_ext_no_plugins">Nenhum plugin instalado. Abra a aba Loja ou importe um arquivo .omplugin.</string>
@@ -18,6 +18,7 @@
     <string name="om_ext_apply">Aplicar</string>
     <string name="om_ext_update">Atualizar</string>
     <string name="om_ext_reinstall">Reinstalar</string>
+    <string name="om_ext_installed">Instalado</string>
     <string name="om_ext_theme_applied_ms">%1$s aplicado em %2$d ms</string>
     <string name="om_ext_theme_reset_ms">Tema redefinido em %1$d ms</string>
     <string name="om_ext_theme_icons_format">%1$s · %2$d ícones próprios</string>
@@ -67,7 +68,7 @@
     <string name="om_tool_ready_format">%1$s %2$s está pronto</string>
     <string name="om_tool_failed">Não foi possível instalar</string>
     <string name="om_tool_background">Em segundo plano</string>
-    <string name="om_plugin_code_outdated">Este plugin não é o que funciona com esta versão do OpenManager: atualize-o na loja.</string>
+    <string name="om_plugin_code_outdated">Este plugin não é o que funciona com esta versão do OpenManager: atualize-o ou reinstale-o na loja.</string>
     <string name="om_plugin_code_android_7">Requer Android 7 ou posterior.</string>
     <string name="om_tool_unsupported">Precisa de um celular de 64 bits (arm64) com Android 7 ou superior.</string>
     <string name="om_tool_first_time_format">%1$s será baixado do site oficial (cerca de %2$d MB). Funciona sem root e sem Termux.</string>
@@ -112,6 +113,7 @@
     <string name="om_ext_verified">Verificado pelo OpenManager</string>
     <string name="om_ext_credit_format">Feito com %1$s, de %2$s</string>
     <string name="om_ext_remove_confirm">Remover do OpenManager?</string>
+    <string name="om_ext_remove_service_confirm">Remover do OpenManager? Ele para na hora, e os assistentes que você adicionou perdem suas chaves e permissões.</string>
     <string name="om_proxy_title">Verificar proxies</string>
     <string name="om_proxy_website">Site a verificar</string>
     <string name="om_proxy_list">Proxies, um por linha</string>

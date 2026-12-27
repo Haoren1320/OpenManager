@@ -105,6 +105,9 @@ class OmPluginService : Service() {
         executor.execute {
             runCatching { plugin?.stop() }
             plugin = null
+            // Stopped because it was removed: what it wrote until now goes away too.
+            manifest?.takeIf { m -> OmPluginManager.installedPlugins().none { it.manifest.id == m.id } }
+                ?.let { OmPluginCode.forget(applicationContext, it.code) }
         }
         executor.shutdown()
         wakeWifiLock.isAcquired = false
@@ -163,6 +166,11 @@ class OmPluginService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, OmPluginService::class.java))
+        }
+
+        /** Only if it is the one of this plugin. */
+        fun stop(context: Context, pluginId: String) {
+            if (status.value?.pluginId == pluginId) stop(context)
         }
     }
 }

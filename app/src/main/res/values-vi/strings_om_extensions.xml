@@ -18,6 +18,7 @@
     <string name="om_ext_apply">Áp dụng</string>
     <string name="om_ext_update">Cập nhật</string>
     <string name="om_ext_reinstall">Cài lại</string>
+    <string name="om_ext_installed">Đã cài</string>
     <string name="om_ext_theme_applied_ms">Đã áp dụng %1$s trong %2$d ms</string>
     <string name="om_ext_theme_reset_ms">Đã đặt lại giao diện trong %1$d ms</string>
     <string name="om_ext_theme_icons_format">%1$s · %2$d biểu tượng tùy chỉnh</string>
@@ -67,7 +68,7 @@
     <string name="om_tool_ready_format">%1$s %2$s đã sẵn sàng</string>
     <string name="om_tool_failed">Không thể cài đặt</string>
     <string name="om_tool_background">Chạy nền</string>
-    <string name="om_plugin_code_outdated">Plugin này không khớp với phiên bản OpenManager này: hãy cập nhật trong cửa hàng.</string>
+    <string name="om_plugin_code_outdated">Plugin này không khớp với phiên bản OpenManager này: hãy cập nhật hoặc cài lại trong cửa hàng.</string>
     <string name="om_plugin_code_android_7">Cần Android 7 trở lên.</string>
     <string name="om_tool_unsupported">Cần điện thoại 64-bit (arm64) chạy Android 7 trở lên.</string>
     <string name="om_tool_first_time_format">%1$s sẽ được tải từ trang chính thức (khoảng %2$d MB). Hoạt động không cần root hay Termux.</string>
@@ -112,6 +113,7 @@
     <string name="om_ext_verified">Đã được OpenManager xác minh</string>
     <string name="om_ext_credit_format">Dùng %1$s của %2$s</string>
     <string name="om_ext_remove_confirm">Gỡ khỏi OpenManager?</string>
+    <string name="om_ext_remove_service_confirm">Gỡ khỏi OpenManager? Plugin sẽ dừng ngay, và các trợ lý bạn đã thêm sẽ mất khóa và quyền.</string>
     <string name="om_proxy_title">Kiểm tra proxy</string>
     <string name="om_proxy_website">Trang web cần kiểm tra</string>
     <string name="om_proxy_list">Proxy, mỗi dòng một cái</string>

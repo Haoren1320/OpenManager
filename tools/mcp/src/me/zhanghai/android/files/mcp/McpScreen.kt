@@ -14,10 +14,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PersistableBundle
 import android.text.InputFilter
-import android.view.Gravity
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,7 +24,6 @@ import androidx.lifecycle.Observer
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.extensions.OmPluginService
 import me.zhanghai.android.files.extensions.PluginScreen
-import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
@@ -59,22 +56,30 @@ class McpScreen : PluginScreen {
         host.clear()
         val isRunning = McpStore.isRunning()
         when {
-            isRunning -> host.card(PluginScreen.GOOD, Texts.ON.get(), McpService.address(activity) + "\n" + (if (store.isOnNetwork) Texts.ON_NETWORK else Texts.ON_USB).get())
+            isRunning -> host.card(PluginScreen.GOOD, Texts.ON.get(), McpService.address(activity))
             status.pluginId == McpStore.PLUGIN_ID -> host.busy(Texts.STARTING.get())
             else -> host.card(if (status.error != null) PluginScreen.BAD else PluginScreen.PLAIN, Texts.OFF.get(), status.error ?: Texts.ABOUT.get())
         }
-        host.buttons(
-            arrayOf((if (isRunning) Texts.TURN_OFF else Texts.TURN_ON).get(), (if (store.isOnNetwork) Texts.USE_USB else Texts.USE_NETWORK).get()),
-            arrayOf(Runnable { if (isRunning) OmPluginService.stop(activity) else turnOn() }, Runnable { changeNetwork(isRunning) })
+        val views = McpViews(activity)
+        host.view(
+            views.buttons(
+                if (isRunning) views.button(McpIcon.POWER, Texts.TURN_OFF.get()) { OmPluginService.stop(activity) }
+                else views.button(McpIcon.POWER, Texts.TURN_ON.get(), true) { turnOn() }
+            )
+        )
+
+        host.heading(Texts.WHERE.get())
+        host.view(
+            views.card(
+                views.option(McpIcon.USB, Texts.USB_TITLE.get(), Texts.ON_USB.get(), !store.isOnNetwork) { changeNetwork(false, isRunning) },
+                views.option(McpIcon.WIFI, Texts.WIFI_TITLE.get(), Texts.ON_NETWORK.get(), store.isOnNetwork) { changeNetwork(true, isRunning) }
+            )
         )
 
         host.heading(Texts.PROGRAMS.get())
         if (store.clients.isEmpty()) host.card(PluginScreen.PLAIN, "", Texts.NO_PROGRAMS.get())
-        for (client in store.clients) {
-            host.card(PluginScreen.PLAIN, client.name, describe(client))
-            host.buttons(arrayOf(Texts.PERMISSIONS.get(), Texts.REMOVE.get()), arrayOf(Runnable { edit(client) }, Runnable { remove(client) }))
-        }
-        host.buttons(arrayOf(Texts.ADD.get()), arrayOf(Runnable { edit(null) }))
+        for (client in store.clients) host.view(clientCard(views, client))
+        host.view(views.buttons(views.button(McpIcon.ADD, Texts.ADD.get(), isRunning && store.clients.isEmpty()) { edit(null) }))
 
         val log = store.log(30)
         shown = store.changes
@@ -82,7 +87,7 @@ class McpScreen : PluginScreen {
         host.heading(Texts.DONE.get())
         if (log.isEmpty()) {
             host.card(PluginScreen.PLAIN, "", Texts.NOTHING_DONE.get())
-            host.buttons(arrayOf(Texts.REFRESH.get()), arrayOf(Runnable { show() }))
+            host.view(views.buttons(views.button(McpIcon.REFRESH, Texts.REFRESH.get()) { show() }))
             return
         }
         val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
@@ -94,10 +99,15 @@ class McpScreen : PluginScreen {
             }
             listOf("${format.format(Date(e.time))} · ${e.client}$end", (e.tool + " " + McpService.readable(e.summary).take(300)).trim())
         }.toTypedArray())
-        host.buttons(arrayOf(Texts.REFRESH.get(), Texts.CLEAR.get()), arrayOf(Runnable { show() }, Runnable {
-            store.clearLog()
-            show()
-        }))
+        host.view(
+            views.buttons(
+                views.button(McpIcon.REFRESH, Texts.REFRESH.get()) { show() },
+                views.button(McpIcon.REMOVE, Texts.CLEAR.get()) {
+                    store.clearLog()
+                    show()
+                }
+            )
+        )
     }
 
     private fun turnOn() {
@@ -107,33 +117,37 @@ class McpScreen : PluginScreen {
         if (store.clients.isEmpty()) edit(null)
     }
 
-    private fun changeNetwork(isRunning: Boolean) {
+    private fun changeNetwork(isOnNetwork: Boolean, isRunning: Boolean) {
         fun change() {
-            store.setOnNetwork(!store.isOnNetwork)
+            store.setOnNetwork(isOnNetwork)
             if (isRunning) {
                 OmPluginService.stop(activity)
                 // Once the port is free.
                 activity.window.decorView.postDelayed({ if (!activity.isFinishing) OmPluginService.start(activity, McpStore.PLUGIN_ID) }, 700)
             } else show()
         }
-        if (store.isOnNetwork) change() else MaterialAlertDialogBuilder(activity).setTitle(Texts.USE_NETWORK.get()).setMessage(Texts.NETWORK_WARNING.get())
+        if (!isOnNetwork) change() else MaterialAlertDialogBuilder(activity).setTitle(Texts.USE_NETWORK.get()).setMessage(Texts.NETWORK_WARNING.get())
             .setPositiveButton(android.R.string.ok) { _, _ -> change() }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun describe(client: McpClient): String {
-        val lines = ArrayList<String>()
-        for (access in listOf(McpAccess.CHANGE, McpAccess.READ)) {
-            val groups = McpGroup.entries.filter { client.access[it] == access }
-            if (groups.isNotEmpty()) lines += Texts.of(access).get() + ": " + groups.joinToString(", ") { Texts.of(it).get() }
+    /** Who it is, what it can do and the two things that can be done with it. */
+    private fun clientCard(views: McpViews, client: McpClient): LinearLayout {
+        val card = views.card(views.row(McpIcon.ASSISTANT, client.name, null))
+        val given = listOf(McpAccess.CHANGE, McpAccess.READ).associateWith { access -> McpGroup.entries.filter { client.access[it] == access } }
+        for ((access, groups) in given) {
+            if (groups.isNotEmpty()) card.addView(views.line(McpIcon.of(access), Texts.of(access).get() + ": " + groups.joinToString(", ") { Texts.of(it).get() }))
         }
-        if (lines.isEmpty()) lines += Texts.NOTHING.get()
-        if (client.canUseRoot) lines += Texts.WITH_ROOT.get()
-        if (!client.asksDestructive) lines += Texts.WITHOUT_ASKING.get()
-        return lines.joinToString("\n")
+        if (given.values.all { it.isEmpty() }) card.addView(views.line(McpIcon.NONE, Texts.NOTHING.get()))
+        if (client.canUseRoot) card.addView(views.line(McpIcon.ROOT, Texts.WITH_ROOT.get()))
+        if (!client.asksDestructive) card.addView(views.line(McpIcon.WARNING, Texts.WITHOUT_ASKING.get(), views.palette.textPrimary))
+        card.addView(
+            views.buttons(
+                views.button(McpIcon.CHANGE, Texts.PERMISSIONS.get()) { edit(client) },
+                views.button(McpIcon.REMOVE, Texts.REMOVE.get()) { remove(client) }
+            )
+        )
+        return card
     }
-
-    /** Of what can be touched. */
-    private val accent: Int get() = OpenManagerPalette.from(activity).accentColor
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
@@ -148,54 +162,17 @@ class McpScreen : PluginScreen {
             filters = arrayOf(InputFilter.LengthFilter(40))
             setText(client?.name ?: "Claude Code")
         }
-        val root = CheckBox(activity).apply {
-            text = Texts.ROOT.get()
-            isChecked = client?.canUseRoot == true
+        var canUseRoot = client?.canUseRoot == true
+        var asksDestructive = client?.asksDestructive != false
+        val views = McpViews(activity)
+        val form = views.column(name, views.heading(Texts.CAN.get())).apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        for (group in McpGroup.entries) {
+            form.addView(views.row(McpIcon.of(group), Texts.of(group).get(), Texts.detailOf(group).get()))
+            form.addView(views.choices(Texts.of(group).get(), choicesOf(group), access.getValue(group)) { access[group] = it })
         }
-        val asks = CheckBox(activity).apply {
-            text = Texts.ASKS.get()
-            isChecked = client?.asksDestructive != false
-        }
-        val form = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), 0)
-            addView(name)
-            addView(TextView(activity).apply {
-                text = Texts.TOUCH_TO_CHANGE.get()
-                setPadding(0, dp(8), 0, dp(4))
-            })
-            for (group in McpGroup.entries) {
-                // Of what does not change anything it is only yes or no.
-                val steps = if (group in ONLY_READ) listOf(McpAccess.NONE, McpAccess.READ) else if (group == McpGroup.TERMINAL) listOf(McpAccess.NONE, McpAccess.CHANGE) else McpAccess.entries
-                val value = TextView(activity).apply {
-                    text = Texts.of(access.getValue(group)).get()
-                    setTextColor(accent)
-                }
-                addView(LinearLayout(activity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(10), 0, dp(10))
-                    addView(LinearLayout(activity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(TextView(activity).apply {
-                            text = Texts.of(group).get()
-                            textSize = 15f
-                        })
-                        addView(TextView(activity).apply {
-                            text = Texts.detailOf(group).get()
-                            textSize = 12f
-                            alpha = .7f
-                        })
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) })
-                    setOnClickListener {
-                        access[group] = steps[(steps.indexOf(access.getValue(group)) + 1) % steps.size]
-                        value.text = Texts.of(access.getValue(group)).get()
-                    }
-                })
-            }
-            addView(root)
-            addView(asks)
-        }
+        form.addView(views.heading(Texts.SAFETY.get()))
+        form.addView(views.switch(McpIcon.ASKS, Texts.ASKS.get(), Texts.ASKS_D.get(), asksDestructive) { asksDestructive = it })
+        form.addView(views.switch(McpIcon.ROOT, Texts.ROOT.get(), Texts.ROOT_D.get(), canUseRoot) { canUseRoot = it })
         MaterialAlertDialogBuilder(activity).setTitle((if (client == null) Texts.ADD else Texts.PERMISSIONS).get())
             .setView(ScrollView(activity).apply { addView(form) })
             .setNegativeButton(android.R.string.cancel, null)
@@ -204,12 +181,21 @@ class McpScreen : PluginScreen {
                 store.put(
                     McpClient(
                         client?.id ?: UUID.randomUUID().toString(), name.text.toString().trim().ifEmpty { "Claude Code" }, key?.let { McpClient.hash(it) } ?: client!!.keyHash,
-                        access, root.isChecked, asks.isChecked
+                        access, canUseRoot, asksDestructive
                     )
                 )
                 show()
                 if (key != null) showKey(key)
             }.show()
+    }
+
+    /** Of what does not change anything it is only yes or no, and the terminal cannot only see. */
+    private fun choicesOf(group: McpGroup): List<McpViews.Choice<McpAccess>> {
+        val steps = if (group in ONLY_READ) listOf(McpAccess.NONE, McpAccess.READ) else if (group == McpGroup.TERMINAL) listOf(McpAccess.NONE, McpAccess.CHANGE) else McpAccess.entries
+        return steps.map {
+            if (group == McpGroup.TERMINAL && it == McpAccess.CHANGE) McpViews.Choice(it, McpIcon.ALLOW, Texts.ALLOW.get())
+            else McpViews.Choice(it, McpIcon.of(it), Texts.of(it).get())
+        }
     }
 
     /** The only time it is seen: the phone does not keep it. */
@@ -228,17 +214,12 @@ class McpScreen : PluginScreen {
             setTextIsSelectable(true)
             setPadding(dp(24), dp(8), dp(24), dp(4))
         }
-        val form = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(message)
-        }
+        val views = McpViews(activity)
+        val form = views.column(message)
         for ((label, text) in ways) {
-            form.addView(TextView(activity).apply {
-                this.text = Texts.COPY_FOR.get(label)
-                textSize = 15f
-                setTextColor(accent)
-                setPadding(dp(24), dp(12), dp(24), dp(12))
-                setOnClickListener { copy(text) }
+            val button = views.button(McpIcon.COPY, Texts.COPY_FOR.get(label)) { copy(text) }
+            form.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(dp(24), dp(8), dp(24), 0)
             })
         }
         MaterialAlertDialogBuilder(activity).setTitle(Texts.CONNECT.get()).setView(ScrollView(activity).apply { addView(form) })

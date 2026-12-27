@@ -47,6 +47,12 @@ object OmPluginCode {
     /** The plugin is a screen of its own: see [OmPluginScreenActivity]. */
     fun hasScreen(name: String): Boolean = name in SCREENS
 
+    /** It goes on without a screen until it is stopped: see [OmPluginService]. */
+    fun hasService(name: String): Boolean = name in SERVICES
+
+    /** What each one keeps out of its folder, in noBackupFilesDir: for the MCP server, who can connect. */
+    private val DATA = mapOf(MCP to listOf("om_mcp.json", "om_mcp.json.bak", "om_mcp.json.new", "om_mcp_log.jsonl"))
+
     private const val DIR = "code"
     private const val DONE = "sha256"
     private val DEX = Regex("classes\\d*\\.dex")
@@ -105,6 +111,17 @@ object OmPluginCode {
 
     /** One for each code: its screen and its service see the same. */
     private val loaders = HashMap<String, ClassLoader>()
+
+    /**
+     * The plugin is removed: nothing of what it kept is left, neither on the phone nor in memory.
+     * Installed again, it starts from zero, and no key given before works.
+     */
+    fun forget(context: Context, name: String) {
+        if (name !in IMPLEMENTATIONS) return
+        synchronized(loaders) { loaders.remove(name) }
+        for (file in DATA[name].orEmpty()) File(context.noBackupFilesDir, file).delete()
+        File(context.codeCacheDir, name).deleteRecursively()
+    }
 
     private fun instantiate(context: Context, folder: File, name: String, className: String): Any {
         val start = System.nanoTime()
