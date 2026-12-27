@@ -51,6 +51,12 @@ MODULE_AUTHOR("uamo11 <y@uam.lol>");
 MODULE_DESCRIPTION("OpenManager strictly read-only GKI memory & process reader (zero-copy AOB scan, VMAs, chains, procs, threads, fds, info, sysinfo)");
 MODULE_VERSION("0.2.0");
 
+#if defined(CONFIG_ANDROID_VENDOR_HOOKS) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+#elif defined(CONFIG_ANDROID_VENDOR_HOOKS) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+#endif
+
 /* Strip ARM64 top-byte tags (TBI / MTE / Scudo 0xb4...) before page lookups. */
 static inline u64 om_untag(u64 addr)
 {
