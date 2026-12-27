@@ -10334,7 +10334,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 3
 empty_satin=$(empty_folder satin)
 # Out of the empty folder first: the new style would start to float, and uiautomator cannot read a
 # screen that moves (the next folder was not opened, and one that had already landed was measured).
-jump_to /sdcard/; demo icon_style_0; sleep 1
+# With Back here too, for the same reason.
+adb shell input keyevent KEYCODE_BACK; sleep 3; demo icon_style_0; sleep 1
 empty_classic=$(empty_folder classic)
 demo icon_style_7; sleep 1
 adb shell am force-stop $PKG; sleep 1
