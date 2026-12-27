@@ -189,14 +189,15 @@ object AppBackupScripts {
         appendLine("IN=${q(backupDir)}")
         appendLine("WORK=''")
         appendLine("fail() { [ -z \"\$WORK\" ] || rm -rf \"\$WORK\"; echo \"$ERROR \$2\" | tr '\\n' ' '; echo; exit \"\$1\"; }")
-        appendLine("unpack() { ${if (shifter) "${q(box)} zstd -dc" else "gzip -dc"} \"\$1\"; }")
+        appendLine("unpack() { ${if (shifter) "${q(box)} zstd -dc" else "gzip -d -c"} \"\$1\"; }")
         appendLine("installed=\$(pm path \"\$P\" 2>/dev/null)")
         val needsApk = if (mode == Mode.BACKUP_VERSION) "true" else "[ -z \"\$installed\" ]"
 
         // 1. The whole backup is readable, before the app is touched. The exit code of gzip is not
         // enough (Android 17's says a cut file is fine): the fingerprint has to match when the
         // backup has it, and the archive has to reach the 1024 zeros that end every tar.
-        appendLine("ZEROS=\$(head -c 1024 /dev/zero | md5sum 2>/dev/null)")
+        // Before Android 9, gzip does not take -dc and head has no -c.
+        appendLine("ZEROS=\$(dd if=/dev/zero bs=1024 count=1 2>/dev/null | md5sum 2>/dev/null)")
         appendLine("whole() {")
         if (!shifter) {
             appendLine("  want=\$(sed -n \"s/ \$1\\\$//p\" \"\$IN/$SUMS\" 2>/dev/null); have=''")

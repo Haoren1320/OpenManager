@@ -16,7 +16,8 @@
 ### 🛠️ Arreglado
 - Al escribir una ruta nueva con **varias carpetas que no existen**, **Crear y entrar** fallaba. Ahora las crea todas.
 - **Root**: con muchas operaciones a la vez, algunas carpetas daban «Permiso denegado» aunque hubiera root.
-- **Android 6 y 7**: al extraer un comprimido con root, el último paso usaba una función que esos Android no tienen.
+- **Copias de apps en Android 7 y 8**: al restaurar con root, todas parecían dañadas y no se restauraba ninguna. Las copias que ya tenías están bien: ahora se restauran.
+- **Android 6 y 7**: detectar el root y extraer un comprimido con root podían fallar.
 
 ---
 

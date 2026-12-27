@@ -354,7 +354,8 @@ object CommandGuardServer {
             copy.delete()
             val quoted = "'" + path.replace("'", "'\\''") + "'"
             val target = "'" + copy.absolutePath + "'"
-            val result = com.topjohnwu.superuser.Shell.cmd("head -c $max $quoted > $target && chmod 644 $target").exec()
+            // The head of Android 7 and 8 has no -c.
+            val result = com.topjohnwu.superuser.Shell.cmd("dd if=$quoted of=$target bs=65536 count=${max / 65536} && chmod 644 $target").exec()
             if (!result.isSuccess) return null
             copy.readBytes().also { copy.delete() }
         }.getOrNull()
