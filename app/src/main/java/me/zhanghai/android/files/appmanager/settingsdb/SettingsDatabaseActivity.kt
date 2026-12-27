@@ -13,7 +13,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
 import android.text.TextUtils
+import android.text.style.RelativeSizeSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -87,6 +89,12 @@ class SettingsDatabaseActivity : AppActivity() {
         if (BuildConfig.DEBUG) runDemo(intent)
     }
 
+    /** They may have changed in Android's own settings meanwhile. */
+    override fun onRestart() {
+        super.onRestart()
+        load()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_TAB, tab)
@@ -101,7 +109,10 @@ class SettingsDatabaseActivity : AppActivity() {
 
     private fun buildUi() {
         val toolbar = MaterialToolbar(this).apply {
-            setTitle(R.string.om_sdb_title)
+            // A long name in most languages, next to a button.
+            title = SpannableString(getString(R.string.om_sdb_title)).apply {
+                setSpan(RelativeSizeSpan(0.8f), 0, length, 0)
+            }
             setBackgroundColor(palette.toolbarBg)
             setTitleTextColor(palette.textPrimary)
             setNavigationIcon(R.drawable.arrow_back_icon_white_24dp)
@@ -114,15 +125,6 @@ class SettingsDatabaseActivity : AppActivity() {
                 isVisible = false
                 setOnMenuItemClickListener {
                     confirmRisk { showAdd() }
-                    true
-                }
-            }
-            menu.add(R.string.refresh).apply {
-                setIcon(R.drawable.reset_icon_white_24dp)
-                icon?.mutate()?.setTint(palette.iconTint)
-                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                setOnMenuItemClickListener {
-                    load()
                     true
                 }
             }

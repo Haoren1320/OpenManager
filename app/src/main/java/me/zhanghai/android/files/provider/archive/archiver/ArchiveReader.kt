@@ -74,6 +74,24 @@ object ArchiveReader {
         }
     }
 
+    /** Without its last volume an archive may open and only fail halfway through a file. */
+    private class SplitEntryInputStream(input: InputStream, private val source: Source) : DelegateInputStream(input) {
+        override fun read(): Int = described { super.read() }
+
+        override fun read(b: ByteArray): Int = described { super.read(b) }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = described { super.read(b, off, len) }
+
+        override fun skip(n: Long): Long = described { super.skip(n) }
+
+        private inline fun <T> described(block: () -> T): T =
+            try {
+                block()
+            } catch (e: ArchiveException) {
+                throw source.describe(e)
+            }
+    }
+
     private val context: Context
         get() = if (isRunningAsRoot) rootContext else application
 
@@ -415,6 +433,7 @@ object ArchiveReader {
                     ?: throw e
             }
         }
+        if (stream != null && source.isSplit) return SplitEntryInputStream(stream, source)
         return stream ?: PeArchiveReader.openEntryInputStream(file, entry.name)
     }
 
