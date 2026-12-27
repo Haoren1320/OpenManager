@@ -1,0 +1,295 @@
+//! om-mem: reading the memory of a process, with quality. Read only. Needs root.
+//!
+//!   om-mem maps    --pid N [--limit N]
+//!   om-mem modules --pid N
+//!   om-mem read    --pid N --addr A --size N
+//!   om-mem value   --pid N --addr A --type i32|u32|i64|u64|i16|u16|i8|u8|f32|f64|ptr
+//!   om-mem string  --pid N --addr A [--max N]
+//!   om-mem scan    --pid N --pattern "48 8B ?? C0" [--writable 0|1] [--files 0|1] [--limit N]
+//!   om-mem chain   --pid N --base A --offsets 0x10,0x20,0x8
+//!   om-mem dump    --pid N --base A --out FILE   (a library from memory, repaired to a valid ELF)
+//!
+//! A is a number (0x.. hex or decimal) or module!offset / module+offset, e.g. libil2cpp.so+0x1234.
+//! Every answer is one JSON object. There is no writing here: this engine only looks.
+
+mod chain;
+mod dump;
+mod json;
+mod maps;
+mod reader;
+mod scan;
+
+use json::{hex, quote};
+use reader::{MemReader, Pagemap, ProcReader};
+use std::collections::HashMap;
+
+fn fail(message: &str) -> ! {
+    println!("{{\"error\":{}}}", quote(message));
+    std::process::exit(1)
+}
+
+fn usage() -> ! {
+    eprintln!(
+        "om-mem maps|modules|read|value|string|scan|chain --pid N ...\n\
+         (read only; addresses are 0x.. or module+0x.., needs root)"
+    );
+    std::process::exit(2)
+}
+
+struct Args {
+    map: HashMap<String, String>,
+}
+
+impl Args {
+    fn parse(rest: &[String]) -> Args {
+        let mut map = HashMap::new();
+        let mut it = rest.iter();
+        while let Some(a) = it.next() {
+            let key = a.strip_prefix("--").unwrap_or_else(|| usage());
+            let value = it.next().unwrap_or_else(|| usage());
+            map.insert(key.to_string(), value.clone());
+        }
+        Args { map }
+    }
+
+    fn get(&self, name: &str) -> Option<&str> {
+        self.map.get(name).map(String::as_str)
+    }
+
+    fn need(&self, name: &str) -> &str {
+        self.get(name).unwrap_or_else(|| fail(&format!("missing --{name}")))
+    }
+
+    fn pid(&self) -> i32 {
+        self.need("pid").parse().unwrap_or_else(|_| fail("--pid is not a number"))
+    }
+
+    fn num(&self, name: &str, default: u64) -> u64 {
+        match self.get(name) {
+            Some(v) => parse_u64(v).unwrap_or_else(|| fail(&format!("--{name} is not a number"))),
+            None => default,
+        }
+    }
+}
+
+/// A number: hex with 0x, otherwise decimal, otherwise hex as a last try.
+fn parse_u64(s: &str) -> Option<u64> {
+    let s = s.trim();
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        u64::from_str_radix(h, 16).ok()
+    } else {
+        s.parse().ok().or_else(|| u64::from_str_radix(s, 16).ok())
+    }
+}
+
+fn parse_i64(s: &str) -> Option<i64> {
+    let s = s.trim();
+    if let Some(rest) = s.strip_prefix('-') {
+        parse_u64(rest).map(|v| -(v as i64))
+    } else {
+        parse_u64(s).map(|v| v as i64)
+    }
+}
+
+/// An address, or module+offset / module!offset against the process's own map.
+fn address(spec: &str, modules: &[maps::Module]) -> u64 {
+    let split = spec.find(['+', '!']);
+    match split {
+        Some(i) => {
+            let name = &spec[..i];
+            let off = parse_i64(&spec[i + 1..]).unwrap_or_else(|| fail("the offset after the module is not a number"));
+            let module = modules
+                .iter()
+                .find(|m| m.name() == name || m.path == name || m.name().contains(name))
+                .unwrap_or_else(|| fail(&format!("the process has no module like \"{name}\"")));
+            module.base.wrapping_add(off as u64)
+        }
+        None => parse_u64(spec).unwrap_or_else(|| fail("the address is not a number")),
+    }
+}
+
+fn open(pid: i32) -> (ProcReader, Vec<maps::Region>) {
+    let reader = ProcReader::open(pid).unwrap_or_else(|e| fail(&format!("process {pid}: {e}")));
+    if reader.how() == "none" {
+        fail("the memory of that process cannot be read (no root?)");
+    }
+    let regions = maps::read(pid).unwrap_or_else(|e| fail(&format!("its map could not be read: {e}")));
+    (reader, regions)
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let command = argv.first().map(String::as_str).unwrap_or_else(|| usage());
+    let args = Args::parse(&argv[1..]);
+    match command {
+        "maps" => cmd_maps(&args),
+        "modules" => cmd_modules(&args),
+        "read" => cmd_read(&args),
+        "value" => cmd_value(&args),
+        "string" => cmd_string(&args),
+        "scan" => cmd_scan(&args),
+        "chain" => cmd_chain(&args),
+        "dump" => cmd_dump(&args),
+        _ => usage(),
+    }
+}
+
+fn cmd_maps(args: &Args) {
+    let (_reader, regions) = open(args.pid());
+    let limit = args.num("limit", 2000) as usize;
+    let list: Vec<String> = regions.iter().take(limit).map(|r| r.to_json()).collect();
+    println!(
+        "{{\"summary\":{},\"shown\":{},\"regions\":[{}]}}",
+        maps::summary(&regions),
+        list.len(),
+        list.join(",")
+    );
+}
+
+fn cmd_modules(args: &Args) {
+    let (_reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let list: Vec<String> = modules.iter().map(|m| m.to_json()).collect();
+    println!("{{\"count\":{},\"modules\":[{}]}}", list.len(), list.join(","));
+}
+
+fn cmd_read(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let at = address(args.need("addr"), &modules);
+    let size = args.num("size", 64).min(1 << 20) as usize;
+    let bytes = reader::read_vec(&reader, at, size);
+    if bytes.is_empty() {
+        fail("nothing could be read there (the page is not present)");
+    }
+    println!(
+        "{{\"address\":{at},\"read\":{},\"hex\":{},\"how\":{}}}",
+        bytes.len(),
+        quote(&hex(&bytes)),
+        quote(reader.how())
+    );
+}
+
+fn cmd_value(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let at = address(args.need("addr"), &modules);
+    let kind = args.need("type");
+    let size = match kind {
+        "i8" | "u8" => 1,
+        "i16" | "u16" => 2,
+        "i32" | "u32" | "f32" => 4,
+        "i64" | "u64" | "f64" | "ptr" => 8,
+        _ => fail("--type is one of i8 u8 i16 u16 i32 u32 i64 u64 f32 f64 ptr"),
+    };
+    let mut b = [0u8; 8];
+    if reader.read_at(at, &mut b[..size]) < size {
+        fail("the value could not be read there");
+    }
+    // Android is little-endian on every supported CPU.
+    let value = match kind {
+        "i8" => (b[0] as i8).to_string(),
+        "u8" => b[0].to_string(),
+        "i16" => i16::from_le_bytes([b[0], b[1]]).to_string(),
+        "u16" => u16::from_le_bytes([b[0], b[1]]).to_string(),
+        "i32" => i32::from_le_bytes(b[..4].try_into().unwrap()).to_string(),
+        "u32" => u32::from_le_bytes(b[..4].try_into().unwrap()).to_string(),
+        "f32" => format!("{}", f32::from_le_bytes(b[..4].try_into().unwrap())),
+        "i64" => i64::from_le_bytes(b).to_string(),
+        "u64" | "ptr" => u64::from_le_bytes(b).to_string(),
+        "f64" => format!("{}", f64::from_le_bytes(b)),
+        _ => unreachable!(),
+    };
+    // f32/f64 printed as a JSON number only when finite; otherwise as text to stay valid JSON.
+    let is_number = !matches!(kind, "f32" | "f64") || value.parse::<f64>().map(|f| f.is_finite()).unwrap_or(false);
+    let shown = if is_number { value.clone() } else { quote(&value) };
+    println!(
+        "{{\"address\":{at},\"type\":{},\"value\":{shown},\"hex\":{}}}",
+        quote(kind),
+        quote(&hex(&b[..size]))
+    );
+}
+
+fn cmd_string(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let at = address(args.need("addr"), &modules);
+    let max = args.num("max", 256).min(64 << 10) as usize;
+    let bytes = reader::read_cstring(&reader, at, max);
+    let text = String::from_utf8_lossy(&bytes);
+    println!(
+        "{{\"address\":{at},\"length\":{},\"text\":{},\"hex\":{}}}",
+        bytes.len(),
+        quote(&text),
+        quote(&hex(&bytes))
+    );
+}
+
+fn cmd_scan(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let pagemap = Pagemap::open(args.pid());
+    let pattern = scan::Pattern::parse(args.need("pattern")).unwrap_or_else(|e| fail(&e));
+    let sel = scan::Where {
+        writable_only: args.num("writable", 1) != 0,
+        include_file_backed: args.num("files", 0) != 0,
+    };
+    let limit = args.num("limit", 1000).min(100_000) as usize;
+    let hits = scan::scan(&reader, &pagemap, &regions, &pattern, &sel, limit);
+    let modules = maps::modules(&regions);
+    let list: Vec<String> = hits
+        .iter()
+        .map(|a| match maps::module_at(&modules, *a) {
+            Some(m) => format!("{{\"address\":{a},\"module\":{},\"offset\":{}}}", quote(m.name()), a - m.base),
+            None => format!("{{\"address\":{a}}}"),
+        })
+        .collect();
+    println!("{{\"found\":{},\"hits\":[{}],\"how\":{}}}", hits.len(), list.join(","), quote(reader.how()));
+}
+
+fn cmd_chain(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let base = address(args.need("base"), &modules);
+    let offsets: Vec<i64> = args
+        .need("offsets")
+        .split(',')
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| parse_i64(s).unwrap_or_else(|| fail(&format!("offset \"{s}\" is not a number"))))
+        .collect();
+    let r = chain::resolve(&reader, base, &offsets);
+    let steps: Vec<String> = r
+        .steps
+        .iter()
+        .map(|s| format!("{{\"read_at\":{},\"pointer\":{}}}", s.read_at, s.pointer.map(|p| p.to_string()).unwrap_or("null".into())))
+        .collect();
+    match r.address {
+        Some(a) => {
+            let in_module = maps::module_at(&modules, a)
+                .map(|m| format!(",\"module\":{},\"offset\":{}", quote(m.name()), a - m.base))
+                .unwrap_or_default();
+            println!("{{\"resolved\":true,\"address\":{a}{in_module},\"steps\":[{}]}}", steps.join(","));
+        }
+        None => println!("{{\"resolved\":false,\"steps\":[{}]}}", steps.join(",")),
+    }
+}
+
+fn cmd_dump(args: &Args) {
+    let (reader, regions) = open(args.pid());
+    let modules = maps::modules(&regions);
+    let base = address(args.need("base"), &modules);
+    let out = args.need("out");
+    let bytes = dump::dump(&reader, base).unwrap_or_else(|e| fail(&e));
+    // O_NOFOLLOW: never write through a link planted in our place.
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(out)
+        .unwrap_or_else(|e| fail(&format!("{out}: {e}")));
+    use std::io::Write;
+    file.write_all(&bytes).unwrap_or_else(|e| fail(&format!("{out}: {e}")));
+    let module = maps::module_at(&modules, base).map(|m| m.name().to_string()).unwrap_or_default();
+    println!("{{\"base\":{base},\"module\":{},\"size\":{},\"out\":{}}}", quote(&module), bytes.len(), quote(out));
+}
