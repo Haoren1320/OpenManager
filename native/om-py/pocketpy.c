@@ -1727,8 +1727,8 @@ void function__gc_mark(void* ud, c11_vector* p_stack);
 
 typedef struct {
     FILE* file;
-    const char* path;
-    const char* mode;
+    // OpenManager: not the pointer to the mode, which upstream keeps after its string is gone.
+    bool is_binary;
 } io_FileIO;
 
 // objects/bintree.h
@@ -26135,18 +26135,19 @@ void pk__add_module_os() {
 }
 
 static bool io_FileIO__new__(int argc, py_Ref argv) {
-    // __new__(cls, file, mode)
-    PY_CHECK_ARGC(3);
+    // __new__(cls, file, mode="r")
+    if(argc != 2 && argc != 3) return TypeError("open() takes 1 or 2 arguments (%d given)", argc - 1);
     PY_CHECK_ARG_TYPE(1, tp_str);
-    PY_CHECK_ARG_TYPE(2, tp_str);
+    if(argc == 3) PY_CHECK_ARG_TYPE(2, tp_str);
     py_Type cls = py_totype(argv);
     io_FileIO* ud = py_newobject(py_retval(), cls, 0, sizeof(io_FileIO));
-    ud->path = py_tostr(py_arg(1));
-    ud->mode = py_tostr(py_arg(2));
-    ud->file = fopen(ud->path, ud->mode);
+    const char* path = py_tostr(py_arg(1));
+    const char* mode = argc == 3 ? py_tostr(py_arg(2)) : "r";
+    ud->is_binary = strchr(mode, 'b') != NULL;
+    ud->file = fopen(path, mode);
     if(ud->file == NULL) {
         const char* msg = strerror(errno);
-        return OSError("[Errno %d] %s: '%s'", errno, msg, ud->path);
+        return OSError("[Errno %d] %s: '%s'", errno, msg, path);
     }
     return true;
 }
@@ -26169,7 +26170,6 @@ static bool io_FileIO__exit__(int argc, py_Ref argv) {
 static bool io_FileIO_read(int argc, py_Ref argv) {
     io_FileIO* ud = py_touserdata(py_arg(0));
     if(ud->file == NULL) return ValueError("I/O operation on closed file");
-    bool is_binary = ud->mode[strlen(ud->mode) - 1] == 'b';
     int size;
     if(argc == 1) {
         long current = ftell(ud->file);
@@ -26188,7 +26188,7 @@ static bool io_FileIO_read(int argc, py_Ref argv) {
     } else {
         return TypeError("read() takes at most 2 arguments (%d given)", argc);
     }
-    if(is_binary) {
+    if(ud->is_binary) {
         void* dst = py_newbytes(py_retval(), size);
         if(size > 0) {
             int actual_size = fread(dst, 1, size, ud->file);
@@ -26242,7 +26242,7 @@ static bool io_FileIO_write(int argc, py_Ref argv) {
     io_FileIO* ud = py_touserdata(py_arg(0));
     if(ud->file == NULL) return ValueError("I/O operation on closed file");
     size_t written_size;
-    if(ud->mode[strlen(ud->mode) - 1] == 'b') {
+    if(ud->is_binary) {
         PY_CHECK_ARG_TYPE(1, tp_bytes);
         int filesize;
         unsigned char* data = py_tobytes(py_arg(1), &filesize);
