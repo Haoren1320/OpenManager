@@ -9,6 +9,8 @@
 
 ### 🛠️ Arreglado
 - **Terminal** no hacía nada si estabas dentro de un comprimido o de un servidor. Ahora se abre en la carpeta que contiene el comprimido, o en el almacenamiento interno.
+- **Instalar APK** usaba root aunque Shizuku estuviera activo. Ahora sigue el orden que dice Ajustes: Shizuku, root y, por último, el instalador del sistema. Si en Ajustes activas solo **Usar root**, va root primero.
+- **Python**: un script que escribía un archivo de texto fallaba a veces (en nuestras pruebas, 1 de cada 16) con `expected 'bytes', got 'str'`. Y `open("archivo")` ya funciona sin indicar el modo.
 
 ### 📦 Peso
 - El APK pesa lo mismo que antes aunque lleva el motor nuevo: se quitaron archivos de una biblioteca que la app no usaba.
