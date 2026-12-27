@@ -139,7 +139,7 @@ class SystemTools(private val context: Context) {
             }
             AppWatch.start(context, name, uid)?.let { throw McpToolException(it.ifEmpty { "It cannot be followed" }) }
             synchronized(log) { log.clear() }
-            McpResult.text("Following $name")
+            McpResult.text("Following $name. Now use it." + waitReady(call))
         },
         McpTool(
             "app_watch_read", McpGroup.KERNEL, McpAccess.READ, "What the app did",
@@ -163,6 +163,30 @@ class SystemTools(private val context: Context) {
     )
 
     private val log = WatchLog()
+
+    /** It first tries each of its probes, and what is done meanwhile is not seen. */
+    private fun waitReady(call: McpCall): String {
+        val file = AppWatch.file(context)
+        val from = SystemClock.elapsedRealtime()
+        var isReady = false
+        try {
+            while (!isReady) {
+                val seconds = (SystemClock.elapsedRealtime() - from) / 1000.0
+                if (seconds > 60) throw McpToolException("The kernel did not answer in a minute")
+                Thread.sleep(200)
+                synchronized(log) {
+                    while (log.read(file, System.nanoTime())) Unit
+                    log.error?.let { throw McpToolException("The kernel of this phone cannot do it: $it") }
+                    if (log.ended != null || !log.isReady && seconds > 5 && !AppWatch.isRunning(context)) throw McpToolException("It ended at once")
+                    isReady = log.isReady
+                }
+                call.progress(seconds, null, "Trying the probes")
+            }
+        } finally {
+            if (!isReady) AppWatch.stop(context)
+        }
+        return synchronized(log) { if (log.notSeen.isEmpty()) "" else " This kernel does not show: ${log.notSeen.joinToString()}" }
+    }
 
     private fun watched(call: McpCall): McpResult {
         val session = AppWatch.session(context) ?: throw McpToolException("Nothing is being followed: use app_watch_start")
