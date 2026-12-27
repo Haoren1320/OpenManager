@@ -8,6 +8,12 @@
 //!   om-mem scan    --pid N --pattern "48 8B ?? C0" [--writable 0|1] [--files 0|1] [--limit N]
 //!   om-mem chain   --pid N --base A --offsets 0x10,0x20,0x8
 //!   om-mem dump    --pid N --base A --out FILE   (a library from memory, repaired to a valid ELF)
+//!   om-mem sockets [--pid N]
+//!   om-mem mounts  [--pid N]
+//!   om-mem kmsg    [--pid N] [--filter TEXT] [--limit N]
+//!   om-mem selinux [--pid N] [--limit N]
+//!   om-mem cgroups --pid N
+//!   om-mem sensors                          (also "hw")
 //!
 //! A is a number (0x.. hex or decimal) or module!offset / module+offset, e.g. libil2cpp.so+0x1234.
 //! Every answer is one JSON object. There is no writing here: this engine only looks.
@@ -19,6 +25,7 @@ mod kmod;
 mod maps;
 mod reader;
 mod scan;
+mod sysread;
 
 use json::{hex, quote};
 use reader::{MemReader, Pagemap, ProcReader};
@@ -31,7 +38,8 @@ fn fail(message: &str) -> ! {
 
 fn usage() -> ! {
     eprintln!(
-        "om-mem maps|modules|read|value|string|scan|chain --pid N ...\n\
+        "om-mem maps|modules|read|value|string|scan|chain|cgroups --pid N ...\n\
+         om-mem sockets|mounts|kmsg|selinux [--pid N] ... | sensors\n\
          (read only; addresses are 0x.. or module+0x.., needs root)"
     );
     std::process::exit(2)
@@ -63,6 +71,10 @@ impl Args {
 
     fn pid(&self) -> i32 {
         self.need("pid").parse().unwrap_or_else(|_| fail("--pid is not a number"))
+    }
+
+    fn pid_if_any(&self) -> Option<i32> {
+        self.get("pid").map(|_| self.pid())
     }
 
     fn num(&self, name: &str, default: u64) -> u64 {
@@ -143,6 +155,12 @@ fn main() {
         "fds" => cmd_fds(&args),
         "info" => cmd_info(&args),
         "sysinfo" => cmd_sysinfo(),
+        "sockets" => cmd_sockets(&args),
+        "mounts" => cmd_mounts(&args),
+        "kmsg" => cmd_kmsg(&args),
+        "selinux" => cmd_selinux(&args),
+        "cgroups" => cmd_cgroups(&args),
+        "sensors" | "hw" => cmd_sensors(),
         _ => usage(),
     }
 }
@@ -452,4 +470,39 @@ fn cmd_sysinfo() {
         }
     }
     fail("sysinfo requires /dev/om_mem (om_mem_kmod v0.2.0+)");
+}
+
+fn cmd_sockets(args: &Args) {
+    let (items, how) = sysread::read_sockets(args.pid_if_any()).unwrap_or_else(|e| fail(&e));
+    println!("{{\"count\":{},\"how\":{},\"sockets\":[{}]}}", items.len(), quote(how), items.join(","));
+}
+
+fn cmd_mounts(args: &Args) {
+    let items = sysread::read_mounts(args.pid_if_any()).unwrap_or_else(|e| fail(&e));
+    println!("{{\"count\":{},\"mounts\":[{}]}}", items.len(), items.join(","));
+}
+
+fn cmd_kmsg(args: &Args) {
+    let limit = args.num("limit", 100) as usize;
+    let pid = args.pid_if_any();
+    let text = args.get("filter");
+    let entries = sysread::read_kmsg(limit, |e| {
+        pid.map_or(true, |p| sysread::mentions_pid(&e.message, p)) && text.map_or(true, |t| e.message.contains(t))
+    })
+    .unwrap_or_else(|e| fail(&e));
+    let items = sysread::kmsg_to_json(&entries);
+    println!("{{\"count\":{},\"entries\":[{}]}}", items.len(), items.join(","));
+}
+
+fn cmd_selinux(args: &Args) {
+    let limit = args.num("limit", 50) as usize;
+    println!("{}", sysread::read_selinux(args.pid_if_any(), limit));
+}
+
+fn cmd_cgroups(args: &Args) {
+    println!("{}", sysread::read_cgroups(args.pid()).unwrap_or_else(|e| fail(&e)));
+}
+
+fn cmd_sensors() {
+    println!("{}", sysread::read_sensors());
 }
