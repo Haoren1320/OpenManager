@@ -533,6 +533,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name="me.zhanghai.android.files.appmanager.memory.AppMemoryActivity"
+            android:exported="false"
+            android:label="@string/om_mem_title"
+            android:theme="@style/Theme.MaterialFiles"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name="me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabaseActivity"
             android:exported="false"
             android:label="@string/om_sdb_title"
