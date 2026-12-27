@@ -1321,6 +1321,10 @@ open class FileListActivity : AppActivity() {
                     }
                     "apps" -> startActivity(Intent(this, InstalledAppsActivity::class.java))
                     "running", "running_apps" -> startActivity(Intent(this, RunningAppsActivity::class.java))
+                    "settings_database" -> startActivity(
+                        Intent(this, me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabaseActivity::class.java)
+                            .putExtras(intent)
+                    )
                     "editor" -> {
                         val sampleFile = java.io.File(filesDir, "sample_test.kt")
                         if (!sampleFile.exists()) {

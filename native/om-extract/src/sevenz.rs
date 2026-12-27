@@ -1,9 +1,10 @@
 //! 7z, streamed block by block (solid blocks must be decoded in order).
 
 use crate::safe::{self, DirCache};
+use crate::volumes::VolumeReader;
 use crate::{read_error, run_workers, write_error, Ctx, ExtractError, Progress, BUF_SIZE, STREAM_BUF_SIZE};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Error as SzError, Password};
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -25,7 +26,7 @@ fn map_error(e: SzError) -> ExtractError {
 }
 
 pub fn extract(src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool) -> Result<(), ExtractError> {
-    let file = File::open(src).map_err(ExtractError::Io)?;
+    let file = VolumeReader::open(src).map_err(read_error)?;
     let password = match &ctx.opts.password {
         Some(p) => Password::from(p.as_str()),
         None => Password::empty(),

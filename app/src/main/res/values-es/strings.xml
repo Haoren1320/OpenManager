@@ -4209,4 +4209,26 @@
     <string name="om_dual_storage_name">Almacenamiento dual (%1$d)</string>
     <string name="om_user_storage_name">Almacenamiento del usuario %1$d</string>
     <string name="om_dual_storage_none">No hay almacenamiento dual, o este teléfono solo lo muestra con root</string>
+    <string name="om_archive_volume_missing_format">Falta una parte de este archivo comprimido: %1$s. Todas sus partes deben estar en la misma carpeta.</string>
+    <string name="om_sdb_title">Base de datos de ajustes de Android</string>
+    <string name="om_sdb_changed">Cambiados</string>
+    <string name="om_sdb_add">Añadir ajuste</string>
+    <string name="om_sdb_value">Valor</string>
+    <string name="om_sdb_copy_value">Copiar valor</string>
+    <string name="om_sdb_copied">Copiado</string>
+    <string name="om_sdb_saved">Ajuste cambiado</string>
+    <string name="om_sdb_failed">Android no aceptó el cambio.</string>
+    <string name="om_sdb_exists">Este ajuste ya existe</string>
+    <string name="om_sdb_missing">(no existe)</string>
+    <string name="om_sdb_original_format">Antes: %1$s</string>
+    <string name="om_sdb_empty">No hay nada aquí</string>
+    <string name="om_sdb_read_only">Solo lectura: Android muestra a las apps solo una parte de sus ajustes. Con root o Shizuku los ves todos y puedes cambiarlos.</string>
+    <string name="om_sdb_warning">Son los valores con los que trabaja el propio Android. Uno incorrecto puede estropear parte del sistema. OpenManager recuerda el valor que tenía cada ajuste para que puedas restaurarlo en «Cambiados».</string>
+    <string name="om_sdb_understood">Entendido</string>
+    <string name="om_sdb_delete_message">¿Eliminar este ajuste? Android usará su valor predeterminado o lo volverá a crear.</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="one">Se encontró %1$d parte, la última es %2$s. Comprueba que no falte ninguna.</item>
+        <item quantity="many">Se encontraron %1$d partes, la última es %2$s. Comprueba que no falte ninguna.</item>
+        <item quantity="other">Se encontraron %1$d partes, la última es %2$s. Comprueba que no falte ninguna.</item>
+    </plurals>
 </resources>

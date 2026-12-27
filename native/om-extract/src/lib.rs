@@ -5,6 +5,7 @@
 //!   read lock) through its own clone of the archive. Deflate goes through zlib-rs.
 //! * tar, tar.gz, tar.bz2, tar.xz, tar.zst and 7z are streamed with 256–512 KB buffers, never
 //!   loading a whole file in memory.
+//! * Split archives (.7z.001, .z01 + .zip) are read through their volumes, see [`volumes`].
 //! * Directories are made once (a set remembers them), progress is reported in batches every
 //!   [`TICK_MS`] ms on the calling thread, cancellation is an [`AtomicBool`], unsafe names
 //!   ("..", absolute paths, symlinks leaving the destination) are never written, and free space
@@ -24,6 +25,7 @@ pub mod safe;
 mod sevenz;
 mod streams;
 mod vault_jni;
+pub mod volumes;
 mod zipx;
 
 pub mod jni_api;
@@ -486,7 +488,7 @@ where
 /// The archive format by its first bytes (not its name). Compressed streams count only when
 /// they hold a tar (a lone .gz is left to the old extractor).
 pub fn detect(path: &Path) -> io::Result<Option<Format>> {
-    let mut f = File::open(path)?;
+    let mut f = volumes::VolumeReader::open(path)?;
     let mut head = [0u8; 512];
     let n = read_full(&mut f, &mut head)?;
     let h = &head[..n];
@@ -514,7 +516,7 @@ pub fn detect(path: &Path) -> io::Result<Option<Format>> {
     } else {
         return Ok(None);
     };
-    let file = File::open(path)?;
+    let file = volumes::VolumeReader::open(path)?;
     let mut r = match streams::decoder(candidate, Box::new(io::BufReader::new(file))) {
         Ok(r) => r,
         Err(_) => return Ok(None),
@@ -575,7 +577,7 @@ pub fn extract(
     on_tick: &mut dyn FnMut(&Progress) -> bool,
 ) -> Result<Report, ExtractError> {
     let format = detect(src)
-        .map_err(ExtractError::Io)?
+        .map_err(read_error)?
         .ok_or_else(|| ExtractError::Unsupported("format".into()))?;
     let ctx = Ctx::new(dest, opts, progress, cancel);
     let result = match format {

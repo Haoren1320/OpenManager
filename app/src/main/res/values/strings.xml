@@ -4315,4 +4315,25 @@
     <string name="om_dual_storage_name">Dual app storage (%1$d)</string>
     <string name="om_user_storage_name">User storage (%1$d)</string>
     <string name="om_dual_storage_none">No dual app storage found, or this phone only shows it with root</string>
+    <string name="om_archive_volume_missing_format">A part of this archive is missing: %1$s. All its parts must be in the same folder.</string>
+    <string name="om_sdb_title">Android settings database</string>
+    <string name="om_sdb_changed">Changed</string>
+    <string name="om_sdb_add">Add setting</string>
+    <string name="om_sdb_value">Value</string>
+    <string name="om_sdb_copy_value">Copy value</string>
+    <string name="om_sdb_copied">Copied</string>
+    <string name="om_sdb_saved">Setting changed</string>
+    <string name="om_sdb_failed">Android did not accept the change.</string>
+    <string name="om_sdb_exists">This setting already exists</string>
+    <string name="om_sdb_missing">(does not exist)</string>
+    <string name="om_sdb_original_format">Before: %1$s</string>
+    <string name="om_sdb_empty">Nothing here</string>
+    <string name="om_sdb_read_only">Read only: Android shows apps just a part of its settings. With root or Shizuku you see them all and can change them.</string>
+    <string name="om_sdb_warning">These are the values Android itself works with. A wrong one can break part of the system. OpenManager remembers the value each setting had, so you can restore it in “Changed”.</string>
+    <string name="om_sdb_understood">I understand</string>
+    <string name="om_sdb_delete_message">Delete this setting? Android will use its default value, or create it again.</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="one">%1$d part found, the last one is %2$s. Check that none is missing.</item>
+        <item quantity="other">%1$d parts found, the last one is %2$s. Check that none is missing.</item>
+    </plurals>
 </resources>

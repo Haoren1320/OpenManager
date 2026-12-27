@@ -3,59 +3,15 @@
 //! no lock).
 
 use crate::safe::{self, DirCache};
+use crate::volumes::VolumeReader;
 use crate::{read_error, run_workers, write_error, Ctx, ExtractError, Progress, BUF_SIZE};
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
-use std::os::unix::fs::FileExt;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use zip::result::ZipError;
 use zip::{CompressionMethod, ZipArchive};
-
-/// A file handle that reads with pread: clones share the descriptor but each keeps its own
-/// position, so workers never contend for a seek + read.
-#[derive(Clone)]
-pub struct PreadFile {
-    file: Arc<File>,
-    pos: u64,
-    len: u64,
-}
-
-impl PreadFile {
-    pub fn new(file: File) -> io::Result<Self> {
-        let len = file.metadata()?.len();
-        Ok(PreadFile { file: Arc::new(file), pos: 0, len })
-    }
-}
-
-impl Read for PreadFile {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.pos >= self.len {
-            return Ok(0);
-        }
-        let n = self.file.read_at(buf, self.pos)?;
-        self.pos += n as u64;
-        Ok(n)
-    }
-}
-
-impl Seek for PreadFile {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        let next = match to {
-            SeekFrom::Start(p) => p as i128,
-            SeekFrom::End(d) => self.len as i128 + d as i128,
-            SeekFrom::Current(d) => self.pos as i128 + d as i128,
-        };
-        if next < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "seek before start"));
-        }
-        self.pos = next as u64;
-        Ok(self.pos)
-    }
-}
 
 struct Job {
     index: usize,
@@ -99,8 +55,7 @@ fn method_supported(m: CompressionMethod) -> bool {
 }
 
 pub fn extract(src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool) -> Result<(), ExtractError> {
-    let file = File::open(src).map_err(ExtractError::Io)?;
-    let archive = ZipArchive::new(PreadFile::new(file).map_err(ExtractError::Io)?).map_err(open_error)?;
+    let archive = ZipArchive::new(VolumeReader::open(src).map_err(read_error)?).map_err(open_error)?;
 
     // Plan from the central directory only (no local header reads).
     let mut dirs_planned: Vec<PathBuf> = Vec::new();

@@ -4,6 +4,7 @@ import java.io.File
 import java8.nio.file.Path
 import java8.nio.file.Paths
 import me.zhanghai.android.files.compat.DocumentsContractCompat
+import me.zhanghai.android.files.provider.archive.archiver.SplitNames
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.settings.Settings
@@ -18,7 +19,7 @@ object PathNavigator {
     fun isArchiveFileName(name: String): Boolean {
         val lower = name.lowercase()
         val ext = lower.substringAfterLast('.', "")
-        return ext in ARCHIVE_EXTENSIONS ||
+        return ext in ARCHIVE_EXTENSIONS || SplitNames.isVolume(name) ||
             lower.endsWith(".tar.gz") ||
             lower.endsWith(".tar.bz2") ||
             lower.endsWith(".tar.xz")

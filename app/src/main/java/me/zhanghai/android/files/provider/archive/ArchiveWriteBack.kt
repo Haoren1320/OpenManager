@@ -12,6 +12,7 @@ import com.reandroid.archive.FileInputSource
 import com.reandroid.archive.writer.ZipAligner
 import java8.nio.file.Files
 import java8.nio.file.Path
+import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.file.AxmlDecoder
 import me.zhanghai.android.files.filelist.XmlCompiler
 import me.zhanghai.android.files.provider.linux.LinuxPath
@@ -69,7 +70,9 @@ object ArchiveWriteBack {
     fun isSupported(path: Path): Boolean =
         try {
             path is ArchivePath && path.archiveFile.isLinuxPath &&
-                path.archiveFile.toFile().let { it.isFile && it.extension.lowercase() in ZIP_EXTENSIONS }
+                path.archiveFile.toFile().let { it.isFile && it.extension.lowercase() in ZIP_EXTENSIONS } &&
+                // The .zip of a .z01, .z02, … set is only its last piece.
+                !ArchiveReader.isSplit(path.archiveFile)
         } catch (_: Throwable) {
             false
         }

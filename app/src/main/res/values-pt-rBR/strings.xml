@@ -858,4 +858,26 @@
     <string name="om_webdav_redirect_sign_in">Entrar no endereço para onde o servidor redireciona</string>
     <string name="om_webdav_redirect_sign_in_summary">Para um domínio que redireciona a outro endereço, como um servidor em casa. Esse endereço recebe seu usuário e sua senha.</string>
     <string name="om_webdav_redirect_not_trusted_format">O servidor redireciona para %1$s, que não recebeu a senha. Para permitir, edite este servidor e ative “Entrar no endereço para onde o servidor redireciona”.</string>
+    <string name="om_archive_volume_missing_format">Falta uma parte deste arquivo compactado: %1$s. Todas as partes precisam estar na mesma pasta.</string>
+    <string name="om_sdb_title">Banco de dados de configurações do Android</string>
+    <string name="om_sdb_changed">Alterados</string>
+    <string name="om_sdb_add">Adicionar configuração</string>
+    <string name="om_sdb_value">Valor</string>
+    <string name="om_sdb_copy_value">Copiar valor</string>
+    <string name="om_sdb_copied">Copiado</string>
+    <string name="om_sdb_saved">Configuração alterada</string>
+    <string name="om_sdb_failed">O Android não aceitou a alteração.</string>
+    <string name="om_sdb_exists">Esta configuração já existe</string>
+    <string name="om_sdb_missing">(não existe)</string>
+    <string name="om_sdb_original_format">Antes: %1$s</string>
+    <string name="om_sdb_empty">Nada por aqui</string>
+    <string name="om_sdb_read_only">Somente leitura: o Android mostra aos apps apenas parte das configurações. Com root ou Shizuku você vê todas e pode alterá-las.</string>
+    <string name="om_sdb_warning">São os valores com que o próprio Android trabalha. Um valor errado pode danificar parte do sistema. O OpenManager lembra o valor que cada configuração tinha, para você restaurá-lo em “Alterados”.</string>
+    <string name="om_sdb_understood">Entendi</string>
+    <string name="om_sdb_delete_message">Excluir esta configuração? O Android usará o valor padrão ou a criará novamente.</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="one">%1$d parte encontrada, a última é %2$s. Verifique se não falta nenhuma.</item>
+        <item quantity="many">%1$d partes encontradas, a última é %2$s. Verifique se não falta nenhuma.</item>
+        <item quantity="other">%1$d partes encontradas, a última é %2$s. Verifique se não falta nenhuma.</item>
+    </plurals>
 </resources>

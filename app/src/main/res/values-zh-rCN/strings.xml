@@ -795,4 +795,24 @@
     <string name="om_webdav_redirect_sign_in">在服务器重定向到的地址登录</string>
     <string name="om_webdav_redirect_sign_in_summary">适用于会重定向到其他地址的域名，例如家庭服务器。该地址会收到你的用户名和密码。</string>
     <string name="om_webdav_redirect_not_trusted_format">服务器重定向到 %1$s，密码未发送给该地址。如需允许，请编辑此服务器并开启“在服务器重定向到的地址登录”。</string>
+    <string name="om_archive_volume_missing_format">此压缩包缺少一个分卷：%1$s。所有分卷必须位于同一文件夹中。</string>
+    <string name="om_sdb_title">Android 设置数据库</string>
+    <string name="om_sdb_changed">已更改</string>
+    <string name="om_sdb_add">添加设置项</string>
+    <string name="om_sdb_value">值</string>
+    <string name="om_sdb_copy_value">复制值</string>
+    <string name="om_sdb_copied">已复制</string>
+    <string name="om_sdb_saved">设置已更改</string>
+    <string name="om_sdb_failed">Android 未接受此更改。</string>
+    <string name="om_sdb_exists">该设置项已存在</string>
+    <string name="om_sdb_missing">（不存在）</string>
+    <string name="om_sdb_original_format">之前：%1$s</string>
+    <string name="om_sdb_empty">这里没有内容</string>
+    <string name="om_sdb_read_only">只读：Android 只向应用显示部分设置。使用 root 或 Shizuku 可查看全部设置并进行更改。</string>
+    <string name="om_sdb_warning">这些是 Android 自身使用的值，错误的值可能会损坏系统的部分功能。OpenManager 会记住每个设置项原来的值，您可以在“已更改”中恢复。</string>
+    <string name="om_sdb_understood">我明白了</string>
+    <string name="om_sdb_delete_message">删除此设置项？Android 将使用默认值或重新创建它。</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="other">找到 %1$d 个分卷，最后一个是 %2$s。请检查是否有缺失。</item>
+    </plurals>
 </resources>

@@ -15,6 +15,8 @@ import android.util.Log
 import com.topjohnwu.superuser.Shell
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.provider.archive.archivePasswords
+import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
+import me.zhanghai.android.files.provider.archive.archiver.SplitNames
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import android.os.Environment
@@ -74,6 +76,7 @@ import me.zhanghai.android.files.provider.common.asByteStringListPath
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.createDirectories
 import me.zhanghai.android.files.provider.common.createDirectory
+import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.provider.common.createFile
 import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.provider.common.deleteIfExists
@@ -98,6 +101,7 @@ import me.zhanghai.android.files.provider.common.toModeString
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.libarchive.Archive
+import me.zhanghai.android.libarchive.ArchiveException
 import me.zhanghai.android.files.util.asFileName
 import me.zhanghai.android.files.util.createInstallPackageIntent
 import me.zhanghai.android.files.util.createIntent
@@ -213,6 +217,10 @@ private fun FileJob.getTargetFileName(source: Path): Path {
                 return archiveFile.fileSystem.getPath(
                     "${fileName.baseName}_${name.substringAfterLast('.').lowercase()}"
                 )
+            }
+            // "a" for a.7z.001, a.part1.rar, a.r00 and a.z01.
+            if (SplitNames.isVolume(name)) {
+                return archiveFile.fileSystem.getPath(SplitNames.archiveName(name).asFileName().baseName)
             }
             return archiveFile.fileSystem.getPath(fileName.baseName)
         }
@@ -1013,9 +1021,115 @@ private fun FileJob.extractNatively(source: Path, targetDirectory: Path): Boolea
         mdict -> throw IOException(
             service.getString(R.string.om_mdict_extract_failed_format, lastError ?: "code ${result.code}")
         )
-        else -> throw IOException(lastError ?: "extract failed (${result.code})")
+        else -> throw ArchiveReader.describe(
+            archiveFile, IOException(lastError ?: "extract failed (${result.code})")
+        )
     }
 }
+
+/**
+ * Extracts a whole RAR, or a split archive the native engine declined, reading it only once. File
+ * by file the archive is opened again for each one and read from its beginning, which with a big
+ * RAR never ends. False when the classic way should do it (it asks about each problem): the folder
+ * exists, there are links, or something in the archive cannot be read.
+ */
+@Throws(IOException::class)
+private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boolean {
+    val archiveFile = source.archiveFile
+    val name = archiveFile.fileName?.toString() ?: return false
+    if (!SplitNames.isVolume(name) && !name.endsWith(".rar", true)) return false
+    if (source != archiveFile.createArchiveRootPath() || !archiveFile.isLinuxPath) return false
+    if (!targetDirectory.isLinuxPath || SdCardAccess.isBlocked(targetDirectory.toFile())) return false
+    val target = targetDirectory.resolveForeign(getTargetFileName(source)).toFile()
+    if (target.exists()) return false
+    val passwords = source.archivePasswords
+    val entries = try {
+        ArchiveReader.listEntries(archiveFile, passwords)
+    } catch (e: ArchiveException) {
+        return false
+    }
+    if (entries.any { !it.isDirectory && it.type != PosixFileType.REGULAR_FILE }) return false
+    val totalFiles = entries.count { !it.isDirectory }.toLong()
+    val totalBytes = entries.sumOf { it.size }
+    val free = targetDirectory.toFile().usableSpace
+    if (totalBytes > free) {
+        throw IOException(
+            service.getString(
+                R.string.om_extract_no_space_format,
+                totalBytes.asFileSize().formatHumanReadable(service),
+                free.asFileSize().formatHumanReadable(service)
+            )
+        )
+    }
+    if (!target.mkdir()) return false
+    val transferInfo = TransferInfo(ScanInfo(), Paths.get(target.path))
+    val startedMs = SystemClock.elapsedRealtime()
+    var files = 0L
+    var bytes = 0L
+    var reportedMs = 0L
+    fun report() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        val now = SystemClock.elapsedRealtime()
+        if (now - reportedMs < 80) return
+        reportedMs = now
+        transferInfo.setNativeProgress(files, totalFiles, bytes, totalBytes)
+        postCopyMoveNotification(transferInfo, source, CopyMoveType.EXTRACT)
+    }
+    var isComplete = false
+    try {
+        val buffer = ByteArray(256 * 1024)
+        val directoryTimes = mutableListOf<Pair<File, Long>>()
+        ArchiveReader.readSequentially(archiveFile, passwords) { entry, data ->
+            report()
+            // As in the list of its files: ".." never goes above the root.
+            val path = source.resolve(entry.name).normalize()
+            if (path.nameCount == 0) return@readSequentially
+            val file = File(target, (0 until path.nameCount).joinToString("/") { path.getName(it).toString() })
+            val time = entry.lastModifiedTime?.toMillis()
+            if (entry.isDirectory) {
+                if (!file.isDirectory && !file.mkdirs()) throw IOException("mkdir $file")
+                time?.let { directoryTimes += file to it }
+                return@readSequentially
+            }
+            // The first one with a name is the one that is shown.
+            if (file.exists()) return@readSequentially
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { output ->
+                while (true) {
+                    val count = data.read(buffer, 0, buffer.size)
+                    if (count <= 0) break
+                    output.write(buffer, 0, count)
+                    bytes += count
+                    report()
+                }
+            }
+            time?.let { file.setLastModified(it) }
+            ++files
+        }
+        for ((directory, time) in directoryTimes.asReversed()) directory.setLastModified(time)
+        isComplete = true
+    } catch (e: InterruptedIOException) {
+        throw e
+    } catch (e: IOException) {
+        if (BuildConfig.DEBUG) Log.d("OMExtract", "classic because one pass failed ($e): $source")
+    } finally {
+        if (!isComplete) target.deleteRecursively()
+    }
+    if (isComplete && BuildConfig.DEBUG) {
+        Log.d("OMExtract", "engine=onepass files=$files bytes=$bytes ms=${SystemClock.elapsedRealtime() - startedMs}")
+    }
+    return isComplete
+}
+
+/** All the volumes of one split archive selected together are one archive, not several. */
+private fun withoutRepeatedVolumes(sources: List<Path>): List<Path> =
+    sources.distinctBy { source ->
+        val archiveFile = source.archiveFile
+        val name = archiveFile.fileName?.toString().orEmpty()
+        val volume = SplitNames.parse(name)
+        if (volume == null || source != archiveFile.createArchiveRootPath()) source
+        else Triple(archiveFile.parent, volume.kind, volume.base)
+    }
 
 class CopyFileJob(private val sources: List<Path>, private val targetDirectory: Path) : FileJob() {
     @Throws(IOException::class)
@@ -1036,7 +1150,10 @@ class CopyFileJob(private val sources: List<Path>, private val targetDirectory: 
         val startedMs = SystemClock.elapsedRealtime()
         // Whole archives go to the native extractor first; what it cannot do stays here.
         val sources = if (isExtract) {
-            sources.filterNot { extractNatively(it, targetDirectory) }
+            withoutRepeatedVolumes(sources).filterNot {
+                ArchiveReader.checkVolumes(it.archiveFile)
+                extractNatively(it, targetDirectory) || extractInOnePass(it, targetDirectory)
+            }
         } else {
             sources
         }

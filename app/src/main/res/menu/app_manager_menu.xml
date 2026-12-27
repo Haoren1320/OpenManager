@@ -47,4 +47,9 @@
         android:id="@+id/action_detections"
         android:title="@string/om_det_title"
         app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_settings_database"
+        android:title="@string/om_sdb_title"
+        app:showAsAction="never" />
 </menu>

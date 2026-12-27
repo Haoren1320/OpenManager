@@ -7,12 +7,17 @@ package me.zhanghai.android.files.file
 
 import android.webkit.MimeTypeMap
 import me.zhanghai.android.files.compat.getMimeTypeFromExtensionCompat
+import me.zhanghai.android.files.provider.archive.archiver.SplitNames
 import me.zhanghai.android.files.provider.common.PosixFileType
 import me.zhanghai.android.files.util.asFileName
 import me.zhanghai.android.files.util.asPathName
 
 fun MimeType.Companion.guessFromPath(path: String): MimeType {
     val fileName = path.asPathName().fileName ?: return DIRECTORY
+    // A piece of a split archive opens as the archive: x.7z.001, x.r00, x.z01.
+    if (fileName.last() in '0'..'9' && SplitNames.isVolume(fileName)) {
+        return guessFromExtension(SplitNames.archiveName(fileName).asFileName().singleExtension)
+    }
     return guessFromExtension(fileName.asFileName().singleExtension)
 }
 

@@ -792,4 +792,24 @@
     <string name="om_webdav_redirect_sign_in">Masuk di alamat pengalihan server</string>
     <string name="om_webdav_redirect_sign_in_summary">Untuk domain yang mengalihkan ke alamat lain, misalnya server di rumah. Alamat itu menerima nama pengguna dan sandi Anda.</string>
     <string name="om_webdav_redirect_not_trusted_format">Server mengalihkan ke %1$s, yang tidak menerima sandi. Untuk mengizinkannya, edit server ini dan aktifkan “Masuk di alamat pengalihan server”.</string>
+    <string name="om_archive_volume_missing_format">Satu bagian arsip ini tidak ada: %1$s. Semua bagiannya harus berada di folder yang sama.</string>
+    <string name="om_sdb_title">Basis data setelan Android</string>
+    <string name="om_sdb_changed">Diubah</string>
+    <string name="om_sdb_add">Tambah setelan</string>
+    <string name="om_sdb_value">Nilai</string>
+    <string name="om_sdb_copy_value">Salin nilai</string>
+    <string name="om_sdb_copied">Disalin</string>
+    <string name="om_sdb_saved">Setelan diubah</string>
+    <string name="om_sdb_failed">Android tidak menerima perubahan ini.</string>
+    <string name="om_sdb_exists">Setelan ini sudah ada</string>
+    <string name="om_sdb_missing">(tidak ada)</string>
+    <string name="om_sdb_original_format">Sebelumnya: %1$s</string>
+    <string name="om_sdb_empty">Tidak ada apa pun di sini</string>
+    <string name="om_sdb_read_only">Hanya baca: Android hanya menampilkan sebagian setelannya kepada aplikasi. Dengan root atau Shizuku, semuanya terlihat dan bisa diubah.</string>
+    <string name="om_sdb_warning">Ini adalah nilai yang dipakai Android sendiri. Nilai yang salah dapat merusak sebagian sistem. OpenManager mengingat nilai awal setiap setelan sehingga bisa dipulihkan di “Diubah”.</string>
+    <string name="om_sdb_understood">Saya mengerti</string>
+    <string name="om_sdb_delete_message">Hapus setelan ini? Android akan memakai nilai bawaannya atau membuatnya lagi.</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="other">%1$d bagian ditemukan, yang terakhir %2$s. Pastikan tidak ada yang kurang.</item>
+    </plurals>
 </resources>

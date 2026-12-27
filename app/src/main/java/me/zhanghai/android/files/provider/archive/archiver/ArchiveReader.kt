@@ -5,30 +5,93 @@
 
 package me.zhanghai.android.files.provider.archive.archiver
 
+import android.content.Context
+import android.system.OsConstants
 import androidx.preference.PreferenceManager
 import java8.nio.channels.SeekableByteChannel
 import java8.nio.charset.StandardCharsets
+import java8.nio.file.FileSystemException
 import java8.nio.file.Path
 import java8.nio.file.attribute.FileTime
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.provider.archive.ArchiveSecurityException
+import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.DelegateForceableSeekableByteChannel
 import me.zhanghai.android.files.provider.common.DelegateInputStream
 import me.zhanghai.android.files.provider.common.DelegateNonForceableSeekableByteChannel
 import me.zhanghai.android.files.provider.common.ForceableChannel
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
+import me.zhanghai.android.files.provider.common.isRegularFile
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.root.isRunningAsRoot
 import me.zhanghai.android.files.provider.root.rootContext
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.libarchive.ArchiveException
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
 import java.nio.charset.Charset
 
 object ArchiveReader {
+    /** What an archive is read from: its file, or all the volumes of a split one. */
+    private class Source(val file: Path, volumes: SplitNames.Volumes?) {
+        val isSplit = volumes != null
+        private val isZipDisks = volumes?.kind == SplitNames.Kind.ZIP_DISKS
+        val files: List<Path> = volumes?.names?.map { file.resolveSibling(it) } ?: listOf(file)
+
+        @Throws(IOException::class)
+        fun newByteChannel(): SeekableByteChannel {
+            if (!isSplit) return file.newByteChannel()
+            val channels = mutableListOf<SeekableByteChannel>()
+            try {
+                files.mapTo(channels) { it.newByteChannel() }
+            } catch (e: Throwable) {
+                for (channel in channels) runCatching { channel.close() }
+                throw e
+            }
+            return SplitVolumes.join(channels, isZipDisks)
+        }
+
+        @Throws(IOException::class)
+        fun newInputStream(): InputStream =
+            if (isSplit) SplitVolumes.ChannelInputStream(newByteChannel()) else file.newInputStream()
+
+        /** [error] with what the user can check: how many volumes there are and which is the last. */
+        fun describe(error: Exception): Exception {
+            if (!isSplit || error is InterruptedIOException || error is ArchiveSecurityException) return error
+            val code = (error as? ArchiveException)?.code
+            if (code == OsConstants.EINTR || error.message.orEmpty().contains("passphrase", true)) return error
+            val hint = context.resources.getQuantityString(
+                R.plurals.om_archive_volumes_hint_format, files.size, files.size, files.last().fileName.toString()
+            )
+            return FileSystemException(file.toString(), null, listOfNotNull(error.message, hint).joinToString("\n"))
+                .apply { initCause(error) }
+        }
+    }
+
+    private val context: Context
+        get() = if (isRunningAsRoot) rootContext else application
+
+    /** Fails when a volume before the last one that exists is missing. */
+    @Throws(IOException::class)
+    private fun sourceOf(file: Path): Source {
+        val name = file.fileName?.toString()
+        // The unpacked copy of an archive inside another one has no volumes next to it.
+        if (name == null || file.isArchivePath) return Source(file, null)
+        val volumes = SplitNames.volumes(name) { file.resolveSibling(it).isRegularFile() }
+        volumes?.missing?.let {
+            throw FileSystemException(
+                file.toString(), null, context.getString(R.string.om_archive_volume_missing_format, it)
+            )
+        }
+        return Source(file, volumes)
+    }
+
     @Throws(IOException::class)
     fun readEntries(
         file: Path,
@@ -178,9 +241,19 @@ object ArchiveReader {
             !entries[0].isDirectory
 
     private fun readEntriesUnsized(file: Path, passwords: List<String>): List<ReadArchive.Entry> {
+        val source = sourceOf(file)
+        return try {
+            readEntriesUnsized(source, passwords)
+        } catch (e: Exception) {
+            throw source.describe(e)
+        }
+    }
+
+    private fun readEntriesUnsized(source: Source, passwords: List<String>): List<ReadArchive.Entry> {
+        val file = source.file
         val charset = archiveFileNameCharset
         return try {
-            val (archive, closeable) = openArchive(file, passwords)
+            val (archive, closeable) = openArchive(source, passwords)
             closeable.use {
                 buildList {
                     while (true) {
@@ -199,7 +272,7 @@ object ArchiveReader {
             // due to central directory seek issues, Zip64 seek incompatibility, or an appended OTA/ROM
             // signature block), fall back to pure sequential streaming mode to read the entries.
             try {
-                tryReadingEntriesViaStream(file, passwords, charset, e).let { entries ->
+                tryReadingEntriesViaStream(source, passwords, charset).let { entries ->
                     if (isRawSingleDataFallback(entries)) {
                         PeArchiveReader.readEntries(file)?.takeIf { it.isNotEmpty() } ?: entries
                     } else {
@@ -207,6 +280,7 @@ object ArchiveReader {
                     }
                 }
             } catch (streamError: Exception) {
+                if (source.isSplit) throw e
                 // If libarchive failed completely on secondary storage (e.g. MicroSD/USB),
                 // fall back to Android's built-in ZipFile / ZipInputStream engine for ZIP/APK/JAR formats.
                 try {
@@ -219,13 +293,17 @@ object ArchiveReader {
     }
 
     private fun tryReadingEntriesViaStream(
-        file: Path,
+        source: Source,
         passwords: List<String>,
-        charset: Charset,
-        originalException: Exception
+        charset: Charset
     ): List<ReadArchive.Entry> {
-        val inputStream = file.newInputStream()
-        val archive = ReadArchive(inputStream, passwords)
+        val inputStream = source.newInputStream()
+        val archive = try {
+            ReadArchive(inputStream, passwords)
+        } catch (e: Throwable) {
+            runCatching { inputStream.close() }
+            throw e
+        }
         return ArchiveCloseable(archive, inputStream).use {
             buildList {
                 while (true) {
@@ -323,13 +401,15 @@ object ArchiveReader {
 
     @Throws(IOException::class)
     fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? {
+        val source = sourceOf(file)
         val charset = archiveFileNameCharset
         val stream = try {
-            openEntryInputStream(file, passwords, entry, charset, forceStreamMode = false)
+            openEntryInputStream(source, passwords, entry, charset, forceStreamMode = false)
         } catch (e: Exception) {
             try {
-                openEntryInputStream(file, passwords, entry, charset, forceStreamMode = true)
+                openEntryInputStream(source, passwords, entry, charset, forceStreamMode = true)
             } catch (e2: Exception) {
+                if (source.isSplit) throw source.describe(e)
                 openEntryInputStreamViaZip(file, entry, charset)
                     ?: PeArchiveReader.openEntryInputStream(file, entry.name)
                     ?: throw e
@@ -374,15 +454,55 @@ object ArchiveReader {
         return null
     }
 
-    private fun openEntryInputStream(
+    /**
+     * Reads the whole archive once, from its first entry to its last. [newInputStream] opens it
+     * again for each entry: with formats that have no index (RAR), taking all of them out like
+     * that reads the beginning as many times as there are files.
+     */
+    @Throws(IOException::class)
+    fun readSequentially(
         file: Path,
+        passwords: List<String>,
+        visit: (ReadArchive.Entry, InputStream) -> Unit
+    ) {
+        val source = sourceOf(file)
+        val charset = archiveFileNameCharset
+        val (archive, closeable) = openArchive(source, passwords)
+        closeable.use {
+            while (true) {
+                val entry = archive.readEntry(charset) ?: break
+                visit(entry, archive.newDataInputStream())
+            }
+        }
+    }
+
+    /** The entries as the archive has them, in its order. */
+    @Throws(IOException::class)
+    fun listEntries(file: Path, passwords: List<String>): List<ReadArchive.Entry> =
+        readEntriesUnsized(file, passwords)
+
+    /** Says which volume of a split archive is missing, before anything is written. */
+    @Throws(IOException::class)
+    fun checkVolumes(file: Path) {
+        sourceOf(file)
+    }
+
+    /** [error] with how many volumes there are, when [file] is a split archive. */
+    fun describe(file: Path, error: IOException): IOException =
+        try { sourceOf(file).describe(error) as? IOException ?: error } catch (e: IOException) { e }
+
+    /** Whether [file] is one of the volumes of a split archive. */
+    fun isSplit(file: Path): Boolean = try { sourceOf(file).isSplit } catch (e: IOException) { true }
+
+    private fun openEntryInputStream(
+        source: Source,
         passwords: List<String>,
         entry: ReadArchive.Entry,
         charset: Charset,
         forceStreamMode: Boolean
     ): InputStream? {
         val (archive, closeable) = if (forceStreamMode) {
-            val inputStream = file.newInputStream()
+            val inputStream = source.newInputStream()
             var successful = false
             try {
                 val archive = ReadArchive(inputStream, passwords)
@@ -394,7 +514,7 @@ object ArchiveReader {
                 }
             }
         } else {
-            openArchive(file, passwords)
+            openArchive(source, passwords)
         }
         var successful = false
         return try {
@@ -420,12 +540,12 @@ object ArchiveReader {
 
     @Throws(IOException::class)
     private fun openArchive(
-        file: Path,
+        source: Source,
         passwords: List<String>
     ): Pair<ReadArchive, ArchiveCloseable> {
         // RAR5: reject damaged or tampered headers before the native reader sees them (defense in
         // depth for CVE-2026-14164, already fixed in the bundled libarchive).
-        try {
+        for (file in source.files) try {
             val headerBytes = ByteArray(8)
             val bytesRead = file.newInputStream().use { it.read(headerBytes) }
             if (bytesRead >= 8 && ArchiveSecuritySanitizer.isRar5Header(headerBytes)) {
@@ -445,7 +565,7 @@ object ArchiveReader {
         } catch (_: Throwable) {}
 
         val channel = try {
-            CacheSizeSeekableByteChannel(file.newByteChannel())
+            CacheSizeSeekableByteChannel(source.newByteChannel())
         } catch (e: Throwable) {
             null
         }
@@ -464,7 +584,7 @@ object ArchiveReader {
                 }
             }
         }
-        val inputStream = file.newInputStream()
+        val inputStream = source.newInputStream()
         var successful = false
         try {
             val archive = ReadArchive(inputStream, passwords)

@@ -2,6 +2,7 @@
 //! entry copied through a 256 KB buffer; nothing is held whole in memory.
 
 use crate::safe::{self, DirCache};
+use crate::volumes::VolumeReader;
 use crate::{read_error, run_workers, write_error, Ctx, ExtractError, Format, Progress, BUF_SIZE, STREAM_BUF_SIZE};
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
@@ -44,27 +45,26 @@ pub fn decoder<'a>(format: Format, inner: Box<dyn Read + Send + 'a>) -> io::Resu
 
 /// gzip keeps the unpacked size (mod 4 GB) in its last 4 bytes: a better estimate for the
 /// free space check than the archive size.
-fn gzip_size_hint(src: &Path, len: u64) -> u64 {
-    use std::os::unix::fs::FileExt;
+fn gzip_size_hint(file: &VolumeReader) -> u64 {
+    let len = file.len();
     if len < 18 {
         return len;
     }
-    let Ok(f) = File::open(src) else { return len };
     let mut b = [0u8; 4];
-    if f.read_exact_at(&mut b, len - 4).is_err() {
+    if file.read_exact_at(&mut b, len - 4).is_err() {
         return len;
     }
     (u32::from_le_bytes(b) as u64).max(len)
 }
 
 pub fn extract_tar(format: Format, src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool) -> Result<(), ExtractError> {
-    let file = File::open(src).map_err(ExtractError::Io)?;
-    let len = file.metadata().map_err(ExtractError::Io)?.len();
+    let file = VolumeReader::open(src).map_err(read_error)?;
+    let len = file.len();
     ctx.progress.total_bytes.store(len, Ordering::Relaxed);
     // The unpacked size is unknown before reading: plain tar is its own size, gzip says it,
     // the others are at least as big as the archive.
     let estimate = match format {
-        Format::TarGz => gzip_size_hint(src, len),
+        Format::TarGz => gzip_size_hint(&file),
         _ => len,
     };
     ctx.check_space(estimate)?;

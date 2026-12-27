@@ -889,4 +889,27 @@
     <string name="om_webdav_redirect_sign_in">Входить по адресу перенаправления</string>
     <string name="om_webdav_redirect_sign_in_summary">Для домена, который перенаправляет на другой адрес, например на домашний сервер. Этот адрес получит ваше имя пользователя и пароль.</string>
     <string name="om_webdav_redirect_not_trusted_format">Сервер перенаправляет на %1$s, и пароль туда не отправлен. Чтобы разрешить это, измените этот сервер и включите «Входить по адресу перенаправления».</string>
+    <string name="om_archive_volume_missing_format">Не хватает части архива: %1$s. Все его части должны лежать в одной папке.</string>
+    <string name="om_sdb_title">База настроек Android</string>
+    <string name="om_sdb_changed">Изменённые</string>
+    <string name="om_sdb_add">Добавить параметр</string>
+    <string name="om_sdb_value">Значение</string>
+    <string name="om_sdb_copy_value">Копировать значение</string>
+    <string name="om_sdb_copied">Скопировано</string>
+    <string name="om_sdb_saved">Параметр изменён</string>
+    <string name="om_sdb_failed">Android не принял изменение.</string>
+    <string name="om_sdb_exists">Такой параметр уже есть</string>
+    <string name="om_sdb_missing">(не существует)</string>
+    <string name="om_sdb_original_format">Было: %1$s</string>
+    <string name="om_sdb_empty">Здесь ничего нет</string>
+    <string name="om_sdb_read_only">Только чтение: Android показывает приложениям лишь часть настроек. С root или Shizuku видны все, и их можно менять.</string>
+    <string name="om_sdb_warning">С этими значениями работает сам Android. Ошибка может нарушить часть системы. OpenManager запоминает прежнее значение каждого параметра: вернуть его можно на вкладке «Изменённые».</string>
+    <string name="om_sdb_understood">Понятно</string>
+    <string name="om_sdb_delete_message">Удалить этот параметр? Android возьмёт значение по умолчанию или создаст его заново.</string>
+    <plurals name="om_archive_volumes_hint_format">
+        <item quantity="one">Найдена %1$d часть, последняя — %2$s. Проверьте, все ли части на месте.</item>
+        <item quantity="few">Найдены %1$d части, последняя — %2$s. Проверьте, все ли части на месте.</item>
+        <item quantity="many">Найдено %1$d частей, последняя — %2$s. Проверьте, все ли части на месте.</item>
+        <item quantity="other">Найдено %1$d части, последняя — %2$s. Проверьте, все ли части на месте.</item>
+    </plurals>
 </resources>

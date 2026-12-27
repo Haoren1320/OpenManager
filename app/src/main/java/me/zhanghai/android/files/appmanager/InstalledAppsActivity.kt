@@ -1839,6 +1839,10 @@ class InstalledAppsActivity : AppActivity() {
                 startActivity(Intent(this, AppBackupsActivity::class.java))
                 return true
             }
+            R.id.action_settings_database -> {
+                startActivity(Intent(this, me.zhanghai.android.files.appmanager.settingsdb.SettingsDatabaseActivity::class.java))
+                return true
+            }
             R.id.action_detections -> {
                 startActivity(Intent(this, me.zhanghai.android.files.appmanager.detections.DetectionsActivity::class.java))
                 return true
