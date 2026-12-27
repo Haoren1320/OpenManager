@@ -143,12 +143,13 @@ static size_t om_read_mm_locked(struct mm_struct *mm, u64 addr, void *dst, size_
 		size_t page_off = cur & ~PAGE_MASK;
 		size_t chunk = min(len - total, PAGE_SIZE - page_off);
 		struct page *page = NULL;
+		void *mapped;
 		long got = om_gup_read_page(mm, page_addr, &page);
 
 		if (got != 1 || !page)
 			break;
 
-		void *mapped = om_map_page(page);
+		mapped = om_map_page(page);
 
 		memcpy(out + total, (const u8 *)mapped + page_off, chunk);
 		om_unmap_page(mapped);
@@ -196,9 +197,11 @@ static bool om_select_anchor(const u8 *pat, const u8 *mask, u32 len,
 	u32 i;
 
 	for (i = 0; i < len; i++) {
+		u32 cost;
+
 		if (mask[i] != 0xFF)
 			continue;
-		u32 cost = om_byte_cost(pat[i]);
+		cost = om_byte_cost(pat[i]);
 
 		if (!found || cost < best_cost) {
 			best_cost = cost;
