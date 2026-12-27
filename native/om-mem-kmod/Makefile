@@ -1,6 +1,6 @@
 obj-m += om_mem_kmod.o
 
-KDIR ?= /lib/modules/$(shell uname -r)/build
+KDIR ?= $(if $(KERNEL_SRC),$(KERNEL_SRC),/lib/modules/$(shell uname -r)/build)
 PWD  := $(shell pwd)
 
 all:
