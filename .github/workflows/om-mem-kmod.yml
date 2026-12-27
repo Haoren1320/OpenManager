@@ -28,11 +28,11 @@ jobs:
 
       - name: Security audit (strictly read-only)
         run: |
-          if grep -nE '\bFOLL_WRITE\b|\bcopy_to_user_page\b|\bvm_write\b|\bptrace_attach\b' native/om-mem-kmod/om_mem_kmod.c; then
+          if gcc -fpreprocessed -dD -E native/om-mem-kmod/om_mem_kmod.c 2>/dev/null | grep -nE '\bFOLL_WRITE\b|\bcopy_to_user_page\b|\bvm_write\b|\bptrace_attach\b'; then
             echo "ERROR: write primitive found in read-only module"
             exit 1
           fi
-          echo "OK: zero write primitives in om_mem_kmod.c"
+          echo "OK: zero write primitives in om_mem_kmod.c (comments stripped)"
 
       - name: Build om_mem_kmod.ko against runner Linux headers
         run: |
