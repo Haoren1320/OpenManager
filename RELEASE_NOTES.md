@@ -1,3 +1,17 @@
+# OpenManager v3.8.28: Ejecutar scripts `.sh` en rutas root sin fallos y permisos directos
+
+### 🛠️ Arreglado en scripts `.sh` y rutas root
+- **Fin del falso «archivo vacío (0 bytes)» en `/data/adb/` y `/data/local/tmp/`:** antes se comprobaba el tamaño con `java.io.File.length()`, que devolvía `0` sin permisos de usuario normal. Ahora lee tamaño y contenido por NIO + respaldo root; solo marca vacío si se pudo abrir y realmente tiene 0 bytes.
+- **Lectura/escritura root en bloques de 128 KB:** corrige el límite de 1 MB de Binder que hacía que scripts en rutas root aparecieran con «0 líneas» y «Script Seguro» (y se saltaran la revisión previa de DFRoot). Si un script no se puede leer, avisa y pide confirmación.
+- **Scripts grandes (20 MB+):** las comprobaciones previas van fuera del hilo principal y la conversión CRLF → LF se hace por partes sin agotar la RAM.
+
+### ✨ Más simple y directo
+- **Ejecutar con privilegios de root** ahora está directamente en el diálogo principal de scripts (recuerda tu última elección), con botón directo de **Permisos** y opciones avanzadas (*Linux / Rastrear*) bajo *Más opciones*.
+- Al pulsar **Ejecutar** desde Propiedades ya no se repite toda la ficha de propiedades.
+- **Permisos directo en el menú del archivo:** al mantener pulsado un archivo, **Permisos (`chmod`)** aparece directo en el menú principal (Comparar sigue disponible al seleccionar varios archivos).
+
+---
+
 # OpenManager v3.8.27: Comprimidos grandes (3 GB+) sin cuelgues ni cierres
 
 ### 🛠️ Arreglado en comprimidos grandes y lentos
