@@ -109,11 +109,11 @@ pub fn extract(src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool
         }
     }
 
-    let total: u64 = files.iter().map(|j| j.size).sum();
+    let total: u64 = files.iter().fold(0, |sum, j| sum.saturating_add(j.size));
     ctx.progress.total_files.store(files.len() as u64, Ordering::Relaxed);
     ctx.progress.total_bytes.store(total, Ordering::Relaxed);
     // Each file takes at least one 4 KB block.
-    ctx.check_space(total + files.len() as u64 * 4096)?;
+    ctx.check_space(total.saturating_add(files.len() as u64 * 4096))?;
     ctx.make_dest()?;
 
     // Folders first, single-threaded, each made once: the workers never mkdir or stat.

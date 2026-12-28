@@ -192,11 +192,13 @@ import android.provider.DocumentsContract
 import me.zhanghai.android.files.util.createDocumentsUiViewDirectoryIntent
 import android.widget.Button
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.file.asDocumentTreeUriOrNull
 import me.zhanghai.android.files.provider.common.createDirectories
@@ -295,6 +297,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private val highlightHandler = Handler(Looper.getMainLooper())
     private var clearHighlightRunnable: Runnable? = null
     private var listPrepareJob: kotlinx.coroutines.Job? = null
+    private var fileHeadJob: kotlinx.coroutines.Job? = null
     private var listPrepareGeneration: Long = 0L
     private var showFileListDividers: Boolean = true
     private var lastShowHiddenFiles: Boolean? = null
@@ -3314,7 +3317,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         openFileDefault(file)
     }
 
-    private fun openFileDefault(file: FileItem) {
+    private fun openFileDefault(file: FileItem, archivedHead: FileHead? = null) {
         val fileName = file.name
         val pathString = file.path.toString()
         val ext = file.extension.lowercase()
@@ -3413,9 +3416,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return
         }
         val hasExtension = fileName.contains('.') && fileName.substringAfterLast('.', "").isNotBlank()
-        if (file.mimeType.isPdf || ext == "pdf" || fileName.endsWith(".pdf", true) ||
-            (!hasExtension && isPdfByMagic(file.path))
-        ) {
+        val isPdfByName = file.mimeType.isPdf || ext == "pdf" || fileName.endsWith(".pdf", true)
+        if (!isPdfByName && !hasExtension && file.path.isArchivePath && archivedHead == null) {
+            openArchivedFileByContent(file)
+            return
+        }
+        if (isPdfByName || (!hasExtension && isPdfByMagic(archivedHead ?: readFileHead(file.path)))) {
             PdfViewerActivity.start(requireContext(), file.path)
             return
         }
@@ -3469,7 +3475,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             fileName.endsWith(".sh", ignoreCase = true) ||
             fileName.endsWith(".bash", ignoreCase = true) ||
             fileName.endsWith(".zsh", ignoreCase = true)
-        if (isTxtOrTextDoc || file.mimeType.isText || isTextFileOrProbableText(file.path)) {
+        val isTextByName =
+            if (isTxtOrTextDoc || file.mimeType.isText) true else isTextFileByName(file.path)
+        if (isTextByName == null && file.path.isArchivePath && archivedHead == null) {
+            openArchivedFileByContent(file)
+            return
+        }
+        if (isTextByName ?: isProbableText(archivedHead ?: readFileHead(file.path))) {
             val intent = Intent(requireContext(), TextEditorActivity::class.java).apply {
                 extraPath = file.path
             }
@@ -3541,16 +3553,39 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         OpenFileAsDialogFragment.show(file.path, childFragmentManager)
     }
 
-    private fun isPdfByMagic(path: Path): Boolean {
-        return try {
-            path.newInputStream().use { input ->
-                val buf = ByteArray(16)
-                val read = input.read(buf)
-                read > 0 && SmartFileOpenEngine.hasPdfMagicHeader(buf.copyOf(read))
+    /** The first bytes of a file, or null when it could not be read. */
+    private class FileHead(val bytes: ByteArray?)
+
+    private fun readFileHead(path: Path): FileHead =
+        FileHead(
+            try {
+                path.newInputStream().use { input ->
+                    val buffer = ByteArray(1024)
+                    buffer.copyOf(input.read(buffer).coerceAtLeast(0))
+                }
+            } catch (_: Throwable) {
+                null
             }
-        } catch (_: Throwable) {
-            false
+        )
+
+    /**
+     * Opens a file whose name does not say what it is. In an archive its first bytes may come
+     * after gigabytes to unpack, which cannot be done on the main thread.
+     */
+    private fun openArchivedFileByContent(file: FileItem) {
+        fileHeadJob?.cancel()
+        val owner = viewLifecycleOwner
+        fileHeadJob = owner.lifecycleScope.launch {
+            val head = runInterruptible(Dispatchers.IO) { readFileHead(file.path) }
+            // A dialog cannot be shown once the state is saved.
+            owner.withStarted { openFileDefault(file, head) }
         }
+    }
+
+    private fun isPdfByMagic(head: FileHead): Boolean {
+        val bytes = head.bytes ?: return false
+        return bytes.isNotEmpty() &&
+            SmartFileOpenEngine.hasPdfMagicHeader(bytes.copyOf(minOf(bytes.size, 16)))
     }
 
     /** The player with the folder's videos in the list's order (Next/Previous/Shuffle) and Select. */
@@ -3596,7 +3631,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             .show()
     }
 
-    private fun isTextFileOrProbableText(path: Path): Boolean {
+    /** Null when only its content can tell. */
+    private fun isTextFileByName(path: Path): Boolean? {
         val name = path.fileName?.toString()?.lowercase() ?: ""
         val ext = name.substringAfterLast('.', "")
         val binaryExtensions = setOf(
@@ -3634,35 +3670,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (name in commonExtensionless) {
             return true
         }
-        if (ext.isEmpty()) {
-            return false
-        }
-        return try {
-            path.newInputStream().use { input ->
-                val buffer = ByteArray(1024)
-                val read = input.read(buffer)
-                if (read <= 0) {
-                    true
-                } else {
-                    var hasNull = false
-                    for (i in 0 until read) {
-                        if (buffer[i] == 0.toByte()) {
-                            hasNull = true
-                            break
-                        }
-                    }
-                    if (hasNull) {
-                        false
-                    } else {
-                        val str = String(buffer, 0, read, Charsets.UTF_8)
-                        val replacementCount = str.count { it == '\uFFFD' }
-                        replacementCount == 0 || (replacementCount.toDouble() / str.length) < 0.05
-                    }
-                }
-            }
-        } catch (_: Throwable) {
-            false
-        }
+        return if (ext.isEmpty()) false else null
+    }
+
+    private fun isProbableText(head: FileHead): Boolean {
+        val bytes = head.bytes ?: return false
+        if (0.toByte() in bytes) return false
+        val str = String(bytes, Charsets.UTF_8)
+        val replacementCount = str.count { it == '\uFFFD' }
+        return replacementCount == 0 || (replacementCount.toDouble() / str.length) < 0.05
     }
 
     private fun openApk(file: FileItem) {

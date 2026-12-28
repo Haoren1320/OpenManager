@@ -28,6 +28,18 @@ fun ArchiveException.toFileSystemOrInterruptedIOException(file: Path): IOExcepti
         else -> FileSystemException(file.toString(), null, message)
     }.apply { initCause(this@toFileSystemOrInterruptedIOException) }
 
+/**
+ * Whether reading the archive in another way would end the same: it was cancelled, it needs a
+ * password or it is refused. Trying them all anyway read a 3 GB file again from its start.
+ */
+internal val Throwable.isFinalArchiveError: Boolean
+    get() = when (this) {
+        is InterruptedIOException, is ArchiveSecurityException -> true
+        is ArchiveException -> code == OsConstants.EINTR ||
+            message.orEmpty().contains("passphrase", ignoreCase = true)
+        else -> false
+    }
+
 class ArchiveExceptionInputStream(
     inputStream: InputStream,
     private val file: Path

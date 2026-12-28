@@ -26,6 +26,32 @@ object ArchiveSecuritySanitizer {
     // without triggering solaris_sparse_parse(), while preserving exact byte length and alignment.
     val NEUTRAL_HOLESDATA_BYTES: ByteArray = "SUN.xolesdata".toByteArray(StandardCharsets.US_ASCII)
 
+    /** How far a search for [SUN_HOLESDATA_BYTES] can move for each byte seen at its end. */
+    private val HOLESDATA_SHIFTS = IntArray(256) { SUN_HOLESDATA_BYTES.size }.also {
+        for (i in 0 until SUN_HOLESDATA_BYTES.size - 1) {
+            it[SUN_HOLESDATA_BYTES[i].toInt() and 0xFF] = SUN_HOLESDATA_BYTES.size - 1 - i
+        }
+    }
+
+    /**
+     * Where the first [SUN_HOLESDATA_BYTES] from [start] to [limit] is, or -1. Every byte of an
+     * archive goes through here: Horspool's search looks at about one of each 13.
+     */
+    private inline fun indexOfHolesdata(start: Int, limit: Int, byteAt: (Int) -> Byte): Int {
+        val last = SUN_HOLESDATA_BYTES.size - 1
+        var i = start
+        while (i < limit - last) {
+            val end = byteAt(i + last)
+            if (end == SUN_HOLESDATA_BYTES[last]) {
+                var j = 0
+                while (j < last && byteAt(i + j) == SUN_HOLESDATA_BYTES[j]) j++
+                if (j == last) return i
+            }
+            i += HOLESDATA_SHIFTS[end.toInt() and 0xFF]
+        }
+        return -1
+    }
+
     // RAR5 Signature: 0x52 0x61 0x72 0x21 0x1A 0x07 0x01 0x00 ("Rar!\x1a\x07\x01\x00")
     // Vulnerability CVE-2026-14164: Double-free in filtered_buf cleanup during unpacking state reinit in init_unpack().
     val RAR5_SIGNATURE: ByteArray = byteArrayOf(
@@ -49,26 +75,14 @@ object ArchiveSecuritySanitizer {
             return 0
         }
         var sanitizedCount = 0
-        val end = offset + length - SUN_HOLESDATA_BYTES.size
-        var i = offset
-        while (i <= end) {
-            if (buffer[i] == SUN_HOLESDATA_BYTES[0]) {
-                var matches = true
-                for (j in 1 until SUN_HOLESDATA_BYTES.size) {
-                    if (buffer[i + j] != SUN_HOLESDATA_BYTES[j]) {
-                        matches = false
-                        break
-                    }
-                }
-                if (matches) {
-                    System.arraycopy(NEUTRAL_HOLESDATA_BYTES, 0, buffer, i, NEUTRAL_HOLESDATA_BYTES.size)
-                    sanitizedCount++
-                    ArchiveSecurityPreferences.recordCve2026_15028Blocked(1)
-                    logWarning("[CVE-2026-15028] Neutralized SUN.holesdata attribute at offset $i in tar PAX header")
-                    i += SUN_HOLESDATA_BYTES.size - 1
-                }
-            }
-            i++
+        val limit = offset + length
+        var i = indexOfHolesdata(offset, limit) { buffer[it] }
+        while (i != -1) {
+            System.arraycopy(NEUTRAL_HOLESDATA_BYTES, 0, buffer, i, NEUTRAL_HOLESDATA_BYTES.size)
+            sanitizedCount++
+            ArchiveSecurityPreferences.recordCve2026_15028Blocked(1)
+            logWarning("[CVE-2026-15028] Neutralized SUN.holesdata attribute at offset $i in tar PAX header")
+            i = indexOfHolesdata(i + SUN_HOLESDATA_BYTES.size, limit) { buffer[it] }
         }
         return sanitizedCount
     }
@@ -80,33 +94,17 @@ object ArchiveSecuritySanitizer {
         if (!ArchiveSecurityPreferences.isTarPaxSanitizationEnabled()) {
             return 0
         }
-        val pos = buffer.position()
-        val limit = buffer.limit()
-        val remaining = limit - pos
-        if (remaining < SUN_HOLESDATA_BYTES.size) {
-            return 0
-        }
-
         var sanitizedCount = 0
-        val end = limit - SUN_HOLESDATA_BYTES.size
-        for (i in pos..end) {
-            if (buffer.get(i) == SUN_HOLESDATA_BYTES[0]) {
-                var matches = true
-                for (j in 1 until SUN_HOLESDATA_BYTES.size) {
-                    if (buffer.get(i + j) != SUN_HOLESDATA_BYTES[j]) {
-                        matches = false
-                        break
-                    }
-                }
-                if (matches) {
-                    for (j in NEUTRAL_HOLESDATA_BYTES.indices) {
-                        buffer.put(i + j, NEUTRAL_HOLESDATA_BYTES[j])
-                    }
-                    sanitizedCount++
-                    ArchiveSecurityPreferences.recordCve2026_15028Blocked(1)
-                    logWarning("[CVE-2026-15028] Neutralized SUN.holesdata attribute at direct buffer index $i")
-                }
+        val limit = buffer.limit()
+        var i = indexOfHolesdata(buffer.position(), limit) { buffer.get(it) }
+        while (i != -1) {
+            for (j in NEUTRAL_HOLESDATA_BYTES.indices) {
+                buffer.put(i + j, NEUTRAL_HOLESDATA_BYTES[j])
             }
+            sanitizedCount++
+            ArchiveSecurityPreferences.recordCve2026_15028Blocked(1)
+            logWarning("[CVE-2026-15028] Neutralized SUN.holesdata attribute at direct buffer index $i")
+            i = indexOfHolesdata(i + SUN_HOLESDATA_BYTES.size, limit) { buffer.get(it) }
         }
         return sanitizedCount
     }

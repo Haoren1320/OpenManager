@@ -6,6 +6,7 @@
 package me.zhanghai.android.files.provider.archive.archiver
 
 import android.content.Context
+import android.os.Build
 import android.system.OsConstants
 import androidx.preference.PreferenceManager
 import java8.nio.channels.SeekableByteChannel
@@ -17,6 +18,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.provider.archive.ArchiveSecurityException
 import me.zhanghai.android.files.provider.archive.isArchivePath
+import me.zhanghai.android.files.provider.archive.isFinalArchiveError
 import me.zhanghai.android.files.provider.common.DelegateForceableSeekableByteChannel
 import me.zhanghai.android.files.provider.common.DelegateInputStream
 import me.zhanghai.android.files.provider.common.DelegateNonForceableSeekableByteChannel
@@ -137,7 +139,8 @@ object ArchiveReader {
                     continue
                 }
             }
-            entries.getOrPut(path) { entry }
+            val first = entries.getOrPut(path) { entry }
+            if (first !== entry) first.hasNamesake = true
         }
         entries.getOrPut(rootPath) { createDirectoryEntry("") }
         val tree = mutableMapOf<Path, MutableList<Path>>()
@@ -286,6 +289,7 @@ object ArchiveReader {
                 }
             }
         } catch (e: Exception) {
+            if (e.isFinalArchiveError) throw e
             // If reading entries failed (for example, channel mode opened, but readEntry failed
             // due to central directory seek issues, Zip64 seek incompatibility, or an appended OTA/ROM
             // signature block), fall back to pure sequential streaming mode to read the entries.
@@ -298,6 +302,7 @@ object ArchiveReader {
                     }
                 }
             } catch (streamError: Exception) {
+                if (streamError.isFinalArchiveError) throw streamError
                 if (source.isSplit) throw e
                 // If libarchive failed completely on secondary storage (e.g. MicroSD/USB),
                 // fall back to Android's built-in ZipFile / ZipInputStream engine for ZIP/APK/JAR formats.
@@ -421,12 +426,15 @@ object ArchiveReader {
     fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? {
         val source = sourceOf(file)
         val charset = archiveFileNameCharset
+        openIndexedZipEntry(source, entry, charset)?.let { return it }
         val stream = try {
             openEntryInputStream(source, passwords, entry, charset, forceStreamMode = false)
         } catch (e: Exception) {
+            if (e.isFinalArchiveError) throw e
             try {
                 openEntryInputStream(source, passwords, entry, charset, forceStreamMode = true)
             } catch (e2: Exception) {
+                if (e2.isFinalArchiveError) throw e2
                 if (source.isSplit) throw source.describe(e)
                 openEntryInputStreamViaZip(file, entry, charset)
                     ?: PeArchiveReader.openEntryInputStream(file, entry.name)
@@ -435,6 +443,18 @@ object ArchiveReader {
         }
         if (stream != null && source.isSplit) return SplitEntryInputStream(stream, source)
         return stream ?: PeArchiveReader.openEntryInputStream(file, entry.name)
+    }
+
+    private fun openIndexedZipEntry(
+        source: Source,
+        entry: ReadArchive.Entry,
+        charset: Charset
+    ): InputStream? {
+        // Android 6 has neither ZIP64 nor other charsets in its ZipFile.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+        if (source.isSplit || entry.isEncrypted || entry.isSymbolicLink || entry.hasNamesake) return null
+        val file = try { source.file.toFile() } catch (_: UnsupportedOperationException) { return null }
+        return IndexedZipEntry.open(file, entry.name, entry.size, charset)
     }
 
     private fun openEntryInputStreamViaZip(
@@ -581,11 +601,14 @@ object ArchiveReader {
             }
         } catch (e: me.zhanghai.android.files.provider.archive.ArchiveSecurityException) {
             throw e
+        } catch (e: InterruptedIOException) {
+            throw e
         } catch (_: Throwable) {}
 
         val channel = try {
             CacheSizeSeekableByteChannel(source.newByteChannel())
         } catch (e: Throwable) {
+            if (e.isFinalArchiveError) throw e
             null
         }
         if (channel != null) {
@@ -595,6 +618,7 @@ object ArchiveReader {
                 successful = true
                 return archive to ArchiveCloseable(archive, channel)
             } catch (e: Throwable) {
+                if (e.isFinalArchiveError) throw e
                 // If opening via SeekableByteChannel fails (e.g. invalid central directory,
                 // SD card seek error, or unsupported seek format), cleanly fall back to streaming InputStream.
             } finally {
