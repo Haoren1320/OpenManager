@@ -1,3 +1,15 @@
+# OpenManager v3.8.27: Comprimidos grandes (3 GB+) sin cuelgues ni cierres
+
+### 🛠️ Arreglado en comprimidos grandes y lentos
+- **Extraer 7z sin agotar la RAM:** la extracción multihilo guardaba bloques enteros (a veces el archivo completo) en memoria y Android cerraba la app. Ahora lee en flujo constante con un solo hilo (< 1 MB antes del primer byte en pruebas de 16 MB).
+- **Sin congelar la pantalla al listar:** actualizar o introducir la contraseña ya no bloquea el hilo esperando a que termine el listado.
+- **Abrir archivos de tipo desconocido dentro de un comprimido:** la descompresión ahora ocurre en segundo plano y no en el hilo principal.
+- **Miniaturas en 7z, RAR y tar comprimidos grandes:** se evita lanzar hasta 4 descompresiones completas a la vez al hacer scroll; por encima de 64 MB se muestra el icono directamente.
+- **Acceso directo en ZIP:** abrir una entrada ya no recorre todas las anteriores; salta directo por índice y verifica CRC (Android 7+, probado más allá de 5 GB).
+- **Más rápido y limpio:** bloques de lectura de 8 KB → **64 KB** (~8× menos llamadas al leer 3 GB), sin relecturas inútiles tras cancelar/contraseña/rechazo, filtro de seguridad más rápido, corrección de falsos «sin espacio» en `.tar.gz` truncados y corrección de desplazamiento en lecturas parciales.
+
+---
+
 # OpenManager v3.8.26: Traducción de DEX y XML, decodificador AXML y mejoras del menú lateral
 
 ### 🌐 Modo traducción para `classes.dex`
