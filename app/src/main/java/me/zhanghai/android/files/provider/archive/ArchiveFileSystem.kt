@@ -47,139 +47,127 @@ internal class ArchiveFileSystem(
     val defaultDirectory: ArchivePath
         get() = rootDirectory
 
-    private val lock = Any()
+    private class Contents(
+        val entries: Map<Path, ReadArchive.Entry>,
+        val tree: Map<Path, List<Path>>
+    )
+
+    private val contents = RefreshableValue<Contents>()
+
+    /** Held for an instant only, never while the archive is read: the main thread takes it. */
+    private val stateLock = Any()
 
     private var isOpen = true
 
     private var passwords = listOf<String>()
 
-    private var isRefreshNeeded = true
+    private val readableFileLock = Any()
 
     /** Where the archive is read from: itself, or its copy when it is inside another archive. */
     private var readableFile: Path = archiveFile
 
-    private var entries: Map<Path, ReadArchive.Entry>? = null
-
-    private var tree: Map<Path, List<Path>>? = null
+    @Throws(IOException::class)
+    fun getEntry(path: Path): ReadArchive.Entry = getContents(path).getEntry(path)
 
     @Throws(IOException::class)
-    fun getEntry(path: Path): ReadArchive.Entry =
-        synchronized(lock) {
-            ensureEntriesLocked(path)
-            getEntryLocked(path)
-        }
+    private fun Contents.getEntry(path: Path): ReadArchive.Entry =
+        entries[path] ?: throw NoSuchFileException(path.toString())
 
     @Throws(IOException::class)
-    private fun getEntryLocked(path: Path): ReadArchive.Entry =
-        synchronized(lock) {
-            entries!![path] ?: throw NoSuchFileException(path.toString())
+    fun newInputStream(file: Path): InputStream {
+        val entry = getEntry(file)
+        if (entry.isDirectory) {
+            throw IsDirectoryException(file.toString())
         }
+        // Without a lock: getting to an entry may mean unpacking all that comes before it.
+        val inputStream = try {
+            ArchiveReader.newInputStream(getReadableFile(), passwordsSnapshot(), entry)
+        } catch (e: ArchiveException) {
+            throw e.toFileSystemOrInterruptedIOException(file)
+        } ?: throw NoSuchFileException(file.toString())
+        return ArchiveExceptionInputStream(inputStream, file)
+    }
 
     @Throws(IOException::class)
-    fun newInputStream(file: Path): InputStream =
-        synchronized(lock) {
-            ensureEntriesLocked(file)
-            val entry = getEntryLocked(file)
-            if (entry.isDirectory) {
-                throw IsDirectoryException(file.toString())
-            }
-            val inputStream = try {
-                ArchiveReader.newInputStream(readableFileLocked(), passwords, entry)
-            } catch (e: ArchiveException) {
-                throw e.toFileSystemOrInterruptedIOException(file)
-            } ?: throw NoSuchFileException(file.toString())
-            ArchiveExceptionInputStream(inputStream, file)
+    fun getDirectoryChildren(directory: Path): List<Path> {
+        val contents = getContents(directory)
+        if (!contents.getEntry(directory).isDirectory) {
+            throw NotDirectoryException(directory.toString())
         }
+        return contents.tree[directory]!!
+    }
 
     @Throws(IOException::class)
-    fun getDirectoryChildren(directory: Path): List<Path> =
-        synchronized(lock) {
-            ensureEntriesLocked(directory)
-            val entry = getEntryLocked(directory)
-            if (!entry.isDirectory) {
-                throw NotDirectoryException(directory.toString())
-            }
-            tree!![directory]!!
+    fun readSymbolicLink(link: Path): String {
+        val entry = getEntry(link)
+        if (!entry.isSymbolicLink) {
+            throw NotLinkException(link.toString())
         }
+        return entry.symbolicLinkTarget.orEmpty()
+    }
 
-    @Throws(IOException::class)
-    fun readSymbolicLink(link: Path): String =
-        synchronized(lock) {
-            ensureEntriesLocked(link)
-            val entry = getEntryLocked(link)
-            if (!entry.isSymbolicLink) {
-                throw NotLinkException(link.toString())
-            }
-            entry.symbolicLinkTarget.orEmpty()
-        }
-
-    fun passwordsSnapshot(): List<String> = synchronized(lock) { passwords.toList() }
+    fun passwordsSnapshot(): List<String> = synchronized(stateLock) { passwords }
 
     fun addPassword(password: String) {
-        synchronized(lock) {
-            if (!isOpen) {
-                throw ClosedFileSystemException()
-            }
+        synchronized(stateLock) {
+            ensureOpen()
             passwords += password
         }
     }
 
     fun refresh() {
-        synchronized(lock) {
-            if (!isOpen) {
-                throw ClosedFileSystemException()
-            }
-            isRefreshNeeded = true
-        }
+        ensureOpen()
+        contents.refresh()
         // The outer archive may have changed too.
         (archiveFile as? ArchivePath)?.fileSystem?.refresh()
     }
 
-    @Throws(IOException::class)
-    private fun readableFileLocked(): Path {
-        val archiveFile = archiveFile
-        if (archiveFile is ArchivePath &&
-            (readableFile == archiveFile || !readableFile.toFile().exists())
-        ) {
-            readableFile = NestedArchiveCache.readablePath(archiveFile)
+    private fun ensureOpen() {
+        if (!isOpen()) {
+            throw ClosedFileSystemException()
         }
-        return readableFile
     }
 
     @Throws(IOException::class)
-    private fun ensureEntriesLocked(file: Path) {
-        if (!isOpen) {
-            throw ClosedFileSystemException()
+    private fun getReadableFile(isRefresh: Boolean = false): Path {
+        val archiveFile = archiveFile as? ArchivePath ?: return archiveFile
+        return synchronized(readableFileLock) {
+            if (isRefresh || readableFile == archiveFile || !readableFile.toFile().exists()) {
+                readableFile = NestedArchiveCache.readablePath(archiveFile)
+            }
+            readableFile
         }
-        if (isRefreshNeeded) {
-            val entriesAndTree = try {
-                readableFile = archiveFile
-                ArchiveReader.readEntries(readableFileLocked(), passwords, rootDirectory)
+    }
+
+    @Throws(IOException::class)
+    private fun getContents(file: Path): Contents {
+        ensureOpen()
+        return contents.get {
+            val (entries, tree) = try {
+                ArchiveReader.readEntries(
+                    getReadableFile(isRefresh = true), passwordsSnapshot(), rootDirectory
+                )
             } catch (e: ArchiveException) {
                 throw e.toFileSystemOrInterruptedIOException(file)
             }
-            entries = entriesAndTree.first
-            tree = entriesAndTree.second
-            isRefreshNeeded = false
+            Contents(entries, tree)
         }
     }
 
     override fun provider(): FileSystemProvider = provider
 
     override fun close() {
-        synchronized(lock) {
+        synchronized(stateLock) {
             if (!isOpen) {
                 return
             }
-            provider.removeFileSystem(this)
-            isRefreshNeeded = false
-            entries = null
-            tree = null
             isOpen = false
         }
+        provider.removeFileSystem(this)
+        contents.clear()
     }
 
-    override fun isOpen(): Boolean = synchronized(lock) { isOpen }
+    override fun isOpen(): Boolean = synchronized(stateLock) { isOpen }
 
     override fun isReadOnly(): Boolean = true
 

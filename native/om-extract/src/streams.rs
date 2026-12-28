@@ -47,14 +47,19 @@ pub fn decoder<'a>(format: Format, inner: Box<dyn Read + Send + 'a>) -> io::Resu
 /// free space check than the archive size.
 fn gzip_size_hint(file: &VolumeReader) -> u64 {
     let len = file.len();
-    if len < 18 {
-        return len;
-    }
     let mut b = [0u8; 4];
-    if file.read_exact_at(&mut b, len - 4).is_err() {
+    if len < 18 || file.read_exact_at(&mut b, len - 4).is_err() {
         return len;
     }
-    (u32::from_le_bytes(b) as u64).max(len)
+    plausible_tar_size(u32::from_le_bytes(b), len)
+}
+
+/// The size of a tar from the trailer of its `len` bytes long gzip, or `len` when those bytes
+/// cannot be one (cut or padded file): a tar is made of 512-byte blocks, and so is its size
+/// mod 4 GB, and deflate never packs better than 1032:1.
+fn plausible_tar_size(trailer: u32, len: u64) -> u64 {
+    let size = trailer as u64;
+    if size % 512 == 0 && size <= len.saturating_mul(1032) { size.max(len) } else { len }
 }
 
 pub fn extract_tar(format: Format, src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool) -> Result<(), ExtractError> {
@@ -191,4 +196,22 @@ fn unpack(reader: impl Read, ctx: &Ctx) -> Result<(), ExtractError> {
         ctx.progress.files_done.fetch_add(1, Ordering::Relaxed);
     }
     ctx.make_links(&mut dirs, links)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_gzip_trailer_is_believed_only_when_it_can_be_true() {
+        // 1 MB that unpacks to 20 MB, and the best ratio deflate has.
+        assert_eq!(plausible_tar_size(20 << 20, 1 << 20), 20 << 20);
+        assert_eq!(plausible_tar_size(1032 << 20, 1 << 20), 1032 << 20);
+        // Bytes of a cut file: not whole blocks, or beyond any ratio.
+        assert_eq!(plausible_tar_size(0xAB4A_7013, 5 << 20), 5 << 20);
+        assert_eq!(plausible_tar_size(0xF000_0000, 1 << 20), 1 << 20);
+        // Past 4 GB the size has wrapped: never less than the archive itself.
+        assert_eq!(plausible_tar_size(512, 3 << 30), 3 << 30);
+        assert_eq!(plausible_tar_size(0xFFFF_FE00, u64::MAX), u64::MAX);
+    }
 }

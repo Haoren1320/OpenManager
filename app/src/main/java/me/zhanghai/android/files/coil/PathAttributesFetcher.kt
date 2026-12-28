@@ -35,6 +35,8 @@ import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.file.isVideo
 import me.zhanghai.android.files.file.lastModifiedInstant
 import me.zhanghai.android.files.filelist.isRemotePath
+import me.zhanghai.android.files.provider.archive.archiveFile
+import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.AndroidFileTypeDetector
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.size
@@ -165,6 +167,12 @@ class PathAttributesFetcher(
                     error("Cannot read $path for thumbnail")
                 }
             }
+        }
+        val maxPx = maxOf((width as? Dimension.Pixels)?.px ?: 0, (height as? Dimension.Pixels)?.px ?: 0)
+        if (path.isArchivePath && maxPx in 1..ArchiveThumbnailPolicy.MAX_THUMBNAIL_PX &&
+            !ArchiveThumbnailPolicy.allows(path.archiveFile)
+        ) {
+            error("Too much to unpack for the thumbnail of $path")
         }
         val mimeType = AndroidFileTypeDetector.getMimeType(data.first, data.second).asMimeType()
         when {

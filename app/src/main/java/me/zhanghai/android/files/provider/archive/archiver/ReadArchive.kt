@@ -11,6 +11,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
 import java.nio.charset.Charset
 import java.time.Instant
 import java8.nio.channels.SeekableByteChannel
@@ -29,6 +30,8 @@ import me.zhanghai.android.libarchive.ArchiveException
 class ReadArchive : Closeable {
     private val archive = Archive.readNew()
     private val streamSanitizer = ArchiveSecuritySanitizer.StreamSanitizer()
+    private val readAhead = ReadAhead()
+    private val dataBuffer by lazy { ByteBuffer.allocateDirect(ReadAhead.MAX_SIZE) }
 
     @Throws(ArchiveException::class)
     constructor(inputStream: InputStream, passwords: List<String>) {
@@ -38,13 +41,14 @@ class ReadArchive : Closeable {
             Archive.readSupportFilterAll(archive)
             ArchiveSecurityManager.configureSecureFormats(archive)
             Archive.readSetCallbackData(archive, null)
-            val buffer = ByteBuffer.allocate(DEFAULT_BUFFER_SIZE)
+            val buffer = ByteBuffer.allocate(ReadAhead.MAX_SIZE)
             Archive.readSetReadCallback<Any?>(archive) { _, _ ->
                 buffer.clear()
+                val size = readAhead.next()
                 val bytesRead = try {
                     var total = 0
-                    while (total < buffer.capacity()) {
-                        val read = inputStream.read(buffer.array(), total, buffer.capacity() - total)
+                    while (total < size) {
+                        val read = inputStream.read(buffer.array(), total, size - total)
                         if (read == -1) break
                         total += read
                         if (total > 0) break
@@ -62,6 +66,7 @@ class ReadArchive : Closeable {
                 }
             }
             Archive.readSetSkipCallback<Any?>(archive) { _, _, request ->
+                readAhead.onJump()
                 try {
                     inputStream.skip(request)
                 } catch (e: IOException) {
@@ -88,9 +93,10 @@ class ReadArchive : Closeable {
             Archive.readSupportFilterAll(archive)
             ArchiveSecurityManager.configureSecureFormats(archive)
             Archive.readSetCallbackData(archive, null)
-            val buffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_SIZE)
+            val buffer = ByteBuffer.allocateDirect(ReadAhead.MAX_SIZE)
             Archive.readSetReadCallback<Any?>(archive) { _, _ ->
                 buffer.clear()
+                buffer.limit(readAhead.next())
                 val bytesRead = try {
                     var total = 0
                     while (buffer.hasRemaining()) {
@@ -112,6 +118,7 @@ class ReadArchive : Closeable {
                 }
             }
             Archive.readSetSkipCallback<Any?>(archive) { _, _, request ->
+                readAhead.onJump()
                 try {
                     val target = channel.position() + request
                     if (target < 0) {
@@ -127,6 +134,7 @@ class ReadArchive : Closeable {
             }
             Archive.readSetSeekCallback<Any?>(archive) { _, _, offset, whence ->
                 streamSanitizer.reset()
+                readAhead.onJump()
                 val newPosition: Long
                 try {
                     newPosition = when (whence) {
@@ -165,6 +173,11 @@ class ReadArchive : Closeable {
         when (this) {
             is ArchiveException -> this
             is InterruptedIOException -> ArchiveException(OsConstants.EINTR, message, this)
+            is ClosedByInterruptException -> {
+                // As Path.newInputStream() does.
+                Thread.interrupted()
+                ArchiveException(OsConstants.EINTR, message, this)
+            }
             else -> ArchiveException(Archive.ERRNO_FATAL, "$message: ${this.message ?: javaClass.simpleName}", this)
         }
 
@@ -230,7 +243,8 @@ class ReadArchive : Closeable {
         stringUtf8 ?: string?.toString(charset)
 
     @Throws(ArchiveException::class)
-    fun newDataInputStream(): InputStream = DataInputStream()
+    fun newDataInputStream(): InputStream =
+        ArchiveDataInputStream(dataBuffer) { Archive.readData(archive, it) }
 
     @Throws(ArchiveException::class)
     override fun close() {
@@ -250,34 +264,13 @@ class ReadArchive : Closeable {
         val mode: Set<PosixFileModeBit>,
         val symbolicLinkTarget: String?
     ) {
+        /** Whether the archive has another entry for the same path. */
+        internal var hasNamesake = false
+
         val isDirectory: Boolean
             get() = type == PosixFileType.DIRECTORY
 
         val isSymbolicLink: Boolean
             get() = type == PosixFileType.SYMBOLIC_LINK
-    }
-
-    private inner class DataInputStream : InputStream() {
-        private val oneByteBuffer = ByteBuffer.allocateDirect(1)
-
-        @Throws(IOException::class)
-        override fun read(): Int {
-            read(oneByteBuffer)
-            return if (oneByteBuffer.hasRemaining()) oneByteBuffer.get().toUByte().toInt() else -1
-        }
-
-        @Throws(IOException::class)
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val buffer = ByteBuffer.wrap(b, off, len)
-            read(buffer)
-            return if (buffer.hasRemaining()) buffer.remaining() else -1
-        }
-
-        @Throws(IOException::class)
-        private fun read(buffer: ByteBuffer) {
-            buffer.clear()
-            Archive.readData(archive, buffer)
-            buffer.flip()
-        }
     }
 }

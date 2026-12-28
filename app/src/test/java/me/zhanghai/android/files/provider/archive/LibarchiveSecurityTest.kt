@@ -84,6 +84,39 @@ class LibarchiveSecurityTest {
         assertTrue(outputStr.contains("SUN.xolesdata"))
     }
 
+    /** The search skips bytes; one that looks at them all has to agree wherever the name is. */
+    @Test
+    fun testCve2026_15028_fast_search_misses_nothing() {
+        val name = String(ArchiveSecuritySanitizer.SUN_HOLESDATA_BYTES, StandardCharsets.US_ASCII)
+        val random = java.util.Random(15028)
+        repeat(3_000) {
+            val text = buildString {
+                repeat(random.nextInt(8)) {
+                    // Its own letters around it and pieces of it: what could make a skip too long.
+                    when (random.nextInt(3)) {
+                        0 -> append(name)
+                        1 -> append(name.substring(random.nextInt(name.length)))
+                        else -> repeat(random.nextInt(20)) { append(name[random.nextInt(name.length)]) }
+                    }
+                }
+            }
+            val expected = text.replace(name, "SUN.xolesdata")
+            val offset = random.nextInt(5)
+            val bytes = ByteArray(offset) + text.toByteArray(StandardCharsets.US_ASCII) + ByteArray(3)
+            val direct = ByteBuffer.allocateDirect(bytes.size)
+            direct.put(bytes)
+            direct.position(offset)
+            direct.limit(offset + text.length)
+
+            ArchiveSecuritySanitizer.sanitizeBuffer(bytes, offset, text.length)
+            ArchiveSecuritySanitizer.sanitizeDirectBuffer(direct)
+
+            assertEquals(expected, String(bytes, offset, text.length, StandardCharsets.US_ASCII))
+            val directBytes = ByteArray(text.length).also { direct.get(it) }
+            assertEquals(expected, String(directBytes, StandardCharsets.US_ASCII))
+        }
+    }
+
     @Test
     fun testCve2026_14164_rar5_signature_detection() {
         // RAR5 magic signature: 52 61 72 21 1A 07 01 00
