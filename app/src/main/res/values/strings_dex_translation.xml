@@ -6,8 +6,8 @@
 <resources>
     <string name="om_dex_trans_mode">DEX Translation Mode</string>
     <string name="om_dex_trans_mode_desc">Translate the texts written in the code, with auto-translate</string>
-    <string name="om_dex_trans_scope_text">Translatable only (%1$d)</string>
-    <string name="om_dex_trans_scope_all">Show all strings (%1$d)</string>
+    <string name="om_dex_trans_scope_text">Translatable (%1$d)</string>
+    <string name="om_dex_trans_scope_all">All (%1$d)</string>
     <string name="om_dex_trans_warning">⚠ Code can use a string as a key or compare it, and changing it can affect how the app works. Check where it is used.</string>
     <string name="om_dex_trans_technical_warning">⚠ This looks like a key or a technical value, not a text the user reads. Changing it can break the app.</string>
     <string name="om_dex_trans_used_format">Used %1$d× · %2$s → %3$s()</string>

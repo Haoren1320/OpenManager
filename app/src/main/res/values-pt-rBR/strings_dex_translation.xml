@@ -6,8 +6,8 @@
 <resources>
     <string name="om_dex_trans_mode">Modo de tradução DEX</string>
     <string name="om_dex_trans_mode_desc">Traduz os textos escritos no código, com tradução automática</string>
-    <string name="om_dex_trans_scope_text">Somente traduzíveis (%1$d)</string>
-    <string name="om_dex_trans_scope_all">Mostrar todas as strings (%1$d)</string>
+    <string name="om_dex_trans_scope_text">Traduzíveis (%1$d)</string>
+    <string name="om_dex_trans_scope_all">Todas (%1$d)</string>
     <string name="om_dex_trans_warning">⚠ O código pode usar uma string como chave ou compará-la, e alterá-la pode afetar o funcionamento do app. Verifique onde ela é usada.</string>
     <string name="om_dex_trans_technical_warning">⚠ Parece uma chave ou um valor técnico, não um texto que o usuário lê. Alterá-lo pode quebrar o app.</string>
     <string name="om_dex_trans_used_format">Usada %1$d× · %2$s → %3$s()</string>

@@ -6,8 +6,8 @@
 <resources>
     <string name="om_dex_trans_mode">Режим перевода DEX</string>
     <string name="om_dex_trans_mode_desc">Перевод текстов, записанных в коде, с автопереводом</string>
-    <string name="om_dex_trans_scope_text">Только переводимые (%1$d)</string>
-    <string name="om_dex_trans_scope_all">Показать все строки (%1$d)</string>
+    <string name="om_dex_trans_scope_text">Переводимые (%1$d)</string>
+    <string name="om_dex_trans_scope_all">Все (%1$d)</string>
     <string name="om_dex_trans_warning">⚠ Код может использовать строку как ключ или сравнивать её, и изменение может повлиять на работу приложения. Проверьте, где она используется.</string>
     <string name="om_dex_trans_technical_warning">⚠ Похоже на ключ или техническое значение, а не на текст для пользователя. Изменение может нарушить работу приложения.</string>
     <string name="om_dex_trans_used_format">Используется %1$d× · %2$s → %3$s()</string>
