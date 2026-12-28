@@ -71,6 +71,7 @@
     <string name="terminal_pref_font_default">Mặc định</string>
     <string name="terminal_pref_font_size">Cỡ chữ</string>
     <string name="terminal_pref_black_theme">Giữ giao diện đen</string>
+    <string name="terminal_pref_status_bar">Hiện thanh phiên và đường dẫn</string>
     <string name="terminal_pref_root_session">Tạo phiên terminal với quyền root</string>
     <string name="terminal_pref_root_not_found">Không tìm thấy quyền root trên thiết bị.</string>
     <string name="terminal_pref_expansion">Gói mở rộng terminal</string>

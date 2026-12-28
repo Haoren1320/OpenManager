@@ -71,6 +71,7 @@
     <string name="terminal_pref_font_default">По умолчанию</string>
     <string name="terminal_pref_font_size">Размер шрифта</string>
     <string name="terminal_pref_black_theme">Сохранять чёрную тему</string>
+    <string name="terminal_pref_status_bar">Показывать панель сессии и пути</string>
     <string name="terminal_pref_root_session">Создавать сессию терминала от root</string>
     <string name="terminal_pref_root_not_found">На устройстве не найдены права root.</string>
     <string name="terminal_pref_expansion">Пакет расширения терминала</string>

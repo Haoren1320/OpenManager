@@ -72,6 +72,7 @@
     <string name="terminal_pref_font_default">默认</string>
     <string name="terminal_pref_font_size">字体大小</string>
     <string name="terminal_pref_black_theme">保持黑色主题</string>
+    <string name="terminal_pref_status_bar">显示会话和路径栏</string>
     <string name="terminal_pref_root_session">以 root 身份创建终端会话</string>
     <string name="terminal_pref_root_not_found">未在设备上找到 root 权限。</string>
     <string name="terminal_pref_expansion">终端扩展包</string>

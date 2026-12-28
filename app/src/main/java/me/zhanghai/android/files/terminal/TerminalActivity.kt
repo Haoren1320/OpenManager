@@ -818,6 +818,7 @@ class TerminalActivity : AppActivity() {
         applyThemedTerminalIcon(btnScriptAudit, "terminal_audit", tint)
         applyThemedTerminalIcon(btnStopSession, "terminal_stop", tint)
 
+        layoutTerminalHud?.isVisible = TerminalSettings.isStatusBar(this)
         layoutTerminalHud?.setBackgroundColor(chromeBg)
         viewHudBottomDivider?.setBackgroundColor(dividerColor)
 

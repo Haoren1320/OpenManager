@@ -19,6 +19,7 @@ object TerminalSettings {
     private const val PREF_PREDICTIVE_ECHO = "terminal_predictive_echo"
     private const val PREF_EXTRA_KEYS_MODE = "terminal_extra_keys_mode"
     private const val PREF_COMPOSE_BAR = "terminal_compose_bar"
+    private const val PREF_STATUS_BAR = "terminal_status_bar"
 
     const val MIN_FONT_SIZE_SP = 8
     const val MAX_FONT_SIZE_SP = 36
@@ -112,5 +113,13 @@ object TerminalSettings {
 
     fun setComposeBar(context: Context, enabled: Boolean) {
         PreferenceManager.getDefaultSharedPreferences(context).edit { putBoolean(PREF_COMPOSE_BAR, enabled) }
+    }
+
+    /** The strip under the toolbar with the session and the working directory. */
+    fun isStatusBar(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_STATUS_BAR, true)
+
+    fun setStatusBar(context: Context, enabled: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit { putBoolean(PREF_STATUS_BAR, enabled) }
     }
 }
