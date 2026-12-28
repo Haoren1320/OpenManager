@@ -40,6 +40,7 @@ import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.dismissSafely
 import me.zhanghai.android.files.util.startActivitySafe
+import me.zhanghai.android.files.viewer.classfile.ClassFileActions
 import me.zhanghai.android.files.webaccess.WebAccessActivity
 
 object MtFileMenuHelper {
@@ -607,6 +608,15 @@ object MtFileMenuHelper {
         } else {
             toolShareLink.alpha = 0.4f
             toolShareLink.isEnabled = false
+        }
+
+        // Decodificar XML binario
+        val toolDecodeXml = view.findViewById<LinearLayout>(R.id.toolDecodeXml)
+        toolDecodeXml.isVisible = !isDirectory && isSingleFile && !isBlockPartition &&
+            file.name.endsWith(".xml", ignoreCase = true)
+        toolDecodeXml.setOnClickListener {
+            dialog.dismissSafely()
+            ClassFileActions.decodeXml(activity, file.path)
         }
 
         val isApk = !isDirectory && file.name.endsWith(".apk", ignoreCase = true)
