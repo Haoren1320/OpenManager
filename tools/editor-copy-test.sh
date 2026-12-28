@@ -10,9 +10,13 @@ FAILED=0
 fail() {
     echo "FAIL: $1"
     FAILED=1
-    # In the flags of a view, an F after the first group is the focus.
-    adb shell dumpsys activity top | grep -E "codeEditor|mCurrentFocus" | sed 's/^ */      /'
     adb logcat -d -s OMEditMenu OMEditor | tail -3 | sed 's/^/      /'
+}
+
+# In the flags of a view (V.E...... .F......) the F is the focus.
+focus() {
+    echo "      focus $1: $(adb shell dumpsys activity top | tr -d '\r' |
+        grep -oE "[VIG][.F][.E][^ ]* .[.F][^ ]* [^ ]* #[0-9a-f]+ app:id/(codeEditor|searchEdit)" | tr '\n' ' ')"
 }
 
 bounds() {  # <view id>: "left top right bottom"
@@ -73,6 +77,7 @@ if [ -z "$bottom" ]; then
     exit 1
 fi
 x=$((left + 190))
+focus "in a file just opened"
 if long_press $x $((top + 30)); then
     echo "PASS: a long press in a file just opened shows the menu with Copy"
 else
@@ -96,6 +101,30 @@ if long_press $x $((top + 30)) && tap_menu Copy; then
 else
     fail "a long press in read-only mode shows no menu: there is no way to copy"
 fi
+
+# The search field takes the focus: what was searched for can be copied, with the panel open or closed.
+for mode in "edit" "read-only"; do
+    open_editor
+    [ "$mode" = "edit" ] || tap_view action_toggle_edit
+    tap_view action_search || fail "no search button"
+    sleep 2
+    focus "searching, $mode mode"
+    if long_press $x $((top + 30)); then
+        echo "PASS: a long press shows the menu with the search open ($mode mode)"
+    else
+        fail "a long press shows no menu with the search open ($mode mode)"
+    fi
+    open_editor
+    [ "$mode" = "edit" ] || tap_view action_toggle_edit
+    tap_view action_search
+    tap_view searchCloseBtn || fail "the search has no close button"
+    focus "after the search, $mode mode"
+    if long_press $x $((top + 30)); then
+        echo "PASS: a long press shows the menu after a search ($mode mode)"
+    else
+        fail "a long press shows no menu after a search ($mode mode)"
+    fi
+done
 
 adb shell am force-stop com.y.om
 adb shell rm -f $FILE $FILE.bak

@@ -192,6 +192,9 @@ if [ "$(ui switchKeyboardCorrection checked)" = true ]; then
 else
     fail "the switch of the corrections is not in the preferences, or not on"
 fi
+log "=== Copying what is selected with the finger ==="
+bash tools/editor-copy-test.sh | tee -a "$REPORT"
+[ "${PIPESTATUS[0]}" = 0 ] || fail "text selected in the editor cannot be copied"
 # Only ours: Gmail and others of the emulator crash on their own.
 adb logcat -d 2>/dev/null | grep -A25 "FATAL EXCEPTION" > "$OUT/fatal.txt"
 grep -q "Process: $PKG" "$OUT/fatal.txt" && fail "crash (see fatal.txt)"
