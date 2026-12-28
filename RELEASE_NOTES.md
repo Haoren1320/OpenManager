@@ -1,3 +1,14 @@
+# OpenManager v3.8.29: Barra de terminal opcional y animación suave del menú lateral
+
+### ✨ Terminal más limpia (opcional)
+- Nuevo interruptor **Mostrar barra de sesión y ruta** en **Terminal → ⋮ → Preferencias** (activado por defecto).
+- Al desactivarlo, desaparece al instante la fila de sesión y ruta (`SH ▾ · ~/...`) para dar más espacio limpio tipo Termux en cualquier tema; para recuperarla basta volver a activarlo en Preferencias.
+
+### 🛠️ Arreglado
+- **Menú lateral:** conserva la animación suave al abrir otra pantalla y remata el cierre en `onStop()` cuando la pantalla nueva ya cubre la lista, evitando volver con gesto atrás y verlo medio abierto (sin afectar a rotaciones ni cambios de tema).
+
+---
+
 # OpenManager v3.8.28: Ejecutar scripts `.sh` en rutas root sin fallos y permisos directos
 
 ### 🛠️ Arreglado en scripts `.sh` y rutas root
