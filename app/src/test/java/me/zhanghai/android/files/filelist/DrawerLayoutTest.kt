@@ -126,17 +126,35 @@ class DrawerLayoutTest {
         }
     }
 
-    /** User report: the back gesture from a screen of the side menu showed the menu still open. */
+    /** User report: closing the side menu at once before opening a screen looked abrupt. */
     @Test
-    fun theDrawerClosesAtOnceBeforeOpeningAnotherScreen() {
-        assertTrue(activity.contains("drawerLayout.closeDrawer(GravityCompat.START, false)"))
+    fun theDrawerClosesWithItsAnimationWhenOpeningAnotherScreen() {
         for (id in listOf(
             "btnDrawerSettings", "drawerItemInstalledApps", "drawerItemRunningApps", "drawerItemTextEditor",
             "drawerItemConnections", "drawerItemTerminal", "drawerItemStore", "drawerItemAbout"
         )) {
             val listener = Regex("""R\.id\.$id\)\??\.setOnClickListener \{\s+(\S+)""").find(activity)
-            assertEquals(id, "closeDrawerForLaunch()", listener?.groupValues?.get(1))
+            assertEquals(id, "drawerLayout.closeDrawer(GravityCompat.START)", listener?.groupValues?.get(1))
         }
+    }
+
+    /** User report: the back gesture from a screen of the side menu showed the menu still open. */
+    @Test
+    fun theDrawerIsFullyClosedOnceAnotherScreenCoversTheList() {
+        val onStop = activity.substringAfter("override fun onStop() {").substringBefore("\n    }")
+        assertTrue(onStop.contains("finishClosingDrawer()"))
+        val finish = activity.substringAfter("private fun finishClosingDrawer() {").substringBefore("\n    }")
+        // A menu halfway closed counts as visible, not as open; a rotation keeps the menu as it is.
+        val guard = finish.indexOf(
+            "if (isChangingConfigurations || !drawerLayout.isDrawerVisible(GravityCompat.START)) return"
+        )
+        val snap = finish.indexOf("drawerLayout.closeDrawer(GravityCompat.START, false)")
+        assertTrue(guard >= 0)
+        assertTrue(snap > guard)
+        // The second call drops the animation under way.
+        assertTrue(finish.endsWith("drawerLayout.closeDrawer(GravityCompat.START)"))
+        // Closed at once only here, out of sight.
+        assertEquals(1, activity.split("closeDrawer(GravityCompat.START, false)").size - 1)
     }
 
     @Test

@@ -774,6 +774,7 @@
     <string name="terminal_pref_font_default">Predeterminada</string>
     <string name="terminal_pref_font_size">Tamaño de fuente</string>
     <string name="terminal_pref_black_theme">Mantener tema negro</string>
+    <string name="terminal_pref_status_bar">Mostrar barra de sesión y ruta</string>
     <string name="terminal_pref_root_session">Crear sesión de terminal como root</string>
     <string name="terminal_pref_root_not_found">No se encontraron privilegios de root en el dispositivo.</string>
     <string name="terminal_pref_expansion">Paquete de expansión de terminal</string>

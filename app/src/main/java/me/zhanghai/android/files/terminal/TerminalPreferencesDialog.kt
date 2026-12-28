@@ -131,6 +131,14 @@ class TerminalPreferencesDialog : DialogFragment() {
             onSettingsChanged?.invoke()
         }
 
+        // Session and path bar toggle
+        val switchStatusBar = container.findViewById<SwitchCompat>(R.id.switchStatusBar)
+        switchStatusBar.isChecked = TerminalSettings.isStatusBar(ctx)
+        switchStatusBar.setOnCheckedChangeListener { _, isChecked ->
+            TerminalSettings.setStatusBar(ctx, isChecked)
+            onSettingsChanged?.invoke()
+        }
+
         // Root session toggle
         switchRootSession.setOnCheckedChangeListener { buttonView, isChecked ->
             if (isChecked) {
