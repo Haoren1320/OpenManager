@@ -217,7 +217,10 @@ object GuardPrompter {
         NotificationManagerCompat.from(activity).cancel(NotificationIds.COMMAND_GUARD)
         val message = messageFor(activity, request)
         val builder = MaterialAlertDialogBuilder(activity)
-            .setIcon(R.drawable.delete_icon_white_24dp)
+            .setIcon(
+                if (request.details.reason == CommandGuard.Reason.KERNEL_MODULE) R.drawable.ic_memory_chip
+                else R.drawable.delete_icon_white_24dp
+            )
             .setTitle(titleFor(activity, request))
             .setMessage(message)
             .setCancelable(false)

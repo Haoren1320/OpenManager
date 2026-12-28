@@ -1,3 +1,24 @@
+# OpenManager v3.8.25: Memoria de apps, MCP mejorado y más ajustes
+
+### 🔬 Memoria de la app (solo lectura, root)
+- En **Aplicaciones → toca una app → Memoria de la app** ahora puedes inspeccionar los módulos cargados, regiones, valores (`i8`–`f64`, `ptr` de 32 y 64 bits), textos, cadenas de punteros, búsquedas de patrones AOB y volcado de bibliotecas ELF reparadas (indicando `skipped_bytes` cuando hay páginas ilegibles).
+- **Motor dual en Rust (`libommem.so`)**: funciona en cualquier móvil con root usando `process_vm_readv` y `/proc/PID/pagemap`. Si además cargas el módulo opcional de solo lectura `om_mem_kmod.ko` (ABI v2) compilado para el build GKI exacto de tu teléfono, lo usa automáticamente para leer procesos, hilos, FDs, mapas, cadenas y escaneos dentro del kernel.
+- **Tamaño real mapeado**: el mapa suma solo los bytes realmente mapeados (evita tamaños inflados por huecos virtuales como en `memfd:jit-cache`) y las búsquedas por dirección comprueban regiones reales.
+
+### 🤖 Plugin MCP server (requiere actualización 1.1.0 en la Tienda)
+- **Nuevo grupo `MEMORY` de solo lectura** (8 herramientas) para inspeccionar memoria de procesos con root.
+- **Desinstalación limpia**: quitar el plugin detiene el servicio MCP y elimina sus archivos y claves.
+- **Interfaz más clara**: controles explícitos con iconos (sin tocar para ir cambiando opciones) y textos corregidos (*Recargar* en vez de *Actualizar*, *Instalado / Abrir* en la Tienda).
+- **Documentación para agentes**: `docs/MCP.md` y receta `docs/mcp-agent/SKILL.md`, además de recursos offline servidos por el propio servidor MCP.
+
+### 🛠️ Arreglado
+- **Editor XML**: las sugerencias de autocompletado vuelven a funcionar entre etiquetas (y con `>` dentro de comillas).
+- **Base de datos de ajustes**: permite editar valores sin root ni Shizuku si la app tiene concedido `WRITE_SECURE_SETTINGS`.
+- **Menús en visores**: fondo oscuro explícito en el menú de tres puntos de imagen, PDF, DOCX, vídeo y editor ARSC para evitar texto blanco sobre blanco.
+- **Terminal**: el diálogo de confirmación al cargar o descargar un módulo del kernel (`insmod`/`rmmod`) ahora muestra un icono de chip en lugar de una papelera.
+
+---
+
 # OpenManager v3.8.24: Tu asistente de IA, dentro del teléfono
 
 ### 🤖 Plugin MCP server
