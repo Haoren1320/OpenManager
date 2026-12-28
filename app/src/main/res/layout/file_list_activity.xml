@@ -629,7 +629,7 @@
                                 android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/directory_icon_white_24dp"
-                                app:tint="#42A5F5" />
+                                app:tint="#DCDCDC" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -757,7 +757,7 @@
                                 android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_apktool"
-                                app:tint="#4CAF50" />
+                                app:tint="#DCDCDC" />
                         </FrameLayout>
 
                         <TextView

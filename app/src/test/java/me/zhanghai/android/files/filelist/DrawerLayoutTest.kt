@@ -117,6 +117,28 @@ class DrawerLayoutTest {
         assertFalse(activity.contains("fitDrawerContent"))
     }
 
+    /** The palette only recolors the icons with the neutral tint: any other one stays colored in Classic. */
+    @Test
+    fun classicIconsShareTheNeutralTint() {
+        for (id in listOf("drawerItemInternal", "drawerItemAndroidData", "drawerItemApktool", "drawerItemTerminal")) {
+            val icon = layout.substringAfter("@+id/$id\"").substringBefore("</FrameLayout>")
+            assertTrue("$id has the neutral tint", icon.contains("app:tint=\"#DCDCDC\""))
+        }
+    }
+
+    /** User report: the back gesture from a screen of the side menu showed the menu still open. */
+    @Test
+    fun theDrawerClosesAtOnceBeforeOpeningAnotherScreen() {
+        assertTrue(activity.contains("drawerLayout.closeDrawer(GravityCompat.START, false)"))
+        for (id in listOf(
+            "btnDrawerSettings", "drawerItemInstalledApps", "drawerItemRunningApps", "drawerItemTextEditor",
+            "drawerItemConnections", "drawerItemTerminal", "drawerItemStore", "drawerItemAbout"
+        )) {
+            val listener = Regex("""R\.id\.$id\)\??\.setOnClickListener \{\s+(\S+)""").find(activity)
+            assertEquals(id, "closeDrawerForLaunch()", listener?.groupValues?.get(1))
+        }
+    }
+
     @Test
     fun settingsIsOnlyTheHeaderGear() {
         assertFalse(layout.contains("@+id/drawerItemSettings"))

@@ -541,7 +541,7 @@ open class FileListActivity : AppActivity() {
         me.zhanghai.android.files.linux.OmToolUi.fillDrawer(
             this, rows,
             folder = ::panelFolder,
-            onOpen = { drawerLayout.closeDrawer(GravityCompat.START) }
+            onOpen = ::closeDrawerForLaunch
         )
         applyPaletteToDrawerTree(rows, OpenManagerPalette.from(this))
     }
@@ -1728,6 +1728,16 @@ open class FileListActivity : AppActivity() {
         }
     }
 
+    /**
+     * Before opening another screen: closed in one go. The animated close stops halfway when this
+     * activity stops drawing, and the back gesture then showed the side menu still open.
+     */
+    private fun closeDrawerForLaunch() {
+        drawerLayout.closeDrawer(GravityCompat.START, false)
+        // Tapped while the menu was still opening: this drops the rest of that animation.
+        drawerLayout.closeDrawer(GravityCompat.START)
+    }
+
     private fun setupDrawerControls() {
         setupDrawerSections()
         findViewById<ImageView>(R.id.btnDrawerNightMode)?.apply {
@@ -1749,7 +1759,7 @@ open class FileListActivity : AppActivity() {
             }
         }
         findViewById<View>(R.id.btnDrawerSettings).setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
@@ -1818,17 +1828,17 @@ open class FileListActivity : AppActivity() {
         }
 
         findViewById<View>(R.id.drawerItemInstalledApps)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             startActivity(Intent(this, InstalledAppsActivity::class.java))
         }
 
         findViewById<View>(R.id.drawerItemRunningApps)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             startActivity(Intent(this, RunningAppsActivity::class.java))
         }
 
         findViewById<View>(R.id.drawerItemTextEditor).setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             // A new document; "Save as" suggests the folder open in the active panel.
             startActivity(Intent(this, TextEditorActivity::class.java).apply {
                 val dir = runCatching { activeFragment.currentPath }.getOrNull()
@@ -1840,12 +1850,12 @@ open class FileListActivity : AppActivity() {
 
         // Connections hub replaces the old FTP server entry (the FTP server lives inside it).
         findViewById<View>(R.id.drawerItemConnections).setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             startActivity(me.zhanghai.android.files.terminal.remote.ConnectionsActivity.createIntent(this))
         }
 
         findViewById<View>(R.id.drawerItemTerminal)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             activeFragment.openTerminal()
         }
         // Long press: choose local shell or an SSH/Telnet profile.
@@ -1909,12 +1919,12 @@ open class FileListActivity : AppActivity() {
         }
 
         findViewById<View>(R.id.drawerItemStore)?.setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             me.zhanghai.android.files.extensions.OmStoreActivity.start(this)
         }
 
         findViewById<View>(R.id.drawerItemAbout).setOnClickListener {
-            drawerLayout.closeDrawer(GravityCompat.START)
+            closeDrawerForLaunch()
             startActivity(Intent(this, AboutActivity::class.java))
         }
 
