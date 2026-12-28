@@ -50,7 +50,7 @@
             android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
             app:titleTextAppearance="@style/TextAppearance.Widget.AppCompat.Toolbar.Title"
             app:subtitleTextAppearance="@style/TextAppearance.Widget.AppCompat.Toolbar.Subtitle"
-            app:popupTheme="@style/ThemeOverlay.MaterialComponents.Dark" />
+            app:popupTheme="@style/ThemeOverlay.OpenManager.DarkPopup" />
     </FrameLayout>
 
     <ProgressBar

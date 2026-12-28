@@ -434,8 +434,8 @@ open class OmStoreActivity : AppActivity() {
     }
 
     /** An icon is easier to touch by accident than a word. */
-    private fun confirmRemove(name: String, onConfirmed: () -> Unit) {
-        MaterialAlertDialogBuilder(this).setTitle(name).setMessage(R.string.om_ext_remove_confirm)
+    private fun confirmRemove(name: String, message: Int = R.string.om_ext_remove_confirm, onConfirmed: () -> Unit) {
+        MaterialAlertDialogBuilder(this).setTitle(name).setMessage(message)
             .setPositiveButton(R.string.remove) { _, _ -> onConfirmed() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -658,20 +658,32 @@ open class OmStoreActivity : AppActivity() {
             setText(R.string.om_ext_included)
             textSize = 11f
             setTextColor(palette.textSecondary)
-        }) else meta.addView(makeRemoveButton(m.name) {
-            val uninstall = {
-                OmPluginManager.uninstall(this, m.id)
-                setResult(RESULT_OK)
-                render()
-            }
-            // Its program goes with it: hundreds of MB that nothing else would delete.
-            if (m.tool != null) OmToolUi.confirmRemove(this, m, uninstall) else confirmRemove(m.name, uninstall)
-        })
+        }) else meta.addView(makeRemoveButton(m.name) { removePlugin(m) })
         card.addView(meta)
-        updateFor(m.id, true, m.version)?.let { card.addView(makeUpdatePill(it)) }
-        if (m.tool != null || OmToolUi.canOpen(m)) card.addView(makeOpenPill(m))
+        val state = catalogItem?.let { stateOf(it, m) }
+        if (state == OmStoreState.UPDATE || state == OmStoreState.REPAIR) card.addView(makeUpdatePill(catalogItem, state))
+        // Code of another version of the app does not open.
+        if (state != OmStoreState.REPAIR && (m.tool != null || OmToolUi.canOpen(m))) card.addView(makeOpenPill(m))
         return card
     }
+
+    private fun removePlugin(m: OmPluginManifest) {
+        val uninstall = {
+            OmPluginManager.uninstall(this, m.id)
+            setResult(RESULT_OK)
+            render()
+        }
+        // Its program goes with it: hundreds of MB that nothing else would delete.
+        if (m.tool != null) OmToolUi.confirmRemove(this, m, uninstall)
+        else confirmRemove(m.name, if (OmPluginCode.hasService(m.code)) R.string.om_ext_remove_service_confirm else R.string.om_ext_remove_confirm, uninstall)
+    }
+
+    private fun stateOf(item: OmRegistryItem, installed: OmPluginManifest): OmStoreState =
+        OmStoreState.of(item.version, installed.version, isCodeReady(installed))
+
+    /** Whether the code it brings, if any, is the one of this version of the app. */
+    private fun isCodeReady(m: OmPluginManifest): Boolean =
+        m.code.isEmpty() || OmPluginCode.isReady(OmExtensionStorage.pluginDir(filesDir, m.id), m.code)
 
     /** What is left to do with the plugin's program: download it, open it, or see its packages. */
     private fun openLabel(m: OmPluginManifest): String = installing(m)?.let { percentLabel(it) } ?: getString(
@@ -859,6 +871,7 @@ open class OmStoreActivity : AppActivity() {
             val size = sizeText(item, installedPlugin?.manifest)
             val verified = if (item.sha256 != null) "SHA-256" else ""
             val metaText = listOfNotNull(
+                installedVer?.let { installedText(item, it) },
                 size.ifEmpty { null },
                 verified.ifEmpty { null }
             ).joinToString(" · ")
@@ -879,19 +892,19 @@ open class OmStoreActivity : AppActivity() {
             if (installedPlugin != null && installedPlugin.manifest.isConfigurable) {
                 row.addView(makeSettingsGearButton { showPluginSettingsDialog(installedPlugin) })
             }
-            val isUpdate = installedVer != null && UpdateChecker.isVersionNewer(item.version, installedVer)
-            val tool = installedPlugin?.manifest?.takeIf { (it.tool != null || OmToolUi.canOpen(it)) && !isUpdate }
+            val state = installedPlugin?.let { stateOf(item, it.manifest) } ?: OmStoreState.of(item.version, installedVer)
+            val tool = installedPlugin?.manifest?.takeIf { (it.tool != null || OmToolUi.canOpen(it)) && state == OmStoreState.INSTALLED }
             if (tool != null) {
                 row.addView(makePill(openLabel(tool), true) { openTool(tool) }.apply {
                     if (installing(tool) != null) installingPills[tool.id] = this
                     else if (!OmTools.isReady(this@OmStoreActivity, tool)) withIcon(R.drawable.om_store_install_24dp)
                 })
             } else {
-                row.addView(makePill(installLabel(item, installedVer), installedVer == null || isUpdate) {
+                row.addView(makePill(installLabel(state), state != OmStoreState.INSTALLED) {
                     confirmAndInstallRemoteItem(item)
                 }.apply {
-                    if (installedVer == null) withIcon(R.drawable.om_store_install_24dp)
-                    else if (isUpdate) withIcon(R.drawable.om_store_update_24dp)
+                    if (state == OmStoreState.UPDATE) withIcon(R.drawable.om_store_update_24dp)
+                    else if (state != OmStoreState.INSTALLED) withIcon(R.drawable.om_store_install_24dp)
                 })
             }
             card.addView(row)
@@ -909,19 +922,25 @@ open class OmStoreActivity : AppActivity() {
         else getString(R.string.om_ext_size_format, Formatter.formatShortFileSize(this, total.downloadBytes), uses)
     }
 
-    private fun installLabel(item: OmRegistryItem, installedVersion: String?): String = when {
-        installedVersion == null -> getString(R.string.install)
-        UpdateChecker.isVersionNewer(item.version, installedVersion) -> getString(R.string.om_ext_update)
-        else -> getString(R.string.om_ext_reinstall)
-    }
+    private fun installLabel(state: OmStoreState): String = getString(
+        when (state) {
+            OmStoreState.NOT_INSTALLED -> R.string.install
+            OmStoreState.UPDATE -> R.string.om_ext_update
+            OmStoreState.REPAIR, OmStoreState.INSTALLED -> R.string.om_ext_reinstall
+        }
+    )
+
+    /** Which one it has is only said when it is not the published one. */
+    private fun installedText(item: OmRegistryItem, installedVersion: String): String =
+        "✓ " + getString(R.string.om_ext_installed) + if (installedVersion != item.version) " v$installedVersion" else ""
 
     private fun showStoreItemDetailDialog(
         item: OmRegistryItem,
         installedPlugin: OmExtensionStorage.InstalledPluginRecord?,
         installedVersion: String?
     ) {
-        val tool = installedPlugin?.manifest
-            ?.takeIf { (it.tool != null || OmToolUi.canOpen(it)) && !UpdateChecker.isVersionNewer(item.version, it.version) }
+        val state = installedPlugin?.let { stateOf(item, it.manifest) } ?: OmStoreState.of(item.version, installedVersion)
+        val tool = installedPlugin?.manifest?.takeIf { (it.tool != null || OmToolUi.canOpen(it)) && state == OmStoreState.INSTALLED }
         val localIcon = installedPlugin?.takeIf { installedVersion == item.version }
             ?.let { OmPluginManager.localIconFile(this, it.manifest.id) }
         val perms = if (item.permissions.isEmpty()) getString(R.string.om_ext_no_permissions)
@@ -929,6 +948,7 @@ open class OmStoreActivity : AppActivity() {
         showDetailDialog(
             title = item.name,
             subtitle = "v${item.version} · ${item.displayCategory} · ${item.author}",
+            installedText = installedVersion?.let { installedText(item, it) },
             isVerified = isOfficial(item),
             credit = item.credit,
             description = item.localizedDescription,
@@ -940,7 +960,7 @@ open class OmStoreActivity : AppActivity() {
             screenshots = item.screenshots,
             isPlugin = item.isPlugin,
             settingsRecord = installedPlugin,
-            primaryLabel = if (tool != null) openLabel(tool) else installLabel(item, installedVersion),
+            primaryLabel = if (tool != null) openLabel(tool) else installLabel(state),
             onPrimary = { if (tool != null) openTool(tool) else confirmAndInstallRemoteItem(item) }
         )
     }
@@ -954,7 +974,8 @@ open class OmStoreActivity : AppActivity() {
         else m.permissions.joinToString("\n• ", prefix = "• ")
         // The published ones are the newest; the plugin's own are for one installed from a file.
         val shots = catalogItem?.screenshots.orEmpty().ifEmpty { m.screenshots }
-        val update = updateFor(m.id, true, m.version)
+        val state = catalogItem?.let { stateOf(it, m) }
+        val update = catalogItem?.takeIf { state == OmStoreState.UPDATE || state == OmStoreState.REPAIR }
         showDetailDialog(
             title = m.name,
             subtitle = "v${m.version} · ${m.category.ifBlank { "Plugins" }} · ${m.author}",
@@ -970,6 +991,7 @@ open class OmStoreActivity : AppActivity() {
             isPlugin = true,
             settingsRecord = rec,
             primaryLabel = when {
+                state == OmStoreState.REPAIR -> getString(R.string.om_ext_reinstall)
                 update != null -> getString(R.string.om_ext_update_to_format, update.version)
                 m.tool != null || OmToolUi.canOpen(m) -> openLabel(m)
                 m.isConfigurable -> getString(R.string.om_ext_plugin_settings)
@@ -1026,6 +1048,7 @@ open class OmStoreActivity : AppActivity() {
     private fun showDetailDialog(
         title: String,
         subtitle: String,
+        installedText: String? = null,
         isVerified: Boolean,
         credit: OmCredit?,
         description: String,
@@ -1070,12 +1093,21 @@ open class OmStoreActivity : AppActivity() {
             setTextColor(palette.accentColor)
             withVerified(isVerified)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (installedText != null) titleCol.addView(TextView(this).apply {
+            text = installedText
+            textSize = 12.5f
+            setTextColor(palette.textSecondary)
+        })
         header.addView(titleCol)
         // Not a third button of the dialog: they were stacked and the last one cut off.
         val gear = settingsRecord
             ?.takeIf { it.manifest.isConfigurable && primaryLabel != getString(R.string.om_ext_plugin_settings) }
             ?.let { makeSettingsGearButton {} }
         gear?.let { header.addView(it) }
+        // Here too: in the store there was no other way to see that it can be removed.
+        val remove = settingsRecord?.manifest?.takeUnless { OmBundledPlugins.isBundled(it.id) }
+            ?.let { manifest -> manifest to makeRemoveButton(manifest.name) {} }
+        remove?.let { header.addView(it.second) }
         body.addView(header)
         if (credit != null) {
             body.addView(makeCredit(credit))
@@ -1169,6 +1201,12 @@ open class OmStoreActivity : AppActivity() {
         gear?.setOnClickListener {
             dialog.dismiss()
             settingsRecord?.let { showPluginSettingsDialog(it) }
+        }
+        remove?.let { (manifest, button) ->
+            button.setOnClickListener {
+                dialog.dismiss()
+                removePlugin(manifest)
+            }
         }
     }
 
@@ -1491,8 +1529,10 @@ open class OmStoreActivity : AppActivity() {
         findCatalogItem(id, isPlugin)?.takeIf { UpdateChecker.isVersionNewer(it.version, installedVersion) }
 
     /** In a row of its own: next to the other buttons it left no room for the text. */
-    private fun makeUpdatePill(item: OmRegistryItem): TextView =
-        makePill(getString(R.string.om_ext_update_to_format, item.version), true) {
+    private fun makeUpdatePill(item: OmRegistryItem, state: OmStoreState = OmStoreState.UPDATE): TextView =
+        makePill(
+            if (state == OmStoreState.UPDATE) getString(R.string.om_ext_update_to_format, item.version) else installLabel(state), true
+        ) {
             confirmAndInstallRemoteItem(item)
         }.apply {
             // Together in the middle: an icon of the view itself would stay at the far left.
@@ -1570,11 +1610,12 @@ open class OmStoreActivity : AppActivity() {
         }
         val perms = if (item.permissions.isEmpty()) getString(R.string.om_ext_no_permissions)
         else item.permissions.joinToString("\n• ", prefix = "• ")
+        val action = installLabel(OmStoreState.of(item.version, installedVersion))
         val shaNote = if (item.sha256 != null) "\n\nSHA-256: ${item.sha256.take(16)}…" else ""
         MaterialAlertDialogBuilder(this)
             .setTitle(item.name)
             .setMessage(getString(R.string.om_ext_install_confirm_format, item.version, item.author, perms) + shaNote)
-            .setPositiveButton(installLabel(item, installedVersion)) { _, _ ->
+            .setPositiveButton(action) { _, _ ->
                 setBusy(true)
                 lifecycleScope.launch {
                     val result = OmStoreClient.downloadAndInstall(

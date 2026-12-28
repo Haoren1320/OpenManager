@@ -46,7 +46,7 @@ class McpServerTest {
     private val writer = client("writer", McpAccess.CHANGE)
     private var says = false
     private val outcomes = ArrayList<String>()
-    private val protocol = McpProtocol("1", "Help", tools, { _, _, _ -> says }) { client, tool, summary, outcome ->
+    private val protocol = McpProtocol("1", "Help", tools, McpDoc.ALL, { _, _, _ -> says }) { client, tool, summary, outcome ->
         outcomes += "${client.name} ${tool.name} $summary $outcome"
     }
     private val server = McpServer(protocol, { listOf(reader, writer) }, InetAddress.getByName("127.0.0.1"), 0).apply { start() }
@@ -167,6 +167,37 @@ class McpServerTest {
         assertEquals(1, ran)
         assertEquals(listOf("writer delete /x REFUSED", "writer delete /x DONE"), outcomes)
     }
+
+    @Test
+    fun `the documentation is read from the phone`() {
+        val uris = listOf(McpDoc.GUIDE, McpDoc.SKILL)
+        for (list in listOf(modern("resources/list"), post("""{"jsonrpc":"2.0","id":1,"method":"resources/list"}"""))) {
+            val all = list.result.getJSONArray("resources")
+            assertEquals(uris, (0 until all.length()).map { all.getJSONObject(it).getString("uri") })
+        }
+        assertTrue(modern("server/discover").result.getJSONObject("capabilities").has("resources"))
+        assertEquals(0, modern("resources/templates/list").result.getJSONArray("resourceTemplates").length())
+        for (uri in uris) {
+            val param = ""","uri":"$uri""""
+            val content = modern("resources/read", param, name = uri).result.getJSONArray("contents").getJSONObject(0)
+            assertEquals(uri, content.getString("uri"))
+            assertEquals("text/markdown", content.getString("mimeType"))
+            assertTrue(content.getString("text").length > 1000)
+            assertEquals(content.getString("text"), readOld(uri).result.getJSONArray("contents").getJSONObject(0).getString("text"))
+            // Both header and body, as with the tools.
+            assertEquals(McpProtocol.HEADER_MISMATCH, modern("resources/read", param, name = "other").code)
+            assertEquals(McpProtocol.HEADER_MISMATCH, modern("resources/read", param).code)
+            assertTrue(uri in McpService.INSTRUCTIONS)
+        }
+        for (other in listOf("openmanager://docs/other", "file:///sdcard/a.txt", "")) {
+            assertEquals(McpProtocol.INVALID_PARAMS, modern("resources/read", ""","uri":"$other"""", name = other).code)
+            assertEquals(McpProtocol.RESOURCE_NOT_FOUND, readOld(other).code)
+        }
+        assertEquals(McpProtocol.INVALID_PARAMS, post("""{"jsonrpc":"2.0","id":1,"method":"resources/read"}""").code)
+        assertEquals(401, post("""{"jsonrpc":"2.0","id":1,"method":"resources/list"}""", key = null).status)
+    }
+
+    private fun readOld(uri: String) = post("""{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"$uri"}}""")
 
     @Test
     fun `arguments are checked`() {

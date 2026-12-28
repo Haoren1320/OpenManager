@@ -18,7 +18,9 @@ internal enum class Texts(private vararg val texts: String) {
     TURN_ON("Turn on", "Encender", "开启", "Включить", "Ligar", "Nyalakan", "Bật"),
     TURN_OFF("Turn off", "Apagar", "关闭", "Выключить", "Desligar", "Matikan", "Tắt"),
     USE_NETWORK("Allow Wi-Fi", "Permitir Wi-Fi", "允许 Wi-Fi", "Разрешить Wi-Fi", "Permitir Wi-Fi", "Izinkan Wi-Fi", "Cho phép Wi-Fi"),
-    USE_USB("Only USB", "Solo USB", "仅 USB", "Только USB", "Só USB", "Hanya USB", "Chỉ USB"),
+    WHERE("Where it can be used from", "Desde dónde se puede usar", "可以从哪里使用", "Откуда можно подключаться", "De onde pode ser usado", "Dari mana bisa digunakan", "Có thể dùng từ đâu"),
+    USB_TITLE("This phone and USB", "Este teléfono y USB", "本机和 USB", "Этот телефон и USB", "Este telefone e USB", "Ponsel ini dan USB", "Điện thoại này và USB"),
+    WIFI_TITLE("Also my Wi-Fi", "También mi Wi-Fi", "还包括我的 Wi-Fi", "Также моя сеть Wi-Fi", "Também o meu Wi-Fi", "Juga Wi-Fi saya", "Cả Wi-Fi của tôi"),
     NETWORK_WARNING("Any device of your network will be able to reach it, but nothing works without a key. The connection is not encrypted: do it only in your own network, not in a public one.", "Cualquier dispositivo de tu red podrá llegar a él, aunque sin una clave no funciona nada. La conexión no va cifrada: hazlo solo en tu propia red, no en una pública.", "你网络中的任何设备都能访问它，但没有密钥什么也做不了。连接未加密：只在自己的网络中使用，不要在公共网络中使用。", "Любое устройство вашей сети сможет к нему обратиться, но без ключа ничего не работает. Соединение не шифруется: только в своей сети, не в общественной.", "Qualquer dispositivo da sua rede poderá alcançá-lo, mas sem uma chave nada funciona. A conexão não é criptografada: use só na sua própria rede, não em uma pública.", "Perangkat apa pun di jaringan Anda dapat menjangkaunya, tetapi tanpa kunci tidak ada yang berfungsi. Koneksi tidak dienkripsi: hanya di jaringan Anda sendiri, bukan jaringan publik.", "Mọi thiết bị trong mạng của bạn có thể truy cập, nhưng không có khóa thì không làm được gì. Kết nối không được mã hóa: chỉ dùng trong mạng của bạn, không dùng mạng công cộng."),
     PORT_BUSY("Another app is using the port %s", "Otra app está usando el puerto %s", "其他应用正在使用端口 %s", "Порт %s занят другим приложением", "Outro app está usando a porta %s", "Aplikasi lain sedang memakai port %s", "Ứng dụng khác đang dùng cổng %s"),
     LISTENING("AI assistants can connect: %s", "Los asistentes de IA pueden conectarse: %s", "AI 助手可以连接：%s", "ИИ-ассистенты могут подключаться: %s", "Assistentes de IA podem se conectar: %s", "Asisten AI dapat terhubung: %s", "Trợ lý AI có thể kết nối: %s"),
@@ -29,15 +31,19 @@ internal enum class Texts(private vararg val texts: String) {
     REMOVE("Remove", "Quitar", "移除", "Удалить", "Remover", "Hapus", "Gỡ bỏ"),
     REMOVE_ASK("Its key stops working at once.", "Su clave deja de funcionar al momento.", "它的密钥会立即失效。", "Его ключ сразу перестанет работать.", "A chave dele para de funcionar na hora.", "Kuncinya langsung tidak berlaku.", "Khóa của nó sẽ ngừng hoạt động ngay."),
     NAME("Name", "Nombre", "名称", "Имя", "Nome", "Nama", "Tên"),
-    TOUCH_TO_CHANGE("Touch each one to change it", "Toca cada uno para cambiarlo", "点按每一项即可更改", "Нажмите, чтобы изменить", "Toque em cada um para mudar", "Ketuk masing-masing untuk mengubahnya", "Chạm từng mục để thay đổi"),
+    CAN("What it can do", "Qué puede hacer", "它能做什么", "Что ему можно", "O que pode fazer", "Yang boleh dilakukan", "Được phép làm gì"),
+    SAFETY("Safety", "Seguridad", "安全", "Безопасность", "Segurança", "Keamanan", "An toàn"),
     ROOT("It can use root and Shizuku", "Puede usar root y Shizuku", "可以使用 root 和 Shizuku", "Может использовать root и Shizuku", "Pode usar root e Shizuku", "Boleh memakai root dan Shizuku", "Được dùng root và Shizuku"),
+    ROOT_D("Only if this phone has one of them. With it, it reaches what Android protects.", "Solo si este teléfono tiene alguno. Con él llega a lo que Android protege.", "仅当此手机具备其中之一时有效。启用后可访问受 Android 保护的内容。", "Только если они есть на телефоне. С ними доступно то, что защищает Android.", "Só se este telefone tiver um deles. Com ele, alcança o que o Android protege.", "Hanya jika ponsel ini memilikinya. Dengannya, bagian yang dilindungi Android dapat dijangkau.", "Chỉ khi điện thoại này có. Nhờ đó truy cập được những gì Android bảo vệ."),
     ASKS("Ask me before deleting, installing or running commands", "Preguntarme antes de borrar, instalar o ejecutar comandos", "删除、安装或运行命令前先询问我", "Спрашивать меня перед удалением, установкой или запуском команд", "Perguntar antes de apagar, instalar ou executar comandos", "Tanya saya sebelum menghapus, memasang, atau menjalankan perintah", "Hỏi tôi trước khi xóa, cài đặt hoặc chạy lệnh"),
+    ASKS_D("Recommended. Without it nothing is asked, and what is deleted does not come back.", "Recomendado. Sin esto no se pregunta nada, y lo que se borre no se recupera.", "建议开启。关闭后不再询问，删除的内容无法恢复。", "Рекомендуется. Иначе вопросов не будет, а удалённое не вернуть.", "Recomendado. Sem isso nada é perguntado, e o que for apagado não volta.", "Disarankan. Tanpa ini tidak ada pertanyaan, dan yang dihapus tidak dapat kembali.", "Nên bật. Nếu tắt sẽ không hỏi gì, và những gì đã xóa không khôi phục được."),
     WITH_ROOT("With root and Shizuku", "Con root y Shizuku", "使用 root 和 Shizuku", "С root и Shizuku", "Com root e Shizuku", "Dengan root dan Shizuku", "Với root và Shizuku"),
     WITHOUT_ASKING("Does not ask before deleting", "No pregunta antes de borrar", "删除前不询问", "Не спрашивает перед удалением", "Não pergunta antes de apagar", "Tidak bertanya sebelum menghapus", "Không hỏi trước khi xóa"),
     NOTHING("It can do nothing", "No puede hacer nada", "没有任何权限", "Ничего не может", "Não pode fazer nada", "Tidak dapat melakukan apa pun", "Không được làm gì"),
     NONE("No", "No", "否", "Нет", "Não", "Tidak", "Không"),
     READ("Only see", "Solo ver", "仅查看", "Только просмотр", "Só ver", "Hanya melihat", "Chỉ xem"),
     CHANGE("See and change", "Ver y cambiar", "查看和更改", "Просмотр и изменение", "Ver e mudar", "Melihat dan mengubah", "Xem và thay đổi"),
+    ALLOW("Allow", "Permitir", "允许", "Разрешить", "Permitir", "Izinkan", "Cho phép"),
     FILES("Files", "Archivos", "文件", "Файлы", "Arquivos", "Berkas", "Tệp"),
     FILES_D("Of the phone and inside archives", "Del teléfono y dentro de comprimidos", "手机中和压缩包内的文件", "На телефоне и внутри архивов", "Do telefone e dentro de compactados", "Di ponsel dan di dalam arsip", "Trên điện thoại và trong tệp nén"),
     APPS("Apps", "Apps", "应用", "Приложения", "Apps", "Aplikasi", "Ứng dụng"),
@@ -54,6 +60,8 @@ internal enum class Texts(private vararg val texts: String) {
     NETWORK_D("Your SFTP, FTP, SMB and WebDAV; it does not see their passwords", "Tus SFTP, FTP, SMB y WebDAV; no ve sus contraseñas", "你的 SFTP、FTP、SMB 和 WebDAV；看不到密码", "Ваши SFTP, FTP, SMB и WebDAV; пароли не видны", "Seus SFTP, FTP, SMB e WebDAV; não vê as senhas", "SFTP, FTP, SMB, dan WebDAV Anda; kata sandinya tidak terlihat", "SFTP, FTP, SMB và WebDAV của bạn; không thấy mật khẩu"),
     KERNEL("Activity of the apps", "Actividad de las apps", "应用活动", "Активность приложений", "Atividade dos apps", "Aktivitas aplikasi", "Hoạt động của ứng dụng"),
     KERNEL_D("What an app does, seen from the kernel (needs root)", "Lo que hace una app, visto desde el kernel (necesita root)", "从内核查看应用的行为（需要 root）", "Что делает приложение, взгляд из ядра (нужен root)", "O que um app faz, visto do kernel (precisa de root)", "Yang dilakukan aplikasi, dilihat dari kernel (perlu root)", "Ứng dụng làm gì, nhìn từ kernel (cần root)"),
+    MEMORY("Memory of the apps", "Memoria de las apps", "应用内存", "Память приложений", "Memória dos apps", "Memori aplikasi", "Bộ nhớ của ứng dụng"),
+    MEMORY_D("What an app has in memory, also what you type in it. It cannot change it (needs root)", "Lo que una app tiene en memoria, también lo que escribes en ella. No puede cambiarlo (necesita root)", "应用内存中的内容，包括你在其中输入的内容。无法更改（需要 root）", "Что приложение держит в памяти, включая введённое вами. Изменить нельзя (нужен root)", "O que um app tem na memória, inclusive o que você digita nele. Não pode mudar (precisa de root)", "Isi memori aplikasi, termasuk yang Anda ketik di dalamnya. Tidak dapat mengubahnya (perlu root)", "Những gì ứng dụng có trong bộ nhớ, cả những gì bạn nhập vào. Không thể thay đổi (cần root)"),
     CONNECT("Connect it", "Conéctalo", "连接", "Подключение", "Conecte-o", "Hubungkan", "Kết nối"),
     KEY_ONCE("Copy it now: the key is not kept in the phone and is not shown again. Whoever has it can do what you have allowed.", "Cópialo ahora: la clave no se guarda en el teléfono y no se vuelve a mostrar. Quien la tenga puede hacer lo que has permitido.", "请立即复制：密钥不会保存在手机上，也不会再次显示。拥有它的人可以做你允许的事情。", "Скопируйте сейчас: ключ не хранится в телефоне и больше не будет показан. Тот, у кого он есть, может всё, что вы разрешили.", "Copie agora: a chave não fica guardada no telefone e não é mostrada de novo. Quem a tiver pode fazer o que você permitiu.", "Salin sekarang: kunci tidak disimpan di ponsel dan tidak ditampilkan lagi. Siapa pun yang memilikinya dapat melakukan yang Anda izinkan.", "Sao chép ngay: khóa không được lưu trên điện thoại và không hiện lại. Ai có khóa đều làm được những gì bạn cho phép."),
     USB_HOW("From a computer by USB, run this first:\n%s", "Desde un ordenador por USB, ejecuta antes:\n%s", "通过 USB 从电脑连接时，请先运行：\n%s", "С компьютера по USB сначала выполните:\n%s", "De um computador por USB, execute antes:\n%s", "Dari komputer lewat USB, jalankan ini dulu:\n%s", "Từ máy tính qua USB, hãy chạy lệnh này trước:\n%s"),
@@ -64,7 +72,7 @@ internal enum class Texts(private vararg val texts: String) {
     DONE("What they have done", "Lo que han hecho", "它们做过的事", "Что они сделали", "O que fizeram", "Yang telah mereka lakukan", "Những gì chúng đã làm"),
     FAILED("failed", "falló", "失败", "ошибка", "falhou", "gagal", "thất bại"),
     REFUSED("not allowed", "no permitido", "未允许", "не разрешено", "não permitido", "tidak diizinkan", "không cho phép"),
-    REFRESH("Refresh", "Actualizar", "刷新", "Обновить", "Atualizar", "Segarkan", "Làm mới"),
+    REFRESH("Refresh", "Recargar", "刷新", "Обновить список", "Recarregar", "Segarkan", "Làm mới"),
     CLEAR("Clear", "Borrar", "清除", "Очистить", "Limpar", "Bersihkan", "Xóa"),
     WANTS("%1\$s wants to: %2\$s", "%1\$s quiere: %2\$s", "%1\$s 想要：%2\$s", "%1\$s хочет: %2\$s", "%1\$s quer: %2\$s", "%1\$s ingin: %2\$s", "%1\$s muốn: %2\$s"),
     ALLOW_15("Allow 15 min", "Permitir 15 min", "允许 15 分钟", "На 15 мин", "Permitir 15 min", "Izinkan 15 mnt", "Cho phép 15 phút"),
@@ -84,6 +92,8 @@ internal enum class Texts(private vararg val texts: String) {
     }
 
     internal val count: Int get() = texts.size
+
+    internal fun isIn(language: String): String = texts[LANGUAGES.indexOf(language)]
 
     companion object {
         internal val LANGUAGES = listOf("en", "es", "zh", "ru", "pt", "in", "vi")

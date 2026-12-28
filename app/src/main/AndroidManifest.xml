@@ -45,6 +45,10 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Optional, granted with `adb shell pm grant`: the settings database without root or Shizuku. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <!-- Reading documents aloud: the installed speech engines (text-to-speech services). -->
@@ -529,6 +533,13 @@
             android:name="me.zhanghai.android.files.appmanager.watch.AppWatchActivity"
             android:exported="false"
             android:label="@string/om_watch_title"
+            android:theme="@style/Theme.MaterialFiles"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name="me.zhanghai.android.files.appmanager.memory.AppMemoryActivity"
+            android:exported="false"
+            android:label="@string/om_mem_title"
             android:theme="@style/Theme.MaterialFiles"
             android:windowSoftInputMode="adjustResize" />
 

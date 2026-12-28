@@ -15,6 +15,8 @@ class McpTextsTest {
         for (text in Texts.entries) assertEquals(text.name, Texts.LANGUAGES.size, text.count)
         for (group in McpGroup.entries) assertTrue(Texts.of(group).get() != Texts.detailOf(group).get())
         for (access in McpAccess.entries) Texts.of(access)
+        // Next to an update of the plugin, a button to read the list again cannot say the same.
+        for (text in Texts.entries) assertTrue(text.name, text.isIn("es") != "Actualizar" && text.isIn("pt") != "Atualizar")
     }
 
     @Test

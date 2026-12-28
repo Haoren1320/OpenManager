@@ -18,6 +18,7 @@
     <string name="om_ext_apply">Apply</string>
     <string name="om_ext_update">Update</string>
     <string name="om_ext_reinstall">Reinstall</string>
+    <string name="om_ext_installed">Installed</string>
     <string name="om_ext_theme_applied_ms">Applied %1$s in %2$d ms</string>
     <string name="om_ext_theme_reset_ms">Theme reset in %1$d ms</string>
     <string name="om_ext_theme_icons_format">%1$s · %2$d custom icons</string>
@@ -67,7 +68,7 @@
     <string name="om_tool_ready_format">%1$s %2$s is ready</string>
     <string name="om_tool_failed">It could not be installed</string>
     <string name="om_tool_background">In background</string>
-    <string name="om_plugin_code_outdated">This plugin is not the one this version of OpenManager works with: update it in the store.</string>
+    <string name="om_plugin_code_outdated">This plugin is not the one this version of OpenManager works with: update or reinstall it in the store.</string>
     <string name="om_plugin_code_android_7">It needs Android 7 or later.</string>
     <string name="om_tool_unsupported">It needs a 64-bit phone (arm64) with Android 7 or later.</string>
     <string name="om_tool_first_time_format">%1$s will be downloaded from its official site (about %2$d MB). It works without root and without Termux.</string>
@@ -112,6 +113,7 @@
     <string name="om_ext_verified">Verified by OpenManager</string>
     <string name="om_ext_credit_format">Made with %1$s, by %2$s</string>
     <string name="om_ext_remove_confirm">Remove it from OpenManager?</string>
+    <string name="om_ext_remove_service_confirm">Remove it from OpenManager? It stops at once, and the assistants you added lose their keys and permissions.</string>
     <string name="om_proxy_title">Check proxies</string>
     <string name="om_proxy_website">Website to check</string>
     <string name="om_proxy_list">Proxies, one per line</string>

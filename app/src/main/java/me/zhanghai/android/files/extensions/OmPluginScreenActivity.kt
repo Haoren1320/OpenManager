@@ -66,6 +66,11 @@ class OmPluginScreenActivity : OmToolScreen() {
 
     override fun onResume() {
         super.onResume()
+        // Removed meanwhile from the store: what is on the screen no longer exists.
+        if (OmPluginManager.installedPlugins().none { it.manifest.id == intent.getStringExtra(EXTRA_PLUGIN) }) {
+            finish()
+            return
+        }
         OmPluginPrompter.attach(this)
     }
 
@@ -140,6 +145,8 @@ class OmPluginScreenActivity : OmToolScreen() {
             }
             add(row)
         }
+
+        override fun view(view: View) = add(view)
 
         override fun busy(label: String) {
             val row = LinearLayout(this@OmPluginScreenActivity)

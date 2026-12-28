@@ -28,7 +28,7 @@
             android:background="#151515"
             app:navigationIcon="@drawable/arrow_back_icon_white_24dp"
             app:navigationIconTint="@android:color/white"
-            app:popupTheme="@style/ThemeOverlay.MaterialComponents.Dark"
+            app:popupTheme="@style/ThemeOverlay.OpenManager.DarkPopup"
             app:subtitleTextColor="#A0A0A0"
             app:titleTextColor="#FFFFFF" />
 

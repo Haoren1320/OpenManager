@@ -8,7 +8,7 @@
     <string name="om_ext_search_hint">Поиск плагинов или тем…</string>
     <string name="om_ext_import_file">Импортировать .omplugin / .omtheme…</string>
     <string name="om_ext_add_repo">Добавить репозиторий GitHub</string>
-    <string name="om_ext_refresh">Обновить</string>
+    <string name="om_ext_refresh">Обновить список</string>
     <string name="om_ext_section_plugins">ПЛАГИНЫ (%1$d)</string>
     <string name="om_ext_section_themes">ТЕМЫ (%1$d)</string>
     <string name="om_ext_no_plugins">Плагины не установлены. Откройте магазин или импортируйте файл .omplugin.</string>
@@ -18,6 +18,7 @@
     <string name="om_ext_apply">Применить</string>
     <string name="om_ext_update">Обновить</string>
     <string name="om_ext_reinstall">Переустановить</string>
+    <string name="om_ext_installed">Установлен</string>
     <string name="om_ext_theme_applied_ms">%1$s применена за %2$d ms</string>
     <string name="om_ext_theme_reset_ms">Тема сброшена за %1$d ms</string>
     <string name="om_ext_theme_icons_format">%1$s · %2$d значков</string>
@@ -67,7 +68,7 @@
     <string name="om_tool_ready_format">%1$s %2$s готов</string>
     <string name="om_tool_failed">Не удалось установить</string>
     <string name="om_tool_background">В фоне</string>
-    <string name="om_plugin_code_outdated">Этот плагин не подходит к этой версии OpenManager: обновите его в магазине.</string>
+    <string name="om_plugin_code_outdated">Этот плагин не подходит к этой версии OpenManager: обновите или переустановите его в магазине.</string>
     <string name="om_plugin_code_android_7">Нужен Android 7 или новее.</string>
     <string name="om_tool_unsupported">Нужен 64-битный телефон (arm64) с Android 7 или новее.</string>
     <string name="om_tool_first_time_format">%1$s будет загружен с официального сайта (около %2$d МБ). Работает без root и без Termux.</string>
@@ -112,6 +113,7 @@
     <string name="om_ext_verified">Проверено OpenManager</string>
     <string name="om_ext_credit_format">На основе %1$s от %2$s</string>
     <string name="om_ext_remove_confirm">Удалить из OpenManager?</string>
+    <string name="om_ext_remove_service_confirm">Удалить из OpenManager? Он сразу остановится, а добавленные ассистенты потеряют ключи и разрешения.</string>
     <string name="om_proxy_title">Проверка прокси</string>
     <string name="om_proxy_website">Проверяемый сайт</string>
     <string name="om_proxy_list">Прокси, по одному в строке</string>
