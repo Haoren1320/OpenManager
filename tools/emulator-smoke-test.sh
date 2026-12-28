@@ -89,11 +89,6 @@ adb shell screencap -p /data/local/tmp/01_file_explorer_main.png
 adb pull /data/local/tmp/01_file_explorer_main.png screenshots/01_file_explorer_main.png || true
 measure_section_perf "Files Explorer (Modo Oscuro)"
 
-if ! bash tools/editor-copy-test.sh; then
-    adb logcat -d > emulator-logcat.log
-    exit 1
-fi
-
 # Helper function to launch a screen fresh via am start, wait for layout, capture, and pull
 capture_screen() {
     local cmd="$1"

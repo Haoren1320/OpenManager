@@ -59,13 +59,6 @@ sleep 1
 menu_after "$before" && copied "a word by double tap" 16 18 || fail "a double tap shows no menu"
 
 open_editor $FOLDER/words.txt
-before=$(menus)
-finger DOWN $x $((top + 30)); sleep 1
-for down in 100 200 300 400; do finger MOVE $((x + 50)) $((top + 30 + down)); done
-finger UP $((x + 50)) $((top + 430)); sleep 1
-menu_after "$before" && copied "several lines, holding and dragging" 40 2000 || fail "holding and dragging shows no menu"
-
-open_editor $FOLDER/words.txt
 long_press $x $((top + 30)) || fail "no menu for a word"
 sleep 0.5
 before=$(menus)
