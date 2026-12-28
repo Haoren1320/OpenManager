@@ -19,6 +19,7 @@ import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.FileItem
+import me.zhanghai.android.files.filelist.ScriptFileAccess
 import me.zhanghai.android.files.filelist.ScriptRunnerHelper
 import me.zhanghai.android.files.filelist.name
 import me.zhanghai.android.files.fileproperties.FilePropertiesTabFragment
@@ -131,10 +132,7 @@ class FilePropertiesScriptTabFragment : FilePropertiesTabFragment() {
                 addItemView(R.string.script_audit_title, auditSummary) {
                     activity?.let { act ->
                         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                            val content = runCatching {
-                                val bytes = java8.nio.file.Files.readAllBytes(args.path)
-                                String(bytes, StandardCharsets.UTF_8)
-                            }.getOrDefault("")
+                            val content = ScriptFileAccess.head(args.path)?.let { String(it.bytes, StandardCharsets.UTF_8) }.orEmpty()
                             withContext(Dispatchers.Main) {
                                 if (!isUiAlive || !act.isUiAlive) return@withContext
                                 ScriptRunnerHelper.showScriptAuditDetailsDialog(
@@ -143,7 +141,7 @@ class FilePropertiesScriptTabFragment : FilePropertiesTabFragment() {
                                     auditReport,
                                     content,
                                     onExecuteDirect = {
-                                        ScriptRunnerHelper.showScriptActionDialog(act, args.path)
+                                        ScriptRunnerHelper.showScriptActionDialog(act, args.path, fromProperties = true)
                                     }
                                 )
                             }
@@ -158,7 +156,7 @@ class FilePropertiesScriptTabFragment : FilePropertiesTabFragment() {
                 getString(R.string.file_properties_script_action_execute_desc)
             ) {
                 activity?.let { act ->
-                    ScriptRunnerHelper.showScriptActionDialog(act, args.path)
+                    ScriptRunnerHelper.showScriptActionDialog(act, args.path, fromProperties = true)
                 }
             }
 

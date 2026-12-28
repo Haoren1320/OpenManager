@@ -1989,6 +1989,8 @@
     <string name="om_script_runner_lines_utf8_format">%1$d строк · UTF-8</string>
     <string name="om_script_runner_script_safe">🛡️ Безопасный скрипт (0 предупреждений)  ℹ</string>
     <string name="om_script_runner_script_warnings_format">⚠️ Обнаружено предупреждений: %1$d  ℹ</string>
+    <string name="om_script_runner_audit_partial_format">Проверен только первый %1$s · Предупреждений: %2$d  ℹ</string>
+    <string name="om_script_runner_audit_unavailable">⚠️ Не удалось прочитать этот скрипт для проверки</string>
     <string name="om_script_runner_crlf_tap_convert">CRLF (Windows) · нажмите, чтобы преобразовать в LF</string>
     <string name="om_script_runner_crlf_auto_converted">Формат CRLF автоматически преобразован в Unix (LF)</string>
     <string name="om_script_runner_archive_cannot_run">Нельзя запустить скрипт прямо внутри сжатого архива. Сначала распакуйте его.</string>

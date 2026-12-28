@@ -50,6 +50,7 @@ import me.zhanghai.android.files.file.asFileSize
 import me.zhanghai.android.files.file.fileSize
 import me.zhanghai.android.files.file.isText
 import me.zhanghai.android.files.filelist.FileIconHelper
+import me.zhanghai.android.files.filelist.ScriptFileAccess
 import me.zhanghai.android.files.filelist.ScriptRunnerHelper
 import me.zhanghai.android.files.filelist.extension
 import me.zhanghai.android.files.filelist.getMimeTypeName
@@ -75,9 +76,7 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
 import me.zhanghai.android.files.util.viewModels
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
-import java.io.BufferedReader
 import java.io.IOException
-import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -441,13 +440,11 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
                             lines = summary.lineCount
                             hasCrlf = summary.hasCrlf
                         }
-                        path.newInputStream().use { s ->
-                            BufferedReader(InputStreamReader(s, StandardCharsets.UTF_8)).use { r ->
-                                val first = r.readLine()
-                                if (first != null && first.startsWith("#!")) {
-                                    shebang = first.trim()
-                                }
-                            }
+                        // A first line can be the whole file: only its beginning is read.
+                        val first = ScriptFileAccess.head(path, 1024)
+                            ?.let { String(it.bytes, StandardCharsets.UTF_8).substringBefore('\n').trim() }
+                        if (first != null && first.startsWith("#!")) {
+                            shebang = first
                         }
                     } catch (_: Throwable) {}
                     withContext(Dispatchers.Main) {
@@ -638,7 +635,7 @@ class FilePropertiesDialogFragment : AppCompatDialogFragment() {
                 val act = activity
                 dialog.dismissSafely()
                 if (act != null) {
-                    ScriptRunnerHelper.showScriptActionDialog(act, file)
+                    ScriptRunnerHelper.showScriptActionDialog(act, file, fromProperties = true)
                 }
             }
         } else if (isEditableText) {

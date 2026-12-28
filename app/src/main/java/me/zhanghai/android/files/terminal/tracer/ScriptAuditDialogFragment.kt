@@ -291,7 +291,8 @@ class ScriptAuditDialogFragment : BottomSheetDialogFragment() {
         val summary = view.findViewById<TextView>(R.id.staticSummary)
         val header = view.findViewById<View>(R.id.staticHeader)
         val file = scriptPath.takeIf { it.isNotEmpty() }?.let { File(it) }
-        if (file == null || !file.isFile || !file.canRead()) {
+        // Not file.canRead(): a script in a folder of root is read through the file provider.
+        if (file == null) {
             summary.setText(R.string.om_audit2_static_none)
             header.isEnabled = false
             return
@@ -304,8 +305,8 @@ class ScriptAuditDialogFragment : BottomSheetDialogFragment() {
                     if (ScriptRunnerHelper.isElfBinary(path)) {
                         ElfInspector.inspect(path).toScriptAuditReport() to ""
                     } else {
-                        val text = file.readText()
-                        ScriptRunnerHelper.auditScriptText(text, file.absolutePath) to text
+                        val analysis = ScriptRunnerHelper.analyzeScript(path)
+                        analysis.report?.let { it to analysis.content }
                     }
                 }.getOrNull()
             }

@@ -80,6 +80,18 @@
             android:stretchColumns="1" />
     </androidx.core.widget.NestedScrollView>
 
+    <!-- Only when a script or a binary is about to run, on a device with root -->
+    <CheckBox
+        android:id="@+id/checkPropRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:minHeight="48dp"
+        android:paddingStart="8dp"
+        android:text="@string/script_pref_root_privileges"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
     <!-- Bottom Buttons Bar (APK Info Style: Action1, Action2 ... Action3, Action4) -->
     <LinearLayout
         android:id="@+id/layoutBottomActions"

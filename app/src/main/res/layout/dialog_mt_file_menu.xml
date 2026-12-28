@@ -449,7 +449,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Row 6: Pin a folder to the top of its list  |  Compare the two selected files -->
+        <!-- Row 6: Pin a folder to the top of its list  |  Permissions of one file, or Compare with several selected -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -479,6 +479,33 @@
                     android:layout_height="wrap_content"
                     android:paddingStart="12dp"
                     android:text="@string/om_action_pin_folder"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btnPermissions"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/lock_icon_white_24dp"
+                    app:tint="#E0E0E0" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="12dp"
+                    android:text="@string/om_tool_permissions"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp" />
             </LinearLayout>

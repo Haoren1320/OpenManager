@@ -147,6 +147,52 @@ capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.f
 capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG script_dialog" \
     "12_script_action_dialog.png" "Script Action Dialog"
 
+# 12b. Run a script as in reports #1248-#1252: menu of the file > Properties > EXECUTE > EXECUTE
+tap_text() {
+    timeout 40 adb shell uiautomator dump /sdcard/om_ui.xml >/dev/null 2>&1 || true
+    local pos
+    pos=$(timeout 20 adb shell cat /sdcard/om_ui.xml 2>/dev/null | python3 -c '
+import re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    text = re.search(r" text=\"([^\"]*)\"", node).group(1)
+    if text.lower() == sys.argv[1].lower():
+        a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node).groups())
+        print((a + c) // 2, (b + d) // 2)
+        break
+' "$1") || true
+    [ -n "$pos" ] || { echo "\"$1\" is not on the screen"; return 1; }
+    adb shell input tap $pos
+    sleep 3
+}
+adb shell "printf '#!/system/bin/sh\necho ran > /sdcard/om_script_ran.txt\n' > /sdcard/om_run.sh"
+SCRIPT_RAN=""
+for attempt in 1 2 3; do
+    adb shell rm -f /sdcard/om_script_ran.txt
+    capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG file_menu --es DEMO_FILE /sdcard/om_run.sh" \
+        "12b_script_file_menu.png" "Menu of a Script"
+    tap_text "Permissions" || continue
+    adb shell screencap -p /data/local/tmp/12c_menu_permissions.png
+    adb pull /data/local/tmp/12c_menu_permissions.png screenshots/ || true
+    adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG file_menu --es DEMO_FILE /sdcard/om_run.sh; sleep 3
+    tap_text "Properties" || continue
+    tap_text "EXECUTE" || continue
+    adb shell screencap -p /data/local/tmp/12d_script_run_from_properties.png
+    adb pull /data/local/tmp/12d_script_run_from_properties.png screenshots/ || true
+    tap_text "EXECUTE" || continue
+    sleep 4
+    adb shell screencap -p /data/local/tmp/12e_script_ran.png
+    adb pull /data/local/tmp/12e_script_ran.png screenshots/ || true
+    SCRIPT_RAN=$(adb shell cat /sdcard/om_script_ran.txt 2>/dev/null | tr -d '\r')
+    [ "$SCRIPT_RAN" = "ran" ] && break
+done
+if [ "$SCRIPT_RAN" != "ran" ]; then
+    echo "ERROR: the script did not run from its Properties!"
+    adb logcat -d > emulator-logcat.log
+    exit 1
+fi
+echo ">>> The script ran from its Properties"
+adb shell rm -f /sdcard/om_script_ran.txt /sdcard/om_run.sh /sdcard/om_ui.xml
+
 # 13. MT Manager Permissions Dialog (Checkboxes + Octal 777 + Presets)
 capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG permissions_dialog" \
     "13_mt_permissions_dialog.png" "MT Manager Permissions Dialog"

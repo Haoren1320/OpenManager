@@ -28,7 +28,7 @@ class RemoteSeekableByteChannel : ForceableChannel, SeekableByteChannel, Parcela
     @Throws(IOException::class)
     override fun read(destination: ByteBuffer): Int =
         if (remoteChannel != null) {
-            val destinationBytes = ByteArray(destination.remaining())
+            val destinationBytes = ByteArray(remoteTransferSize(destination.remaining()))
             val size = remoteChannel.call { exception -> read(destinationBytes, exception) }
             if (size > 0) {
                 destination.put(destinationBytes, 0, size)
@@ -41,13 +41,18 @@ class RemoteSeekableByteChannel : ForceableChannel, SeekableByteChannel, Parcela
     @Throws(IOException::class)
     override fun write(source: ByteBuffer): Int =
         if (remoteChannel != null) {
-            val oldPosition = source.position()
-            val sourceBytes = ByteArray(source.remaining())
-            source.get(sourceBytes)
-            source.position(oldPosition)
-            val size = remoteChannel.call { exception -> write(sourceBytes, exception) }
-            source.position(oldPosition + size)
-            size
+            // All of it, as a local file does, in as many transactions as it takes.
+            var written = 0
+            do {
+                val oldPosition = source.position()
+                val sourceBytes = ByteArray(remoteTransferSize(source.remaining()))
+                source.get(sourceBytes)
+                source.position(oldPosition)
+                val size = remoteChannel.call { exception -> write(sourceBytes, exception) }
+                source.position(oldPosition + size)
+                written += size
+            } while (size > 0 && source.hasRemaining())
+            written
         } else {
             localChannel!!.write(source)
         }

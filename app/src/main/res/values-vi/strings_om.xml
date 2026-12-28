@@ -1986,6 +1986,8 @@
     <string name="om_script_runner_lines_utf8_format">%1$d dòng · UTF-8</string>
     <string name="om_script_runner_script_safe">🛡️ Script an toàn (0 cảnh báo)  ℹ</string>
     <string name="om_script_runner_script_warnings_format">⚠️ Phát hiện %1$d cảnh báo  ℹ</string>
+    <string name="om_script_runner_audit_partial_format">Chỉ kiểm tra %1$s đầu tiên · Cảnh báo: %2$d  ℹ</string>
+    <string name="om_script_runner_audit_unavailable">⚠️ Không thể đọc script này để kiểm tra</string>
     <string name="om_script_runner_crlf_tap_convert">CRLF (Windows) · chạm để chuyển sang LF</string>
     <string name="om_script_runner_crlf_auto_converted">Đã tự chuyển định dạng CRLF sang Unix (LF)</string>
     <string name="om_script_runner_archive_cannot_run">Không thể chạy script ngay trong tệp nén. Hãy giải nén trước.</string>

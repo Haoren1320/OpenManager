@@ -1987,6 +1987,8 @@
     <string name="om_script_runner_lines_utf8_format">%1$d linhas · UTF-8</string>
     <string name="om_script_runner_script_safe">🛡️ Script seguro (0 avisos)  ℹ</string>
     <string name="om_script_runner_script_warnings_format">⚠️ %1$d avisos detectados  ℹ</string>
+    <string name="om_script_runner_audit_partial_format">Só o primeiro %1$s foi verificado · Avisos: %2$d  ℹ</string>
+    <string name="om_script_runner_audit_unavailable">⚠️ Não foi possível ler este script para verificá-lo</string>
     <string name="om_script_runner_crlf_tap_convert">CRLF (Windows) · toque para converter em LF</string>
     <string name="om_script_runner_crlf_auto_converted">Formato CRLF convertido automaticamente para Unix (LF)</string>
     <string name="om_script_runner_archive_cannot_run">Não é possível executar um script dentro de um arquivo compactado. Extraia-o primeiro.</string>
