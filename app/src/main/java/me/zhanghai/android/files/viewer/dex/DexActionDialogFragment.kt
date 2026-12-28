@@ -106,7 +106,7 @@ class DexActionDialogFragment : AppCompatDialogFragment() {
             .setView(binding.root)
             .create()
 
-        fun launchEditorWithOptionalMultiSelect(initialTab: Int) {
+        fun launchWithOptionalMultiSelect(newIntent: (FragmentActivity) -> Intent) {
             val hostActivity = activity as? FragmentActivity
             dialog.dismiss()
             if (hostActivity == null) return
@@ -117,9 +117,13 @@ class DexActionDialogFragment : AppCompatDialogFragment() {
                     withContext(Dispatchers.IO) { findSiblingDexPaths(path) }
                 }
                 if (hostActivity.isUiAlive) {
-                    openDexEditor(hostActivity, path, resolved, initialTab)
+                    chooseDexFiles(hostActivity, path, resolved, newIntent(hostActivity))
                 }
             }
+        }
+
+        fun launchEditorWithOptionalMultiSelect(initialTab: Int) = launchWithOptionalMultiSelect { host ->
+            Intent(host, DexEditorActivity::class.java).putExtra(DexEditorActivity.EXTRA_INITIAL_TAB, initialTab)
         }
 
         // 1. Editor DEX+ (Completo)
@@ -163,6 +167,11 @@ class DexActionDialogFragment : AppCompatDialogFragment() {
         // 3. Editor de Cadenas (String Pool)
         binding.btnModeStringPool.setOnClickListener {
             launchEditorWithOptionalMultiSelect(1)
+        }
+
+        // Modo traducción
+        binding.btnModeTranslate.setOnClickListener {
+            launchWithOptionalMultiSelect { host -> Intent(host, DexTranslationActivity::class.java) }
         }
 
         // 4. Resumen e Información
@@ -221,18 +230,16 @@ class DexActionDialogFragment : AppCompatDialogFragment() {
         }.getOrDefault(listOf(path))
     }
 
-    private fun openDexEditor(
+    /** Starts [intent] with [currentPath], or with the ones the user chooses among [siblings]. */
+    private fun chooseDexFiles(
         hostActivity: FragmentActivity,
         currentPath: Path,
         siblings: List<Path>,
-        initialTab: Int
+        intent: Intent
     ) {
         if (siblings.size <= 1) {
-            val intent = Intent(hostActivity, DexEditorActivity::class.java).apply {
-                extraPath = currentPath
-                extraPathList = listOf(currentPath)
-                putExtra(DexEditorActivity.EXTRA_INITIAL_TAB, initialTab)
-            }
+            intent.extraPath = currentPath
+            intent.extraPathList = listOf(currentPath)
             hostActivity.startActivity(intent)
             return
         }
@@ -246,11 +253,8 @@ class DexActionDialogFragment : AppCompatDialogFragment() {
             }
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val selected = siblings.filterIndexed { i, _ -> checked[i] }.ifEmpty { listOf(currentPath) }
-                val intent = Intent(hostActivity, DexEditorActivity::class.java).apply {
-                    extraPath = selected.first()
-                    extraPathList = selected
-                    putExtra(DexEditorActivity.EXTRA_INITIAL_TAB, initialTab)
-                }
+                intent.extraPath = selected.first()
+                intent.extraPathList = selected
                 hostActivity.startActivity(intent)
             }
             .setNeutralButton(R.string.select_all, null)

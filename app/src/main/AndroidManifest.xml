@@ -565,6 +565,14 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.MaterialFiles" />
 
+        <!-- Turning the phone must not lose the translations that are not saved yet. -->
+        <activity
+            android:name="me.zhanghai.android.files.viewer.dex.DexTranslationActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/om_dex_trans_mode"
+            android:theme="@style/Theme.MaterialFiles" />
+
         <activity
             android:name="me.zhanghai.android.files.viewer.dex.DexClassEditorActivity"
             android:exported="false"
