@@ -101,6 +101,20 @@ object AxmlDecoder {
         return resolveFrameworkRefs(xml, frameworkResolver)
     }
 
+    /**
+     * A compiled XML file on its own (AXML, or Android 12's ABX) as text, or null when [bytes] are
+     * something else or too damaged to have a single element left.
+     */
+    fun decodeBinaryXml(bytes: ByteArray): String? {
+        val xml = when {
+            isAxml(bytes) -> decode(bytes, arscBytes = null, id2Name = true)
+            AbxXml.isAbx(bytes) -> runCatching { AbxXml.decodeToXml(bytes) }.getOrNull()
+            else -> null
+        }
+        // decode() gives a file it cannot read back as it is, or only the XML declaration.
+        return xml?.takeIf { it.startsWith("<?xml") && it.indexOf('<', 1) > 0 }
+    }
+
     internal fun resolveFrameworkRefs(xml: String, resolver: (Int) -> String?): String =
         FRAMEWORK_REF_REGEX.replace(xml) { match ->
             val prefix = match.groupValues[1]

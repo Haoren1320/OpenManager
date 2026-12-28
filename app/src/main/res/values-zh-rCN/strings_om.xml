@@ -3224,6 +3224,8 @@
     <string name="om_dex_to_jar_desc">生成 Java .class 文件，可用于任何 Java 工具</string>
     <string name="om_jar_to_dex_needs_android_8">转换为 DEX 需要 Android 8 或更高版本</string>
     <string name="om_convert_done_format">已保存：\n%1$s</string>
+    <string name="om_tool_decode_xml">解码二进制 XML</string>
+    <string name="om_decode_xml_not_binary">此文件不是二进制 XML（可能已经是纯文本），或者已损坏。</string>
     <string name="om_class_bytecode_error">字节码有错误</string>
     <string name="om_class_java_only_to_read">此 Java 由类文件生成，仅供阅读。如需修改，请选择“编辑字节码”。</string>
     <string name="om_jar_signature_removed_format">%1$s 原有签名已不匹配，已被移除。</string>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.file.AxmlDecoder
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.linux.SdCardAccess
@@ -103,6 +104,16 @@ object ClassFileActions {
                 val failed = jar.outputStream().buffered().use { DexToJar.convert(listOf(source), it, progress) }
                 listOf(jar to freeName(folder, name, "jar")) to failed
             }
+        }
+    }
+
+    /** A compiled XML (a layout, a manifest…) outside its APK, as text beside it: `name.decoded.xml`. */
+    fun decodeXml(activity: FragmentActivity, path: Path) {
+        convert(activity, path, R.string.om_tool_decode_xml) { source, name, folder, work, _ ->
+            val xml = AxmlDecoder.decodeBinaryXml(source.readBytes())
+                ?: throw IOException(activity.getString(R.string.om_decode_xml_not_binary))
+            val decoded = File(work, "decoded.xml").apply { writeText(xml) }
+            listOf(decoded to freeName(folder, "$name.decoded", "xml")) to 0
         }
     }
 
