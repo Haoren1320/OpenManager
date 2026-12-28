@@ -1,3 +1,26 @@
+# OpenManager v3.8.26: Traducción de DEX y XML, decodificador AXML y mejoras del menú lateral
+
+### 🌐 Modo traducción para `classes.dex`
+- Al tocar un `classes.dex` (suelto o dentro de un APK/ZIP) ahora tienes **Modo traducción DEX**, con soporte multi-DEX.
+- Solo extrae operandos `const-string` / `const-string/jumbo` (nunca nombres de clases, métodos, campos ni anotaciones), agrupa textos repetidos y muestra cuántas veces se usa cada uno y un ejemplo de dónde aparece.
+- Incluye filtro conservador por defecto (**Traducibles / Todas**), búsqueda, *Sin traducir*, autotraducción, protección de placeholders (`%s`, `{0}`) y guardado verificado sobre copia temporal antes de reemplazar el original.
+
+### 📝 Modo traducción para XML (`strings.xml`)
+- El modo traducción (desde el menú del editor de texto y desde **Abrir como**) ahora admite archivos XML con `<string>`, `<plurals>` y `<string-array>`.
+- Lista en dos columnas (**Original | Traducción**) con contador en la barra y textos repetidos agrupados, autotraducción con detección de idioma por carpeta (`values-es`, `values-vi`, etc.) y aviso si se pierde un `%1$s` o una etiqueta.
+- Al guardar solo cambia el interior de los textos editados, manteniendo intactos etiquetas, atributos, comentarios, espacios, CDATA y apóstrofos.
+
+### 🧩 Decodificar XML binario independiente
+- En el menú **Herramientas** de cualquier archivo `.xml` ahora está **Decodificar XML binario** (AXML de APK y ABX de Android 12+).
+- Guarda el resultado en `nombre.decoded.xml` junto al original sin sobrescribir nada.
+
+### 🛠️ Arreglado
+- **Menú lateral (gesto atrás):** se cierra al instante antes de abrir otra pantalla (Acerca de, Ajustes, Apps, Terminal, Editor, etc.) para que al volver no quede abierto a medias.
+- **Menú lateral en modo clásico:** los iconos de **Android/data** y **Apktool** ahora usan el mismo tinte neutro que el resto.
+- **Modo traducción DEX:** etiquetas de los chips *Traducibles / Todas* ajustadas para no recortarse en pantallas estrechas.
+
+---
+
 # OpenManager v3.8.25: Memoria de apps, MCP mejorado y más ajustes
 
 ### 🔬 Memoria de la app (solo lectura, root)
