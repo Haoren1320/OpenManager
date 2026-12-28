@@ -337,8 +337,23 @@ object MtFileMenuHelper {
             }
         }
 
-        // 12. Compare the two selected files (GitHub #26: select two, long press, compare, as in MT)
+        // 12. Permissions, without going through Properties. They share a place with Compare: one is
+        // for a single file, the other for several.
+        val btnPermissions = view.findViewById<LinearLayout>(R.id.btnPermissions)
+        btnPermissions.isVisible = isSingleFile
+        if (isReadOnly || isArchivePath) {
+            btnPermissions.alpha = 0.4f
+            btnPermissions.isEnabled = false
+        } else {
+            btnPermissions.setOnClickListener {
+                dialog.dismissSafely()
+                fragment.showPermissionsDialog(file)
+            }
+        }
+
+        // 13. Compare the two selected files (GitHub #26: select two, long press, compare, as in MT)
         val btnCompare = view.findViewById<LinearLayout>(R.id.btnCompare)
+        btnCompare.isVisible = !isSingleFile
         val compared = targetFiles.toList()
         if (compared.size != 2 || compared.any { it.attributes.isDirectory }) {
             btnCompare.alpha = 0.4f

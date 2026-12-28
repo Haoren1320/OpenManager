@@ -2918,6 +2918,8 @@
     <string name="om_script_runner_lines_utf8_format">%1$d lines · UTF-8</string>
     <string name="om_script_runner_script_safe">🛡️ Safe Script (0 warnings)  ℹ</string>
     <string name="om_script_runner_script_warnings_format">⚠️ %1$d warnings detected  ℹ</string>
+    <string name="om_script_runner_audit_partial_format">Only the first %1$s was checked · Warnings: %2$d  ℹ</string>
+    <string name="om_script_runner_audit_unavailable">⚠️ This script could not be read to check it</string>
     <string name="om_script_runner_crlf_tap_convert">CRLF (Windows) · Tap to convert to LF</string>
     <string name="om_script_runner_crlf_auto_converted">CRLF format automatically converted to Unix (LF)</string>
     <string name="om_script_runner_archive_cannot_run">Cannot run a script directly inside a compressed archive. Extract it first.</string>

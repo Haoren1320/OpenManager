@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TableLayout
@@ -61,9 +62,7 @@ import me.zhanghai.android.files.util.escapeShellArg
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.viewer.hex.HexEditorActivity
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -73,8 +72,11 @@ import java.util.zip.CRC32
 
 object ScriptRunnerHelper {
 
-    private const val MAX_AUDIT_READ_BYTES = 1024 * 1024
     private const val MAX_CODE_PREVIEW_LINES = 800
+    /** A line of a self-extracting script can be as long as the file itself. */
+    private const val MAX_SHOWN_LINE_CHARS = 1000
+    private const val MAX_SHOWN_FINDINGS = 100
+    private const val CRLF_CHECK_BYTES = 32 * 1024
 
     data class ScriptAuditReport(
         val deletions: List<String>,
@@ -122,20 +124,35 @@ object ScriptRunnerHelper {
     private fun scriptPathString(path: Path): String =
         if (path.isLinuxPath) path.toFile().absolutePath else path.toString()
 
-    private fun readLimitedBytes(path: Path, maxBytes: Int = MAX_AUDIT_READ_BYTES): Pair<ByteArray, Boolean> {
-        path.newInputStream().use { stream ->
-            val buf = ByteArray(maxBytes + 1)
-            var total = 0
-            while (total < buf.size) {
-                val read = stream.read(buf, total, buf.size - total)
-                if (read <= 0) break
-                total += read
-            }
-            val truncated = total > maxBytes
-            val length = minOf(total, maxBytes)
-            return buf.copyOf(length) to truncated
+    /** What was found in the first bytes of a script. */
+    internal class ScriptAnalysis(
+        val shebang: String?,
+        val hasCrlf: Boolean,
+        val content: String,
+        /** The script goes on after what was checked. */
+        val truncated: Boolean,
+        /** Null when it could not be checked, which is not the same as having nothing to report. */
+        val report: ScriptAuditReport?
+    )
+
+    /** @param head null when the file could not be read. */
+    internal fun analyzeScript(head: ScriptFileAccess.Head?, scriptPath: String?): ScriptAnalysis {
+        if (head == null) return ScriptAnalysis(null, false, "", truncated = false, report = null)
+        val text = String(head.bytes, StandardCharsets.UTF_8)
+        val shebang = text.substringBefore('\n').take(MAX_SHOWN_LINE_CHARS).trim().takeIf { it.startsWith("#!") }
+        val report = try {
+            auditScriptText(text, scriptPath)
+        } catch (_: Exception) {
+            null
+        } catch (_: StackOverflowError) {
+            null
         }
+        return ScriptAnalysis(shebang, LineEndings.hasCrlf(head.bytes), text, head.truncated, report)
     }
+
+    /** Reads and checks the script. Not for the main thread. */
+    internal fun analyzeScript(path: Path): ScriptAnalysis =
+        analyzeScript(ScriptFileAccess.head(path), scriptPathString(path))
 
     fun buildElfSummaryText(elfReport: ElfAuditReport): String = buildString {
         appendLine("/* C/C++ COMPILED ELF BINARY AUDIT REPORT */")
@@ -198,7 +215,10 @@ object ScriptRunnerHelper {
             }
             container.addView(tvSectionTitle)
 
-            for (item in items) {
+            val more = items.size - MAX_SHOWN_FINDINGS
+            val shown = items.take(MAX_SHOWN_FINDINGS).map { it.take(MAX_SHOWN_LINE_CHARS) } +
+                if (more > 0) listOf(activity.getString(R.string.om_audit_more_in_code_format, more)) else emptyList()
+            for (item in shown) {
                 val tvItem = TextView(activity).apply {
                     textSize = 12f
                     setTypeface(android.graphics.Typeface.MONOSPACE)
@@ -312,7 +332,7 @@ object ScriptRunnerHelper {
         val flagFg = if (palette.isDark) Color.parseColor("#FFD54F") else Color.parseColor("#BF360C")
         val flagBg = if (palette.isDark) Color.parseColor("#3E2723") else Color.parseColor("#FFE0B2")
         for (idx in 0 until renderCount) {
-            val line = allLines[idx]
+            val line = allLines[idx].take(MAX_SHOWN_LINE_CHARS)
             val lineNum = idx + 1
             val isFlagged = lineNum in flaggedLines
             val prefix = if (isFlagged) String.format("%3d ⚠️ | ", lineNum) else String.format("%3d    | ", lineNum)
@@ -355,8 +375,14 @@ object ScriptRunnerHelper {
             layoutParams = lp
             setOnClickListener {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("Script Content", content))
-                Toast.makeText(activity, R.string.om_script_runner_code_copied, Toast.LENGTH_SHORT).show()
+                // The clipboard refuses what does not fit in one Binder transaction.
+                val message = try {
+                    cm?.setPrimaryClip(ClipData.newPlainText("Script Content", content))
+                    activity.getString(R.string.om_script_runner_code_copied)
+                } catch (e: RuntimeException) {
+                    activity.getString(R.string.om_error_format, e.message.orEmpty())
+                }
+                Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
             }
         }
         container.addView(btnCopy)
@@ -516,22 +542,24 @@ object ScriptRunnerHelper {
     }
 
     /**
-     * Displays the MT Manager APK-style Info & Action Dialog when clicking a script or ELF binary.
-     * Shows basic info + interactive permissions (e.g. "777 (rwxrwxrwx)") at the top,
-     * and Preferences / Hash / Edit / Execute buttons at the bottom.
+     * The dialog to run a script: what it is, its permissions, "run as root" and Execute. Its other
+     * details are in Properties. An ELF binary has its own launcher, and this one with every detail.
+     *
+     * @param fromProperties the user comes from Properties: nothing shown there is repeated.
      */
-    fun showScriptActionDialog(activity: Activity, fileItem: FileItem) {
-        showScriptActionDialogInternal(activity, fileItem.path, fileItem)
+    fun showScriptActionDialog(activity: Activity, fileItem: FileItem, fromProperties: Boolean = false) {
+        showScriptActionDialogInternal(activity, fileItem.path, fileItem, fromProperties)
     }
 
-    fun showScriptActionDialog(activity: Activity, path: Path) {
-        showScriptActionDialogInternal(activity, path, null)
+    fun showScriptActionDialog(activity: Activity, path: Path, fromProperties: Boolean = false) {
+        showScriptActionDialogInternal(activity, path, null, fromProperties)
     }
 
     private fun showScriptActionDialogInternal(
         activity: Activity,
         path: Path,
-        fileItem: FileItem?
+        fileItem: FileItem?,
+        fromProperties: Boolean
     ) {
         // Scripts or binaries inside virtual archive systems cannot be executed directly;
         // open directly in TextEditorActivity matching MT Manager behavior.
@@ -552,7 +580,7 @@ object ScriptRunnerHelper {
         if (path.isLinuxPath && isElfBinary(path)) {
             try {
                 me.zhanghai.android.files.terminal.ProtectedRunUi.showLauncher(activity, path) {
-                    showScriptActionDialogUi(activity, path, fileItem)
+                    showScriptActionDialogUi(activity, path, fileItem, fromProperties)
                 }
                 return
             } catch (t: Throwable) {
@@ -560,7 +588,7 @@ object ScriptRunnerHelper {
             }
         }
         try {
-            showScriptActionDialogUi(activity, path, fileItem)
+            showScriptActionDialogUi(activity, path, fileItem, fromProperties)
         } catch (t: Throwable) {
             t.printStackTrace()
             try {
@@ -578,7 +606,8 @@ object ScriptRunnerHelper {
     private fun showScriptActionDialogUi(
         activity: Activity,
         path: Path,
-        fileItem: FileItem?
+        fileItem: FileItem?,
+        fromProperties: Boolean
     ) {
         var currentAuditReport: ScriptAuditReport? = null
         var currentScriptText = ""
@@ -671,96 +700,94 @@ object ScriptRunnerHelper {
             return row to tvVal
         }
 
-        val fullPathStr = try {
-            if (path.isLinuxPath) path.toFile().absolutePath else path.toString()
-        } catch (_: Throwable) {
-            path.toString()
-        }
-        addRow(activity.getString(R.string.om_script_runner_label_path), fullPathStr, singleLineMiddle = true)
-
-        val localFile = try {
-            if (path.isLinuxPath) path.toFile() else File(path.toString())
-        } catch (_: Throwable) {
-            null
-        }
-
-        val byteSize = try {
-            fileItem?.attributes?.size() ?: localFile?.length() ?: Files.size(path)
-        } catch (_: Throwable) {
-            0L
-        }
-        val formattedSize = try {
-            "${byteSize.asFileSize().formatHumanReadable(activity)} ($byteSize B)"
-        } catch (_: Throwable) {
-            "$byteSize B"
-        }
-        val (_, tvSizeVal) = addRow(activity.getString(R.string.om_script_runner_label_size), formattedSize)
-
-        val lastModMillis = try {
-            fileItem?.attributes?.lastModifiedTime()?.toMillis()
-                ?: localFile?.lastModified()
-                ?: Files.getLastModifiedTime(path).toMillis()
-        } catch (_: Throwable) {
-            0L
-        }
-        val dateStr = if (lastModMillis > 0L) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(lastModMillis))
-        } else {
-            "-"
-        }
-        addRow(activity.getString(R.string.om_script_runner_label_modified), dateStr)
-
         val linkColor = if (palette.isDark) Color.parseColor("#64B5F6") else palette.accentColor
         val safeGreen = if (palette.isDark) Color.parseColor("#81C784") else Color.parseColor("#2E7D32")
         val warnOrange = if (palette.isDark) Color.parseColor("#FFB74D") else Color.parseColor("#EF6C00")
         val auditIdleBlue = if (palette.isDark) Color.parseColor("#90CAF9") else palette.accentColor
 
-        // Interactive Permissions Row ("Permisos: 777 (rwxrwxrwx)")
-        val permInfo = MtPermissionsHelper.getPermissions(activity, path, fileItem)
-        addRow(
-            label = activity.getString(R.string.om_script_runner_label_permissions),
-            initialValue = "${permInfo.displayString}  ✎",
-            valueColor = linkColor,
-            boldValue = true
-        ) { tvPerm ->
+        fun sizeText(size: Long?): String =
+            if (size != null) "${size.asFileSize().formatHumanReadable(activity)} ($size B)" else "-"
+
+        // The screen of a binary is the detailed one: a script only shows what running it needs.
+        val showFileRows = isElf || !fromProperties
+        var tvPermissions: TextView? = null
+        fun editPermissions() {
             MtPermissionsHelper.showPermissionsDialog(
                 context = activity,
                 path = path,
                 fileItem = fileItem
             ) { updated ->
-                tvPerm.text = "${updated.displayString}  ✎"
+                tvPermissions?.text = "${updated.displayString}  ✎"
+            }
+        }
+        if (showFileRows) {
+            addRow(activity.getString(R.string.om_script_runner_label_path), scriptPathString(path), singleLineMiddle = true)
+
+            val listedSize = fileItem?.attributes?.size()
+            val (_, tvSize) = addRow(activity.getString(R.string.om_script_runner_label_size), sizeText(listedSize))
+            if (listedSize == null) {
+                activeJobs += uiScope.launch {
+                    tvSize.text = sizeText(withContext(Dispatchers.IO) { ScriptFileAccess.size(path) })
+                }
+            }
+
+            if (isElf) {
+                val lastModMillis = runCatching {
+                    fileItem?.attributes?.lastModifiedTime()?.toMillis() ?: Files.getLastModifiedTime(path).toMillis()
+                }.getOrDefault(0L)
+                val dateStr = if (lastModMillis > 0L) {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(lastModMillis))
+                } else {
+                    "-"
+                }
+                addRow(activity.getString(R.string.om_script_runner_label_modified), dateStr)
+            }
+
+            // Interactive Permissions Row ("Permisos: 777 (rwxrwxrwx)")
+            val permInfo = MtPermissionsHelper.getPermissions(activity, path, fileItem)
+            tvPermissions = addRow(
+                label = activity.getString(R.string.om_script_runner_label_permissions),
+                initialValue = "${permInfo.displayString}  ✎",
+                valueColor = linkColor,
+                boldValue = true
+            ) { editPermissions() }.second
+
+            if (isElf && !permInfo.ownerDisplay.isNullOrBlank()) {
+                val ownerGroup = if (!permInfo.groupDisplay.isNullOrBlank()) {
+                    "${permInfo.ownerDisplay} / ${permInfo.groupDisplay}"
+                } else {
+                    permInfo.ownerDisplay
+                }
+                addRow(activity.getString(R.string.om_script_runner_label_owner), ownerGroup)
             }
         }
 
-        if (!permInfo.ownerDisplay.isNullOrBlank()) {
-            val ownerGroup = if (!permInfo.groupDisplay.isNullOrBlank()) {
-                "${permInfo.ownerDisplay} / ${permInfo.groupDisplay}"
-            } else {
-                permInfo.ownerDisplay
-            }
-            addRow(activity.getString(R.string.om_script_runner_label_owner), ownerGroup)
-        }
-
-        val (_, tvInterpreter) = addRow(
-            activity.getString(R.string.om_script_runner_label_interpreter),
-            if (isElf) activity.getString(R.string.om_script_runner_interpreter_elf) else "/system/bin/sh"
-        )
-        val (rowLineEnding, tvLineEnding) = addRow(
-            activity.getString(R.string.om_script_runner_label_line_format),
-            activity.getString(if (isElf) R.string.om_script_runner_value_binary else R.string.om_script_runner_value_analyzing)
-        )
-        val (rowLines, tvLines) = addRow(
-            activity.getString(R.string.om_script_runner_label_content),
-            activity.getString(if (isElf) R.string.om_script_runner_value_compiled_exec else R.string.om_script_runner_value_analyzing)
-        )
         val (rowAudit, tvAudit) = addRow(
             activity.getString(R.string.om_script_runner_label_audit),
             activity.getString(if (isElf) R.string.om_script_runner_audit_analyzing_elf else R.string.om_script_runner_audit_analyzing_script),
             valueColor = auditIdleBlue,
             boldValue = true
         )
+        fun openAuditOnClick(report: ScriptAuditReport, content: String) {
+            val auditClick = View.OnClickListener {
+                showScriptAuditDetailsDialog(activity, path, report, content, onExecuteDirect = {
+                    dialog?.dismiss()
+                    executeScriptOrBinary(activity, path)
+                })
+            }
+            rowAudit.setOnClickListener(auditClick)
+            tvAudit.setOnClickListener(auditClick)
+        }
+
         if (isElf) {
-            rowLineEnding.visibility = View.GONE
+            val (_, tvInterpreter) = addRow(
+                activity.getString(R.string.om_script_runner_label_interpreter),
+                activity.getString(R.string.om_script_runner_interpreter_elf)
+            )
+            val (_, tvLines) = addRow(
+                activity.getString(R.string.om_script_runner_label_content),
+                activity.getString(R.string.om_script_runner_value_compiled_exec)
+            )
             activeJobs += uiScope.launch {
                 val (elfReport, scriptReport, summaryText) = withContext(Dispatchers.IO) {
                     val elf = ElfInspector.inspect(path)
@@ -777,7 +804,6 @@ object ScriptRunnerHelper {
                 tvSubtitle.text = activity.getString(R.string.om_script_runner_elf_subtitle_format, elfReport.machineArch)
                 ivIcon.setImageResource(if (elfReport.is64Bit) R.drawable.ic_exec_elf_64 else R.drawable.ic_exec_elf_32)
                 tvLines.text = "${elfReport.machineArch} · ${if (elfReport.isPie) "PIE ✓" else "Non-PIE ⚠️"}"
-                rowLines.visibility = View.VISIBLE
 
                 if (elfReport.totalFindings == 0) {
                     tvAudit.text = activity.getString(R.string.om_script_runner_elf_safe)
@@ -787,102 +813,85 @@ object ScriptRunnerHelper {
                     tvAudit.setTextColor(warnOrange)
                 }
 
-                val auditClick = View.OnClickListener {
-                    showScriptAuditDetailsDialog(activity, path, scriptReport, summaryText, onExecuteDirect = {
-                        dialog?.dismiss()
-                        executeScriptOrBinary(activity, path)
-                    })
-                }
-                rowAudit.setOnClickListener(auditClick)
-                tvAudit.setOnClickListener(auditClick)
+                openAuditOnClick(scriptReport, summaryText)
             }
         }
 
-        // Single-pass bounded script inspection for shebang, line count, line endings, and audit
+        // The first MB of the script: what it does, its interpreter and its line endings.
         if (!isElf) {
             activeJobs += uiScope.launch {
-                data class ScriptAnalysisResult(
-                    val shebang: String?,
-                    val lineCount: Int,
-                    val hasCrlf: Boolean,
-                    val content: String,
-                    val auditReport: ScriptAuditReport
-                )
-                val result = withContext(Dispatchers.IO) {
-                    val bytes = runCatching { readLimitedBytes(path).first }.getOrDefault(ByteArray(0))
-                    var lines = 0
-                    var crlf = false
-                    for (idx in bytes.indices) {
-                        if (bytes[idx] == '\n'.code.toByte()) {
-                            lines++
-                            if (idx > 0 && bytes[idx - 1] == '\r'.code.toByte()) {
-                                crlf = true
-                            }
-                        }
-                    }
-                    if (lines == 0 && bytes.isNotEmpty()) lines = 1
-                    val text = String(bytes, StandardCharsets.UTF_8)
-                    val firstLineEnd = text.indexOf('\n')
-                    val firstLine = (if (firstLineEnd >= 0) text.substring(0, firstLineEnd) else text).trim()
-                    val sb = if (firstLine.startsWith("#!")) firstLine else null
-                    val report = auditScriptText(text, scriptPathString(path))
-                    ScriptAnalysisResult(sb, lines, crlf, text, report)
-                }
+                val analysis = withContext(Dispatchers.IO) { analyzeScript(path) }
                 if (activity.isFinishing || activity.isDestroyed) return@launch
 
-                currentAuditReport = result.auditReport
-                currentScriptText = result.content
+                val report = analysis.report
+                currentAuditReport = report
+                currentScriptText = analysis.content
                 auditCompleted = true
 
-                if (!result.shebang.isNullOrBlank()) {
-                    tvInterpreter.text = result.shebang
-                    tvSubtitle.text = "Script (${result.shebang.removePrefix("#!").trim()})"
+                if (analysis.shebang != null) {
+                    tvSubtitle.text = "Script (${analysis.shebang.removePrefix("#!").trim()})"
                 }
-                tvLines.text = activity.getString(R.string.om_script_runner_lines_utf8_format, result.lineCount)
-
-                if (result.auditReport.totalFindings == 0) {
-                    tvAudit.text = activity.getString(R.string.om_script_runner_script_safe)
-                    tvAudit.setTextColor(safeGreen)
-                } else {
-                    tvAudit.text = activity.getString(
-                        R.string.om_script_runner_script_warnings_format,
-                        result.auditReport.totalFindings
+                tvAudit.text = when {
+                    report == null -> activity.getString(R.string.om_script_runner_audit_unavailable)
+                    analysis.truncated -> activity.getString(
+                        R.string.om_script_runner_audit_partial_format,
+                        ScriptFileAccess.MAX_HEAD_BYTES.toLong().asFileSize().formatHumanReadable(activity),
+                        report.totalFindings
                     )
+                    report.totalFindings == 0 -> activity.getString(R.string.om_script_runner_script_safe)
+                    else -> activity.getString(R.string.om_script_runner_script_warnings_format, report.totalFindings)
+                }
+                if (report == null || report.totalFindings > 0) {
                     tvAudit.setTextColor(warnOrange)
+                } else if (!analysis.truncated) {
+                    tvAudit.setTextColor(safeGreen)
                 }
-                val auditClick = View.OnClickListener {
-                    showScriptAuditDetailsDialog(activity, path, result.auditReport, result.content, onExecuteDirect = {
-                        dialog?.dismiss()
-                        executeScriptOrBinary(activity, path)
-                    })
-                }
-                rowAudit.setOnClickListener(auditClick)
-                tvAudit.setOnClickListener(auditClick)
+                if (report != null) openAuditOnClick(report, analysis.content)
 
-                if (result.hasCrlf) {
-                    tvLineEnding.text = activity.getString(R.string.om_script_runner_crlf_tap_convert)
-                    tvLineEnding.setTextColor(warnOrange)
-                    val convertClick = View.OnClickListener {
+                if (analysis.hasCrlf) {
+                    addRow(
+                        activity.getString(R.string.om_script_runner_label_line_format),
+                        activity.getString(R.string.om_script_runner_crlf_tap_convert),
+                        valueColor = warnOrange
+                    ) { tvLineEnding ->
                         activeJobs += uiScope.launch {
-                            try {
-                                val newSize = withContext(Dispatchers.IO) { LineEndings.convertToLf(path) }
-                                if (activity.isFinishing || activity.isDestroyed) return@launch
+                            val error = withContext(Dispatchers.IO) {
+                                runCatching { LineEndings.convertToLf(path) }.exceptionOrNull()
+                            }
+                            if (activity.isFinishing || activity.isDestroyed) return@launch
+                            if (error == null) {
                                 tvLineEnding.text = "LF (Unix)"
                                 tvLineEnding.setTextColor(safeGreen)
-                                tvSizeVal.text = "${newSize.asFileSize().formatHumanReadable(activity)} ($newSize B)"
                                 Toast.makeText(activity, R.string.file_properties_script_convert_success, Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                if (!activity.isFinishing && !activity.isDestroyed) {
-                                    Toast.makeText(activity, activity.getString(R.string.om_error_format, e.message.orEmpty()), Toast.LENGTH_SHORT).show()
-                                }
+                            } else {
+                                Toast.makeText(activity, activity.getString(R.string.om_error_format, error.message.orEmpty()), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
-                    rowLineEnding.setOnClickListener(convertClick)
-                    tvLineEnding.setOnClickListener(convertClick)
-                } else {
-                    tvLineEnding.text = "LF (Unix)"
-                    tvLineEnding.setTextColor(safeGreen)
+                }
+            }
+        }
+
+        // Where it runs (Android or the Linux extension) and tracing, one tap away.
+        fun environmentText() =
+            (if (executionEnvironment(activity) == "termex") "Linux · bash" else "/system/bin/sh") + "  ›"
+        addRow(
+            activity.getString(R.string.om_prun_more),
+            environmentText(),
+            valueColor = linkColor
+        ) { tvEnvironment ->
+            showPreferencesDialog(activity, path) { tvEnvironment.text = environmentText() }
+        }
+
+        // Remembered for the next script. Without root on the device there is nothing to choose.
+        if (TerminalExpansionManager.isRootAvailable()) {
+            val sp = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            view.findViewById<CheckBox>(R.id.checkPropRoot).apply {
+                visibility = View.VISIBLE
+                setTextColor(palette.textPrimary)
+                isChecked = sp.getBoolean(KEY_EXEC_ROOT, false)
+                setOnCheckedChangeListener { _, isChecked ->
+                    sp.edit().putBoolean(KEY_EXEC_ROOT, isChecked).apply()
                 }
             }
         }
@@ -896,17 +905,17 @@ object ScriptRunnerHelper {
             activeJobs.forEach { it.cancel() }
         }
 
-        // Button 1: PREFERENCIAS
-        btnAction1.visibility = View.VISIBLE
-        btnAction1.text = activity.getString(R.string.script_action_preferences)
-        btnAction1.setTextColor(palette.accentColor)
-        btnAction1.setOnClickListener {
-            showPreferencesDialog(activity, path)
+        // Button 1: PERMISOS
+        if (showFileRows) {
+            btnAction1.visibility = View.VISIBLE
+            btnAction1.text = activity.getString(R.string.file_properties_permission)
+            btnAction1.setTextColor(palette.accentColor)
+            btnAction1.setOnClickListener { editPermissions() }
         }
 
-        // Button 2: HASH (Calculates MD5 / SHA-1 / SHA-256 / CRC32 inline)
+        // Button 2: HASH (MD5 / SHA-1 / SHA-256 / CRC32 inline). Those of a script are in Properties.
         var hashesCalculated = false
-        btnAction2.visibility = View.VISIBLE
+        btnAction2.visibility = if (isElf) View.VISIBLE else View.GONE
         btnAction2.text = "HASH"
         btnAction2.setTextColor(warnOrange)
         btnAction2.setOnClickListener {
@@ -971,6 +980,19 @@ object ScriptRunnerHelper {
         btnAction4.text = activity.getString(R.string.script_action_execute)
         btnAction4.setTextColor(if (palette.isDark) Color.parseColor("#4CAF50") else Color.parseColor("#2E7D32"))
         fun runWithAuditCheck(report: ScriptAuditReport?, content: String) {
+            if (report == null && willRunAsRoot(activity)) {
+                // Not checked is not safe: as root, the user decides.
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.om_script_runner_pre_title)
+                    .setMessage(R.string.om_script_runner_audit_unavailable)
+                    .setPositiveButton(R.string.om_script_runner_execute) { _, _ ->
+                        dialog?.dismiss()
+                        executeScriptOrBinary(activity, path)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                return
+            }
             // Without root Android already protects the system: no warning screens, just run it.
             if (report != null && report.totalFindings > 0 && willRunAsRoot(activity)) {
                 showPreExecutionAuditWarningDialog(
@@ -999,9 +1021,8 @@ object ScriptRunnerHelper {
                                 val elf = ElfInspector.inspect(path)
                                 elf.toScriptAuditReport() to buildElfSummaryText(elf)
                             } else {
-                                val bytes = runCatching { readLimitedBytes(path).first }.getOrDefault(ByteArray(0))
-                                val s = String(bytes, StandardCharsets.UTF_8)
-                                auditScriptText(s, scriptPathString(path)) to s
+                                val analysis = analyzeScript(path)
+                                analysis.report to analysis.content
                             }
                         }
                         if (activity.isFinishing || activity.isDestroyed) return@launch
@@ -1022,19 +1043,23 @@ object ScriptRunnerHelper {
         dialog?.show()
     }
 
-    fun showPreferencesDialog(activity: Activity, path: Path? = null) {
+    /** "termex" (the Linux extension, when it is installed) or "system", as the user chose. */
+    private fun executionEnvironment(context: Context): String {
+        if (!TerminalExpansionManager.isTermexInstalled(context)) return "system"
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return sp.getString(KEY_EXEC_ENV, "termex") ?: "termex"
+    }
+
+    /** Where scripts run, and whether this one is traced. "Run as root" is in the script's dialog. */
+    fun showPreferencesDialog(activity: Activity, path: Path? = null, onSaved: () -> Unit = {}) {
         val sp = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val palette = OpenManagerPalette.from(activity)
-        val defaultEnv = if (TerminalExpansionManager.isTermexInstalled(activity)) "termex" else "system"
-        val savedEnv = sp.getString(KEY_EXEC_ENV, defaultEnv) ?: defaultEnv
-        val isRoot = TerminalExpansionManager.isRootAvailable()
-        val savedRoot = if (isRoot) sp.getBoolean(KEY_EXEC_ROOT, false) else false
+        val savedEnv = executionEnvironment(activity)
 
         val scriptPath = path?.let { if (it.isLinuxPath) it.toFile().absolutePath else it.toString() }
         val binding = ScriptPreferencesDialogBinding.inflate(LayoutInflater.from(activity))
         binding.radioSystem.setTextColor(palette.textPrimary)
         binding.radioTermex.setTextColor(palette.textPrimary)
-        binding.checkRoot.setTextColor(palette.textPrimary)
         binding.checkTracer.setTextColor(palette.textPrimary)
         binding.tvSystemEnvSummary.setTextColor(palette.textSecondary)
         binding.tvTracerSummary.setTextColor(palette.textSecondary)
@@ -1063,7 +1088,7 @@ object ScriptRunnerHelper {
             }
         }
 
-        if (savedEnv == "termex" && TerminalExpansionManager.isTermexInstalled(activity)) {
+        if (savedEnv == "termex") {
             binding.radioTermex.isChecked = true
         } else {
             binding.radioSystem.isChecked = true
@@ -1083,15 +1108,6 @@ object ScriptRunnerHelper {
         binding.radioTermex.setOnClickListener(onTermexPrompt)
         binding.tvTermexEnvSummary.setOnClickListener(onTermexPrompt)
 
-        // Hide root option completely when no root is available on the device
-        if (isRoot) {
-            binding.checkRoot.visibility = android.view.View.VISIBLE
-            binding.checkRoot.isChecked = savedRoot
-        } else {
-            binding.checkRoot.visibility = android.view.View.GONE
-            binding.checkRoot.isChecked = false
-        }
-
         val prefDialog = MaterialAlertDialogBuilder(activity)
             .setView(binding.root)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -1100,12 +1116,9 @@ object ScriptRunnerHelper {
                 } else {
                     "system"
                 }
-                val chosenRoot = if (isRoot) binding.checkRoot.isChecked else false
-                sp.edit()
-                    .putString(KEY_EXEC_ENV, chosenEnv)
-                    .putBoolean(KEY_EXEC_ROOT, chosenRoot)
-                    .apply()
+                sp.edit().putString(KEY_EXEC_ENV, chosenEnv).apply()
                 ScriptTracerPreferences.setTracerEnabled(activity, scriptPath, binding.checkTracer.isChecked)
+                onSaved()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
@@ -1133,25 +1146,37 @@ object ScriptRunnerHelper {
         }
     }
 
-    private fun checkCrlfAndConvert(activity: Activity, path: Path) {
-        if (path.isArchivePath) return
+    /** Turns a script with Windows line endings into LF. Whether it did. */
+    private fun convertCrlf(path: Path): Boolean =
         try {
-            var hasCrlf = false
-            path.newInputStream().use { stream ->
-                val buf = ByteArray(32768)
-                val read = stream.read(buf)
-                for (i in 1 until read) {
-                    if (buf[i] == '\n'.code.toByte() && buf[i - 1] == '\r'.code.toByte()) {
-                        hasCrlf = true
-                        break
-                    }
-                }
-            }
-            if (hasCrlf) {
-                LineEndings.convertToLf(path)
-                Toast.makeText(activity, R.string.om_script_runner_crlf_auto_converted, Toast.LENGTH_SHORT).show()
-            }
-        } catch (_: Throwable) {}
+            val head = ScriptFileAccess.head(path, CRLF_CHECK_BYTES)
+            val hasCrlf = head != null && LineEndings.hasCrlf(head.bytes)
+            if (hasCrlf) LineEndings.convertToLf(path)
+            hasCrlf
+        } catch (_: Exception) {
+            false
+        }
+
+    private sealed class LaunchCheck {
+        object Empty : LaunchCheck()
+        object RefusedByDfroot : LaunchCheck()
+        class IncompatibleElf(val arch: String) : LaunchCheck()
+        class Ready(val convertedCrlf: Boolean) : LaunchCheck()
+    }
+
+    /** Everything that reads the file before running it. Not for the main thread. */
+    private fun checkBeforeRunning(context: Context, path: Path): LaunchCheck {
+        if (ScriptFileAccess.isEmpty(path)) return LaunchCheck.Empty
+        if (willRunAsRoot(context) && DeadManProtectionManager.isDfrootProtectionActive(context) &&
+            dfrootRefusesBeforeRunning(path)
+        ) {
+            return LaunchCheck.RefusedByDfroot
+        }
+        if (isElfBinary(path)) {
+            val (compatible, elfArch) = checkElfCompatibility(path)
+            return if (compatible) LaunchCheck.Ready(false) else LaunchCheck.IncompatibleElf(elfArch)
+        }
+        return LaunchCheck.Ready(convertCrlf(path))
     }
 
     private fun executeScriptOrBinary(activity: Activity, path: Path) {
@@ -1159,44 +1184,35 @@ object ScriptRunnerHelper {
             Toast.makeText(activity, R.string.om_script_runner_archive_cannot_run, Toast.LENGTH_LONG).show()
             return
         }
-        val fileSize = runCatching {
-            if (path.isLinuxPath) path.toFile().length() else Files.size(path)
-        }.getOrDefault(0L)
-
-        if (fileSize == 0L) {
-            Toast.makeText(activity, R.string.script_exec_empty_file_error, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        if (willRunAsRoot(activity) && DeadManProtectionManager.isDfrootProtectionActive(activity) &&
-            dfrootRefusesBeforeRunning(path)
-        ) {
-            DeadManProtectionManager.showDirtyFlagProtectionDialog(activity)
-            return
-        }
-
-        if (isElfBinary(path)) {
-            val (compatible, elfArch) = checkElfCompatibility(path)
-            if (!compatible) {
-                MaterialAlertDialogBuilder(activity)
-                    .setTitle(R.string.script_exec_incompatible_abi_title)
-                    .setMessage(activity.getString(
-                        R.string.script_exec_incompatible_abi_message,
-                        elfArch,
-                        Build.SUPPORTED_ABIS.joinToString(", ")
-                    ))
-                    .setPositiveButton(R.string.script_exec_incompatible_abi_proceed) { _, _ ->
-                        checkConflictAndExecute(activity, path)
+        val uiScope = (activity as? LifecycleOwner)?.lifecycleScope ?: CoroutineScope(Dispatchers.Main.immediate)
+        uiScope.launch {
+            val check = withContext(Dispatchers.IO) { checkBeforeRunning(activity, path) }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            when (check) {
+                LaunchCheck.Empty ->
+                    Toast.makeText(activity, R.string.script_exec_empty_file_error, Toast.LENGTH_LONG).show()
+                LaunchCheck.RefusedByDfroot -> DeadManProtectionManager.showDirtyFlagProtectionDialog(activity)
+                is LaunchCheck.IncompatibleElf ->
+                    MaterialAlertDialogBuilder(activity)
+                        .setTitle(R.string.script_exec_incompatible_abi_title)
+                        .setMessage(activity.getString(
+                            R.string.script_exec_incompatible_abi_message,
+                            check.arch,
+                            Build.SUPPORTED_ABIS.joinToString(", ")
+                        ))
+                        .setPositiveButton(R.string.script_exec_incompatible_abi_proceed) { _, _ ->
+                            checkConflictAndExecute(activity, path)
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                is LaunchCheck.Ready -> {
+                    if (check.convertedCrlf) {
+                        Toast.makeText(activity, R.string.om_script_runner_crlf_auto_converted, Toast.LENGTH_SHORT).show()
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-                return
+                    checkConflictAndExecute(activity, path)
+                }
             }
-        } else {
-            checkCrlfAndConvert(activity, path)
         }
-
-        checkConflictAndExecute(activity, path)
     }
 
     /**
@@ -1206,8 +1222,9 @@ object ScriptRunnerHelper {
     fun dfrootRefusesBeforeRunning(path: Path): Boolean {
         if (DeadManProtectionManager.isProtectedFromModification(path)) return true
         if (isElfBinary(path)) return false
+        val head = ScriptFileAccess.head(path) ?: return false
         return runCatching {
-            val text = String(readLimitedBytes(path).first, StandardCharsets.UTF_8)
+            val text = String(head.bytes, StandardCharsets.UTF_8)
             val scriptPath = scriptPathString(path)
             ShellScriptAuditor.audit(text, scriptPath.substringBeforeLast('/', "/"), scriptPath).dangerousForDfroot
         }.getOrDefault(false)

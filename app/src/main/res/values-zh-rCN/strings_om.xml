@@ -1988,6 +1988,8 @@
     <string name="om_script_runner_lines_utf8_format">%1$d 行 · UTF-8</string>
     <string name="om_script_runner_script_safe">🛡️ 安全的脚本（0 项警告）  ℹ</string>
     <string name="om_script_runner_script_warnings_format">⚠️ 检测到 %1$d 项警告  ℹ</string>
+    <string name="om_script_runner_audit_partial_format">仅检查了前 %1$s · 警告：%2$d  ℹ</string>
+    <string name="om_script_runner_audit_unavailable">⚠️ 无法读取此脚本进行检查</string>
     <string name="om_script_runner_crlf_tap_convert">CRLF (Windows) · 点按转换为 LF</string>
     <string name="om_script_runner_crlf_auto_converted">CRLF 格式已自动转换为 Unix (LF)</string>
     <string name="om_script_runner_archive_cannot_run">无法直接在压缩包内运行脚本，请先解压。</string>

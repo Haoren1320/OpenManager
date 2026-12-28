@@ -9,6 +9,7 @@ import android.os.AsyncTask
 import java8.nio.file.Path
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.application
+import me.zhanghai.android.files.filelist.ScriptRunnerHelper
 import me.zhanghai.android.files.fileproperties.PathObserverLiveData
 import me.zhanghai.android.files.provider.common.PosixFileAttributes
 import me.zhanghai.android.files.provider.common.PosixFileModeBit
@@ -42,7 +43,7 @@ class ScriptInfoLiveData(path: Path) : PathObserverLiveData<Stateful<ScriptInfo>
     }
 
     private fun parseScript(path: Path): ScriptInfo {
-        val isElf = me.zhanghai.android.files.filelist.ScriptRunnerHelper.isElfBinary(path)
+        val isElf = ScriptRunnerHelper.isElfBinary(path)
         if (isElf) {
             val elfReport = me.zhanghai.android.files.filelist.ElfInspector.inspect(path)
             val scriptType = application.getString(R.string.om_script_elf_compiled_format, elfReport.machineArch)
@@ -264,20 +265,7 @@ class ScriptInfoLiveData(path: Path) : PathObserverLiveData<Stateful<ScriptInfo>
             }
         )
 
-        val auditReport = try {
-            path.newInputStream().use { stream ->
-                val buf = ByteArray(1024 * 1024) // 1MB max for static audit
-                val read = stream.read(buf)
-                if (read > 0) {
-                    val content = String(buf, 0, read, StandardCharsets.UTF_8)
-                    me.zhanghai.android.files.filelist.ScriptRunnerHelper.auditScriptText(
-                        content, runCatching { path.toFile().absolutePath }.getOrNull()
-                    )
-                } else null
-            }
-        } catch (_: Throwable) {
-            null
-        }
+        val auditReport = ScriptRunnerHelper.analyzeScript(path).report
 
         return ScriptInfo(
             scriptType = scriptType,

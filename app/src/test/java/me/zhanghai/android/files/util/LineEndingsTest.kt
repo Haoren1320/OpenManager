@@ -7,7 +7,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.charset.Charset
 
 class LineEndingsTest {
@@ -39,6 +41,70 @@ class LineEndingsTest {
         assertSame(binary, LineEndings.toLf(binary))
         val utf16 = "a\r\nb".toByteArray(Charsets.UTF_16LE)
         assertSame(utf16, LineEndings.toLf(utf16))
+    }
+
+    /** Gives [step] bytes in each read: a CR and its LF can come in different ones. */
+    private fun slow(bytes: ByteArray, step: Int) = object : InputStream() {
+        private val source = ByteArrayInputStream(bytes)
+        override fun read(): Int = source.read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = source.read(b, off, minOf(len, step))
+    }
+
+    @Test
+    fun aStreamIsConvertedAsAnArray() {
+        for (text in listOf("a\r\nb\rc\n\r\nd", "\r\r\n\r", "a\nb\n", "", "\r\n\r\n", "\n\r")) {
+            val bytes = text.toByteArray()
+            for (step in 1..3) {
+                val output = ByteArrayOutputStream()
+                val size = LineEndings.toLf(slow(bytes, step), output)
+                assertArrayEquals(LineEndings.toLf(bytes), output.toByteArray())
+                assertEquals(output.size().toLong(), size)
+            }
+        }
+    }
+
+    @Test
+    fun onlyTextWithCrIsRewritten() {
+        assertTrue(LineEndings.needsLf(slow("a\r\nb".toByteArray(), 1)))
+        assertFalse(LineEndings.needsLf(slow("a\nb".toByteArray(), 1)))
+        // A script with a binary glued to its end: the NUL can be long after the first CR.
+        assertFalse(LineEndings.needsLf(slow("a\r\nb".toByteArray() + ByteArray(200_000) { 1 } + byteArrayOf(0), 4096)))
+    }
+
+    @Test
+    fun aHugeFileIsConvertedByPieces() {
+        // 21 MB made while it is read, written nowhere: only the buffers are in memory.
+        val line = ("x".repeat(303) + "\r\n").toByteArray()
+        val total = line.size * 72_008L
+        val input = object : InputStream() {
+            private var position = 0L
+            override fun read(): Int = if (position == total) -1 else line[(position++ % line.size).toInt()].toInt()
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (position == total) return -1
+                val count = minOf(len.toLong(), total - position).toInt()
+                for (i in 0..<count) b[off + i] = line[(position++ % line.size).toInt()]
+                return count
+            }
+        }
+        var written = 0L
+        var largest = 0
+        val output = object : OutputStream() {
+            override fun write(b: Int) { written++ }
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                written += len
+                largest = maxOf(largest, len)
+            }
+        }
+        assertEquals(total - 72_008, LineEndings.toLf(input, output))
+        assertEquals(total - 72_008, written)
+        assertTrue(largest <= 64 * 1024)
+    }
+
+    @Test
+    fun crlfIsFoundInBytes() {
+        assertTrue(LineEndings.hasCrlf("a\r\nb".toByteArray()))
+        assertFalse(LineEndings.hasCrlf("a\n\rb".toByteArray()))
+        assertFalse(LineEndings.hasCrlf(ByteArray(0)))
     }
 
     @Test
