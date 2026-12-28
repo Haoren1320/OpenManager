@@ -3114,8 +3114,8 @@
     <string name="om_translation_reference_format">原文：%1$s</string>
     <string name="om_translation_ok_next">确定，下一个</string>
     <string name="om_translation_unsaved">将翻译后的文本应用到编辑器中的文件吗？</string>
-    <string name="om_translation_invalid_format">不是有效的 JSON：%1$s</string>
-    <string name="om_translation_no_strings">此 JSON 中没有可翻译的文本。</string>
+    <string name="om_translation_invalid_format">无法读取文件：%1$s</string>
+    <string name="om_translation_no_strings">此文件中没有可翻译的文本。</string>
     <string name="om_translation_applied">已应用翻译文本；请保存文件以保留更改</string>
     <string name="settings_native_extract_title">快速解压（原生）</string>
     <string name="settings_native_extract_summary">使用原生引擎解压 ZIP、tar（gz、bz2、xz、zst）和 7z：多个文件同时解压，并防护恶意压缩包。其他格式使用经典解压器。</string>

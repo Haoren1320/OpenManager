@@ -3140,8 +3140,8 @@
     <string name="om_translation_reference_format">оригинал: %1$s</string>
     <string name="om_translation_ok_next">OK, далее</string>
     <string name="om_translation_unsaved">Применить переведённые тексты к файлу в редакторе?</string>
-    <string name="om_translation_invalid_format">Некорректный JSON: %1$s</string>
-    <string name="om_translation_no_strings">В этом JSON нет текстов для перевода.</string>
+    <string name="om_translation_invalid_format">Не удалось прочитать файл: %1$s</string>
+    <string name="om_translation_no_strings">В этом файле нет текстов для перевода.</string>
     <string name="om_translation_applied">Переведённые тексты применены; сохраните файл, чтобы их сохранить</string>
     <string name="settings_native_extract_title">Быстрая распаковка (нативная)</string>
     <string name="settings_native_extract_summary">ZIP, tar (gz, bz2, xz, zst) и 7z нативным движком: несколько файлов одновременно, с защитой от вредоносных архивов. Остальные форматы — классическим распаковщиком.</string>

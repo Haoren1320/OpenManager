@@ -103,6 +103,7 @@
 
     <item
         android:id="@+id/action_translation_mode"
+        android:icon="@drawable/ic_editor_translate_24dp"
         android:orderInCategory="72"
         android:title="@string/om_translation_menu"
         android:visible="false"

@@ -3115,8 +3115,8 @@
     <string name="om_translation_reference_format">asli: %1$s</string>
     <string name="om_translation_ok_next">OK, berikutnya</string>
     <string name="om_translation_unsaved">Terapkan teks terjemahan ke berkas di editor?</string>
-    <string name="om_translation_invalid_format">Bukan JSON yang valid: %1$s</string>
-    <string name="om_translation_no_strings">JSON ini tidak memiliki teks untuk diterjemahkan.</string>
+    <string name="om_translation_invalid_format">Berkas tidak dapat dibaca: %1$s</string>
+    <string name="om_translation_no_strings">Berkas ini tidak memiliki teks untuk diterjemahkan.</string>
     <string name="om_translation_applied">Teks terjemahan diterapkan; simpan berkas untuk menyimpannya</string>
     <string name="settings_native_extract_title">Ekstraksi cepat (native)</string>
     <string name="settings_native_extract_summary">ZIP, tar (gz, bz2, xz, zst) dan 7z dengan mesin native: beberapa file sekaligus dan terlindungi dari arsip berbahaya. Format lain memakai ekstraktor klasik.</string>
