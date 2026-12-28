@@ -188,6 +188,7 @@ class TextEditorActivity : AppActivity() {
             showDocument(existing)
             val line = intent.getIntExtra("EXTRA_GOTO_LINE", -1)
             if (line > 0) existing.goToLine(line)
+            if (intent.getBooleanExtra(EXTRA_TRANSLATION_MODE, false)) existing.openTranslationMode()
             return
         }
         val fragment = TextEditorFragment().putArgs(TextEditorFragment.Args(Intent(intent)))
@@ -389,6 +390,8 @@ class TextEditorActivity : AppActivity() {
         const val EXTRA_DRAFT = "com.y.om.extra.EDITOR_DRAFT"
         /** String: folder suggested by "Save as" for a new document (the open panel). */
         const val EXTRA_TARGET_DIR = "com.y.om.extra.EDITOR_TARGET_DIR"
+        /** Goes on to the translation mode once the text is loaded. */
+        const val EXTRA_TRANSLATION_MODE = "com.y.om.extra.EDITOR_TRANSLATION_MODE"
 
         private const val STATE_TAGS = "open_documents"
         private const val STATE_CURRENT = "current_document"

@@ -1821,7 +1821,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         updateEditModeIcon()
         menuBinding.previewHtmlItem.isVisible = isHtmlDocument()
         menuBinding.menu.findItem(R.id.action_smali_reference)?.isVisible = currentLanguage == SyntaxLanguage.SMALI
-        menuBinding.menu.findItem(R.id.action_translation_mode)?.isVisible = isJsonDocument() && !isDraft
+        menuBinding.menu.findItem(R.id.action_translation_mode)?.isVisible =
+            !isDraft && (isJsonDocument() || isXmlDocument())
         menuBinding.menu.findItem(R.id.action_translation_mode)?.isEnabled = !isReadOnly
         menuBinding.menu.findItem(R.id.action_open_in_parts)?.isVisible =
             viewModel.canOpenInParts.value && !isDraft && !viewModel.isAxml.value && !viewModel.isAbx.value
@@ -2288,6 +2289,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                     if (gotoLine > 0) {
                         args.intent.removeExtra("EXTRA_GOTO_LINE")
                         goToLine(gotoLine)
+                    }
+                    if (args.intent.getBooleanExtra(TextEditorActivity.EXTRA_TRANSLATION_MODE, false)) {
+                        args.intent.removeExtra(TextEditorActivity.EXTRA_TRANSLATION_MODE)
+                        openTranslationMode()
                     }
                 }
                 updateUndoRedoMenuItems()
@@ -3134,21 +3139,28 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun isJsonDocument(): Boolean =
         argsFile.fileName?.toString()?.endsWith(".json", ignoreCase = true) == true
 
+    /** A binary XML (a layout, a manifest) has attributes and no strings. */
+    private fun isXmlDocument(): Boolean =
+        argsFile.fileName?.toString()?.endsWith(".xml", ignoreCase = true) == true &&
+            !viewModel.isAxml.value && !viewModel.isAbx.value
+
     /** Translation mode works on the text in the editor (saved or not) through a copy in the cache. */
-    private fun openTranslationMode() {
+    fun openTranslationMode() {
         if (isReadOnly || !editor.isEditable) return
         val raw = editor.text.toString()
         val name = displayName()
+        val folder = argsFile.parent?.fileName?.toString()
+        val copyName = if (isJsonDocument()) "text.json" else "text.xml"
         viewLifecycleOwner.lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
                 runCatching {
                     val dir = java.io.File(requireContext().cacheDir, "translation").apply { mkdirs() }
                     dir.listFiles()?.forEach { it.delete() }
-                    java.io.File(dir, "text.json").apply { writeText(raw, Charsets.UTF_8) }
+                    java.io.File(dir, copyName).apply { writeText(raw, Charsets.UTF_8) }
                 }.getOrNull()
             } ?: return@launch
             if (!isAdded) return@launch
-            translationLauncher.launch(TranslationModeActivity.createIntent(requireContext(), file, name))
+            translationLauncher.launch(TranslationModeActivity.createIntent(requireContext(), file, name, folder))
         }
     }
 

@@ -3944,8 +3944,8 @@
     <string name="om_translation_reference_format">original: %1$s</string>
     <string name="om_translation_ok_next">OK, siguiente</string>
     <string name="om_translation_unsaved">¿Aplicar los textos traducidos al archivo del editor?</string>
-    <string name="om_translation_invalid_format">No es un JSON válido: %1$s</string>
-    <string name="om_translation_no_strings">Este JSON no tiene textos que traducir.</string>
+    <string name="om_translation_invalid_format">No se pudo leer el archivo: %1$s</string>
+    <string name="om_translation_no_strings">Este archivo no tiene textos que traducir.</string>
     <string name="om_translation_applied">Textos traducidos aplicados; guarda el archivo para conservarlos</string>
     <string name="settings_native_extract_title">Extracción rápida (nativa)</string>
     <string name="settings_native_extract_summary">ZIP, tar (gz, bz2, xz, zst) y 7z con el motor nativo: varios archivos a la vez y protegido contra archivos maliciosos. Los demás formatos usan el extractor clásico.</string>

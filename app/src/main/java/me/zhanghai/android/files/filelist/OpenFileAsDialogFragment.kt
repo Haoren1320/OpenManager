@@ -288,6 +288,16 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
                 dismissOrFinishActivity()
             },
 
+            // Translation mode: the texts of a strings.xml or a JSON language file, over the editor.
+            ToolItem("translation_mode", R.string.om_translation_menu, R.drawable.ic_open_as_translate) {
+                val intent = Intent(requireContext(), TextEditorActivity::class.java).apply {
+                    extraPath = path
+                    putExtra(TextEditorActivity.EXTRA_TRANSLATION_MODE, true)
+                }
+                requireContext().startActivity(intent)
+                dismissOrFinishActivity()
+            },
+
             // 8. Dex Functions
             ToolItem("dex_functions", R.string.open_as_dex_functions, R.drawable.ic_open_as_dex) {
                 DexActionDialogFragment.show(path, parentFragmentManager)
@@ -374,7 +384,11 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
                 openWithMimeType(mime)
             }
         ).let { list ->
-            if (isTxt) list.filter { it.id != "script_executor" } else list
+            val isTranslatable = fileName.endsWith(".xml", ignoreCase = true) ||
+                fileName.endsWith(".json", ignoreCase = true)
+            list.filter {
+                (it.id != "script_executor" || !isTxt) && (it.id != "translation_mode" || isTranslatable)
+            }
         }
     }
 

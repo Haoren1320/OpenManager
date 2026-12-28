@@ -3209,8 +3209,8 @@
     <string name="om_translation_reference_format">bản gốc: %1$s</string>
     <string name="om_translation_ok_next">OK, tiếp</string>
     <string name="om_translation_unsaved">Áp dụng văn bản đã dịch vào tệp trong trình soạn thảo?</string>
-    <string name="om_translation_invalid_format">Không phải JSON hợp lệ: %1$s</string>
-    <string name="om_translation_no_strings">JSON này không có văn bản để dịch.</string>
+    <string name="om_translation_invalid_format">Không thể đọc tệp: %1$s</string>
+    <string name="om_translation_no_strings">Tệp này không có văn bản để dịch.</string>
     <string name="om_translation_applied">Đã áp dụng văn bản đã dịch; hãy lưu tệp để giữ lại</string>
     <string name="settings_native_extract_title">Giải nén nhanh (gốc)</string>
     <string name="settings_native_extract_summary">ZIP, tar (gz, bz2, xz, zst) và 7z bằng engine gốc: nhiều tệp cùng lúc và chống tệp nén độc hại. Các định dạng khác dùng trình giải nén cổ điển.</string>

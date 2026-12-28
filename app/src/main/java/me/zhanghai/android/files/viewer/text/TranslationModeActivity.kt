@@ -30,6 +30,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -52,26 +53,29 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Translation mode for a JSON language file, as MT Manager has it: every text value with its key,
- * the original text beside it (from a reference file such as en.json, or the value it had), and a
- * dialog to translate one after another. The texts go back to the editor, which saves the file as
- * usual; only the edited values change in it.
+ * Translation mode for an Android strings.xml or a JSON language file, as MT Manager has it: the
+ * original text (from a reference file such as en.json, or the value it had) with its translation
+ * beside it, and a dialog to translate one after another. The texts go back to the editor, which
+ * saves the file as usual; only the edited values change in it.
  */
 class TranslationModeActivity : AppActivity() {
 
     private lateinit var palette: OpenManagerPalette
     private lateinit var toolbar: Toolbar
-    private lateinit var tvProgress: TextView
     private lateinit var etSearch: EditText
     private lateinit var list: RecyclerView
     private lateinit var file: File
 
-    private var jsonText = ""
+    private val isXml: Boolean
+        get() = file.extension == "xml"
+    private var fileText = ""
     private var entries: List<JsonTranslation.Entry> = emptyList()
     private val changes = HashMap<Int, String>()
     private var reference: Map<String, String>? = null
     private var referenceName: String? = null
     private var untranslatedOnly = false
+    /** Each row with the entries it translates: a text repeated in an XML is one row, as in MT Manager. */
+    private var rows: Map<Int, List<Int>> = emptyMap()
     private var shown: List<Int> = emptyList()
 
     private val pickReference = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -80,7 +84,7 @@ class TranslationModeActivity : AppActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val refText = contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
-                    JsonTranslation.scan(refText).associate { it.key to it.value }
+                    scan(refText).associate { it.key to it.value }
                 }
             }
             if (!isUiAlive) return@launch
@@ -137,17 +141,13 @@ class TranslationModeActivity : AppActivity() {
             setTitleTextColor(palette.textPrimary)
             setSubtitleTextColor(palette.textSecondary)
             title = getString(R.string.om_translation_title)
-            subtitle = intent.getStringExtra(EXTRA_NAME)
+            subtitle = documentName
             setNavigationIcon(R.drawable.arrow_back_icon_white_24dp)
             navigationIcon?.setTint(palette.iconTint)
             setNavigationOnClickListener { if (changes.isEmpty()) finish() else confirmLeave() }
             minimumHeight = dp(56)
         }
         buildMenu()
-        tvProgress = TextView(this).apply {
-            setTextColor(palette.textSecondary)
-            setPadding(dp(16), dp(8), dp(16), dp(4))
-        }
         etSearch = EditText(this).apply {
             setHint(R.string.om_translation_search_hint)
             setSingleLine(true)
@@ -162,6 +162,7 @@ class TranslationModeActivity : AppActivity() {
         list = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@TranslationModeActivity)
             adapter = EntryAdapter()
+            addItemDecoration(DividerItemDecoration(context, DividerItemDecoration.VERTICAL))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -170,7 +171,6 @@ class TranslationModeActivity : AppActivity() {
             addView(etSearch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(12), dp(4), dp(12), 0)
             })
-            addView(tvProgress)
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
@@ -181,25 +181,35 @@ class TranslationModeActivity : AppActivity() {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val t = file.readText(Charsets.UTF_8)
-                    t to JsonTranslation.scan(t)
+                    t to scan(t)
                 }
             }
             if (!isUiAlive) return@launch
             result.onSuccess { (t, e) ->
-                jsonText = t
+                fileText = t
                 entries = e
-                if (e.isEmpty()) tvProgress.setText(R.string.om_translation_no_strings)
                 refresh()
+                if (e.isEmpty()) showAndClose(getString(R.string.om_translation_no_strings))
                 if (BuildConfig.DEBUG) android.util.Log.d("OMTranslation", "entries=${e.size} keys=" + e.take(5).joinToString { it.key })
             }.onFailure {
-                MaterialAlertDialogBuilder(this@TranslationModeActivity)
-                    .setTitle(R.string.om_translation_title)
-                    .setMessage(getString(R.string.om_translation_invalid_format, it.message ?: it.toString()))
-                    .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
-                    .setOnCancelListener { finish() }
-                    .show()
+                showAndClose(getString(R.string.om_translation_invalid_format, it.message ?: it.toString()))
             }
         }
+    }
+
+    private val documentName: String
+        get() = intent.getStringExtra(EXTRA_NAME).orEmpty()
+
+    private fun scan(text: String): List<JsonTranslation.Entry> =
+        if (isXml) XmlTranslation.scan(text) else JsonTranslation.scan(text)
+
+    private fun showAndClose(message: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.om_translation_title)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
     }
 
     private fun buildMenu() {
@@ -213,7 +223,9 @@ class TranslationModeActivity : AppActivity() {
         toolbar.overflowIcon?.setTint(palette.iconTint)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                MENU_REFERENCE -> pickReference.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                MENU_REFERENCE -> pickReference.launch(
+                    arrayOf("application/json", "application/xml", "text/*", "application/octet-stream")
+                )
                 MENU_UNTRANSLATED -> {
                     untranslatedOnly = !untranslatedOnly
                     item.isChecked = untranslatedOnly
@@ -238,24 +250,35 @@ class TranslationModeActivity : AppActivity() {
         return if (reference != null) value.isNotEmpty() && value != source(i) else i in changes
     }
 
+    /** Sets the text of every entry of a row. */
+    private fun translate(row: List<Int>, value: String) {
+        for (i in row) if (value == entries[i].value) changes.remove(i) else changes[i] = value
+    }
+
     private fun refresh() {
         val query = etSearch.text.toString().trim()
-        shown = entries.indices.filter { i ->
+        // With a reference file the same text may come from different originals: a row for each.
+        rows = entries.indices
+            .groupBy { if (isXml && reference == null) entries[it].value to changes[it] else it }
+            .values.associateBy { it.first() }
+        shown = rows.keys.filter { i ->
             (!untranslatedOnly || !isTranslated(i)) &&
-                (query.isEmpty() || entries[i].key.contains(query, true) || current(i).contains(query, true) ||
-                    source(i).contains(query, true))
+                (query.isEmpty() || rows.getValue(i).any { entries[it].key.contains(query, true) } ||
+                    current(i).contains(query, true) || source(i).contains(query, true))
         }
-        val done = entries.indices.count { isTranslated(it) }
+        val done = rows.keys.count { isTranslated(it) }
         val progress = getString(
             if (reference != null) R.string.om_translation_progress_format else R.string.om_translation_edited_format,
-            done, entries.size
+            done, rows.size
         )
-        tvProgress.text = referenceName?.let { progress + " · " + getString(R.string.om_translation_reference_format, it) } ?: progress
+        toolbar.subtitle = progress + " · " +
+            (referenceName?.let { getString(R.string.om_translation_reference_format, it) } ?: documentName)
         unsaved.isEnabled = changes.isNotEmpty()
         list.adapter?.notifyDataSetChanged()
     }
 
     private fun edit(i: Int) {
+        val row = rows[i] ?: listOf(i)
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val sourceView = TextView(this).apply {
@@ -270,26 +293,43 @@ class TranslationModeActivity : AppActivity() {
             minLines = 2
             setSelection(text.length)
         }
+        val warning = TextView(this).apply {
+            text = getString(
+                R.string.om_arsc_trans_placeholder_warning_format,
+                ArscTranslationGuard.extractPlaceholders(source(i)).joinToString(" ")
+            )
+            setTextColor(WARNING_COLOR)
+        }
+        fun updateWarning() {
+            val mismatch = ArscTranslationGuard.hasPlaceholderMismatch(source(i), input.text.toString())
+            warning.visibility = if (mismatch) View.VISIBLE else View.GONE
+        }
+        updateWarning()
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = updateWarning()
+        })
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), 0)
             addView(sourceView)
             addView(input)
+            addView(warning)
         }
         fun save() {
-            val value = input.text.toString()
-            if (value == entries[i].value) changes.remove(i) else changes[i] = value
+            translate(row, input.text.toString())
             refresh()
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(entries[i].key)
+            .setTitle(row.take(3).joinToString { entries[it].key } + if (row.size > 3) "…" else "")
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton(android.R.string.ok) { _, _ -> save() }
             .setNeutralButton(R.string.om_translation_ok_next) { _, _ ->
                 save()
                 val position = shown.indexOf(i)
                 // Next one still to translate after this one (the list may have dropped this row).
-                val next = entries.indices.firstOrNull { it > i && it in shown && !isTranslated(it) }
+                val next = shown.firstOrNull { it > i && !isTranslated(it) }
                     ?: shown.getOrNull(position + 1)
                 if (next != null) {
                     (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(shown.indexOf(next).coerceAtLeast(0), dp(48))
@@ -303,8 +343,9 @@ class TranslationModeActivity : AppActivity() {
 
     /**
      * Machine translation of the texts (#15), with the ARSC translator's engines and target
-     * languages (Vietnamese among them). The target comes from the file's name (vi.json → vi);
-     * each result is an edit like a typed one, so the file only changes on Apply.
+     * languages (Vietnamese among them). The target comes from the file's name (vi.json → vi) or
+     * its folder (values-vi/strings.xml → vi); each result is an edit like a typed one, so the file
+     * only changes on Apply.
      */
     private fun showAutoTranslateDialog() {
         val density = resources.displayMetrics.density
@@ -325,7 +366,8 @@ class TranslationModeActivity : AppActivity() {
         val rbMyMemory = engineButton(R.string.om_arsc_trans_engine_mymemory)
         val rbLibre = engineButton(R.string.om_arsc_trans_engine_libre)
         // The file here is a copy in the cache (text.json): the language is in the real name.
-        val defaultDst = JsonTranslation.targetLangFromFileName((intent.getStringExtra(EXTRA_NAME) ?: file.name).substringAfterLast('/'))
+        val defaultDst = intent.getStringExtra(EXTRA_FOLDER)?.takeIf { isXml }?.let { XmlTranslation.targetLangFromFolder(it) }
+            ?: JsonTranslation.targetLangFromFileName(documentName.substringAfterLast('/'))
             ?: Locale.getDefault().language.takeIf { it.length == 2 } ?: "es"
         val etDst = EditText(this).apply {
             setText(defaultDst)
@@ -407,6 +449,7 @@ class TranslationModeActivity : AppActivity() {
             Toast.makeText(this, R.string.om_arsc_trans_nothing_to_translate, Toast.LENGTH_SHORT).show()
             return
         }
+        val candidateRows = candidates.map { rows[it] ?: listOf(it) }
         val density = resources.displayMetrics.density
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = candidates.size }
         val status = TextView(this).apply {
@@ -447,7 +490,7 @@ class TranslationModeActivity : AppActivity() {
                     if (out.isNullOrEmpty()) {
                         failed++
                     } else if (out != current(i)) {
-                        if (out == entries[i].value) changes.remove(i) else changes[i] = out
+                        translate(candidateRows[k], out)
                         translated++
                     }
                 }
@@ -550,7 +593,11 @@ class TranslationModeActivity : AppActivity() {
             finish()
             return
         }
-        val out = JsonTranslation.apply(jsonText, entries, changes)
+        val out = if (isXml) {
+            XmlTranslation.apply(fileText, entries, changes)
+        } else {
+            JsonTranslation.apply(fileText, entries, changes)
+        }
         lifecycleScope.launch {
             val written = withContext(Dispatchers.IO) { runCatching { file.writeText(out, Charsets.UTF_8) } }
             if (!isUiAlive) return@launch
@@ -568,51 +615,63 @@ class TranslationModeActivity : AppActivity() {
         }
     }
 
-    private inner class EntryAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    private inner class EntryAdapter : RecyclerView.Adapter<EntryHolder>() {
         override fun getItemCount(): Int = shown.size
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EntryHolder {
             val density = resources.displayMetrics.density
-            val pad = (12 * density).toInt()
-            val layout = LinearLayout(parent.context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, pad / 2)
-                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                addView(TextView(parent.context).apply {
-                    textSize = 11f
-                    typeface = Typeface.MONOSPACE
-                    setTextColor(palette.textSecondary)
-                })
-                addView(TextView(parent.context).apply {
-                    textSize = 13f
-                    setTextColor(palette.textSecondary)
-                })
-                addView(TextView(parent.context).apply {
-                    textSize = 15f
-                    setTextColor(palette.textPrimary)
-                })
+            val pad = (10 * density).toInt()
+            val key = TextView(parent.context).apply {
+                textSize = 11f
+                typeface = Typeface.MONOSPACE
+                setTextColor(palette.textSecondary)
+                // The names of an XML's strings are in the dialog: here only the texts, as in MT Manager.
+                visibility = if (isXml) View.GONE else View.VISIBLE
             }
-            return object : RecyclerView.ViewHolder(layout) {}
+            val original = TextView(parent.context).apply {
+                textSize = 15f
+                setTextColor(palette.textPrimary)
+            }
+            val translation = TextView(parent.context).apply {
+                textSize = 15f
+                setPadding(pad, pad, pad, pad)
+            }
+            val layout = LinearLayout(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(pad, pad, pad, pad)
+                    addView(key)
+                    addView(original)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(translation, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            }
+            return EntryHolder(layout, key, original, translation)
         }
 
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        override fun onBindViewHolder(holder: EntryHolder, position: Int) {
             val i = shown[position]
-            val layout = holder.itemView as LinearLayout
-            (layout.getChildAt(0) as TextView).text = entries[i].key
-            val sourceView = layout.getChildAt(1) as TextView
-            val value = current(i)
-            val src = source(i)
-            sourceView.text = src
-            sourceView.visibility = if (src != value) View.VISIBLE else View.GONE
-            (layout.getChildAt(2) as TextView).text = value
-            layout.setBackgroundColor(if (isTranslated(i)) 0x1A00C853 else 0)
-            layout.setOnClickListener { edit(i) }
+            val translated = isTranslated(i)
+            val value = if (translated) current(i) else ""
+            holder.key.text = entries[i].key
+            holder.original.text = source(i)
+            holder.translation.text = value
+            val mismatch = ArscTranslationGuard.hasPlaceholderMismatch(source(i), value)
+            holder.translation.setTextColor(if (mismatch) WARNING_COLOR else palette.textPrimary)
+            holder.translation.setBackgroundColor(if (translated) 0x1A00C853 else 0x14808080)
+            holder.itemView.setOnClickListener { edit(i) }
         }
     }
+
+    private class EntryHolder(
+        view: View, val key: TextView, val original: TextView, val translation: TextView
+    ) : RecyclerView.ViewHolder(view)
 
     companion object {
         const val EXTRA_FILE = "om.translation.file"
         const val EXTRA_NAME = "om.translation.name"
+        private const val EXTRA_FOLDER = "om.translation.folder"
+        private const val WARNING_COLOR = 0xFFFFA000.toInt()
         private const val MENU_REFERENCE = 1
         private const val MENU_UNTRANSLATED = 2
         private const val MENU_APPLY = 3
@@ -620,9 +679,11 @@ class TranslationModeActivity : AppActivity() {
         private const val MENU_GENERATE_DICT = 5
         private const val MENU_AUTO_TRANSLATE = 6
 
-        fun createIntent(context: Context, file: File, name: String): Intent =
+        /** [file] is a copy of the text; [name] and [folder] are the document's own. */
+        fun createIntent(context: Context, file: File, name: String, folder: String?): Intent =
             Intent(context, TranslationModeActivity::class.java)
                 .putExtra(EXTRA_FILE, file.absolutePath)
                 .putExtra(EXTRA_NAME, name)
+                .putExtra(EXTRA_FOLDER, folder)
     }
 }

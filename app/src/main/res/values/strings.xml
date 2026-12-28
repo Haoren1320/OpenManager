@@ -4048,8 +4048,8 @@
     <string name="om_translation_reference_format">original: %1$s</string>
     <string name="om_translation_ok_next">OK, next</string>
     <string name="om_translation_unsaved">Apply the translated texts to the file in the editor?</string>
-    <string name="om_translation_invalid_format">Not valid JSON: %1$s</string>
-    <string name="om_translation_no_strings">This JSON has no texts to translate.</string>
+    <string name="om_translation_invalid_format">The file could not be read: %1$s</string>
+    <string name="om_translation_no_strings">This file has no texts to translate.</string>
     <string name="om_translation_applied">Translated texts applied; save the file to keep them</string>
     <string name="settings_native_extract_title">Fast extraction (native)</string>
     <string name="settings_native_extract_summary">ZIP, tar (gz, bz2, xz, zst) and 7z with the native engine: several files at once, protected against malicious archives. Other formats use the classic extractor.</string>
