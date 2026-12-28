@@ -3476,7 +3476,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             fileName.endsWith(".bash", ignoreCase = true) ||
             fileName.endsWith(".zsh", ignoreCase = true)
         val isTextByName =
-            if (isTxtOrTextDoc || file.mimeType.isText) true else isTextFileByName(file.path)
+            if (isTxtOrTextDoc || file.mimeType.isText) true else isTextFileOrProbableText(file.path)
         if (isTextByName == null && file.path.isArchivePath && archivedHead == null) {
             openArchivedFileByContent(file)
             return
@@ -3631,8 +3631,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             .show()
     }
 
-    /** Null when only its content can tell. */
-    private fun isTextFileByName(path: Path): Boolean? {
+    /** By its name; null when only its content can tell (see [isProbableText]). */
+    private fun isTextFileOrProbableText(path: Path): Boolean? {
         val name = path.fileName?.toString()?.lowercase() ?: ""
         val ext = name.substringAfterLast('.', "")
         val binaryExtensions = setOf(
