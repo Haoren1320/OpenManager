@@ -144,4 +144,8 @@ object VideoGestures {
 
     const val MIN_BRIGHTNESS = 0.01f
     const val HOLD_SPEED = 2f
+    val HOLD_SPEEDS = floatArrayOf(1.5f, 2f, 2.5f, 3f, 4f, 5f)
+
+    fun normalizeHoldSpeed(speed: Float): Float =
+        HOLD_SPEEDS.minByOrNull { abs(it - speed) } ?: HOLD_SPEED
 }

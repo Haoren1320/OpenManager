@@ -456,6 +456,17 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
         override fun onBindViewHolder(holder: ToolViewHolder, position: Int) {
             val item = items[position]
             holder.binding.itemIcon.setImageResource(item.iconRes)
+            if (item.id == "other_apps") {
+                val tv = android.util.TypedValue()
+                val ctx = holder.itemView.context
+                val tint = if (ctx.theme.resolveAttribute(android.R.attr.textColorPrimary, tv, true)) {
+                    if (tv.resourceId != 0) androidx.core.content.ContextCompat.getColorStateList(ctx, tv.resourceId)
+                    else android.content.res.ColorStateList.valueOf(tv.data)
+                } else null
+                androidx.core.widget.ImageViewCompat.setImageTintList(holder.binding.itemIcon, tint)
+            } else {
+                androidx.core.widget.ImageViewCompat.setImageTintList(holder.binding.itemIcon, null)
+            }
             val title = holder.itemView.context.getString(item.titleRes)
             holder.binding.itemTitle.text = if (item.id == defaultId) "✓ $title" else title
             holder.itemView.setOnClickListener {

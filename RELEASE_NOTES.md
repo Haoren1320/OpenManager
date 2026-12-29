@@ -1,4 +1,12 @@
-# OpenManager v3.8.32: Correcciones de WebDAV, Botones de Error, Almacenamiento Termux SAF, Diálogo de Comprimir y Formato `.mtd`
+# OpenManager v3.8.32: Correcciones de WebDAV, Termux SAF, Formato `.mtd`, Subtítulos y Velocidad de Video, y Temas (#32, #33, #34)
+
+### 🎬 Reproductor de Video: velocidad al mantener pulsado y subtítulos locales (#32)
+- **Velocidad personalizada al mantener pulsado:** elige entre `1.5×`, `2×`, `2.5×`, `3×`, `4×` o `5×` desde el menú `⋮` del reproductor (en lugar de `2×` fijo).
+- **Subtítulos externos locales (`.srt`, `.ass`, `.ssa`, `.vtt`):** carga automática del subtítulo con el mismo nombre (o sufijo de idioma, ej. `video.es.srt`) junto al video, más selector manual y opción para desactivarlos en **⋮ → Subtítulos**.
+
+### 🎨 Temas Claro / Oscuro / AMOLED (#33, #34)
+- **Diálogo «Abrir como…» adaptado al tema claro/oscuro/AMOLED (#33):** eliminados los colores oscuros fijos para que siga el tema activo de OpenManager.
+- **Modo negro puro (AMOLED) solo en modo oscuro (#34):** activar el interruptor de negro puro ya no fuerza el modo oscuro cuando estás en modo claro o siguiendo el tema del sistema durante el día.
 
 ### 🌐 WebDAV y Conexiones Remotas
 - **Redirecciones WebDAV más fiables (incluye HTTPS → HTTP):** al activar *«Iniciar sesión donde redirija el servidor»*, ahora sigue redirecciones 3xx incluso entre HTTPS y HTTP (ej. dominio Cloudflare → servidor doméstico con puerto dinámico), limpia la caché al editar o probar, y re-resuelve automáticamente si cambia el puerto o expira la conexión.

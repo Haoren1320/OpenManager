@@ -46,6 +46,7 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.MenuItemCompat
@@ -54,12 +55,15 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.SubtitleView
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -119,6 +123,7 @@ import java.util.Locale
 open class VideoPlayerActivity : AppActivity() {
     private lateinit var videoRoot: FrameLayout
     private lateinit var surfaceView: SurfaceView
+    private lateinit var subtitleView: SubtitleView
     private lateinit var overlayControls: FrameLayout
     private lateinit var tvVideoTitle: TextView
     private lateinit var tvVideoElapsed: TextView
@@ -152,6 +157,25 @@ open class VideoPlayerActivity : AppActivity() {
     private var externalUri: Uri? = null
     private var tempFile: File? = null
     private var remoteSource: RemoteVideoSource? = null
+    private var currentPlaybackUri: Uri? = null
+    private var currentSubtitleUri: Uri? = null
+    private var currentSubtitleName: String? = null
+    private var subtitlesDisabled: Boolean = false
+    private var holdSpeed: Float = VideoGestures.HOLD_SPEED
+
+    private val pickSubtitleLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val name = resolveSubtitleDisplayName(uri)
+                if (!VideoSubtitles.isSubtitleFile(name)) {
+                    Toast.makeText(this, R.string.om_video_subtitles_unsupported, Toast.LENGTH_SHORT).show()
+                } else {
+                    applyExternalSubtitle(uri, name)
+                }
+            }
+            hideSystemUI()
+            scheduleControlsAutoHide()
+        }
 
     /** False for a video without an index (still, or for good): a seek would start it over. */
     private var isSeekable = true
@@ -285,6 +309,7 @@ open class VideoPlayerActivity : AppActivity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         rotationMode = prefs.getInt(KEY_ROTATION, 0).coerceIn(0, 3)
         verticalSwipeAction = VerticalSwipeAction.of(prefs.getInt(KEY_VERTICAL_SWIPE, VerticalSwipeAction.BRIGHTNESS_VOLUME.id))
+        holdSpeed = VideoGestures.normalizeHoldSpeed(prefs.getFloat(KEY_HOLD_SPEED, VideoGestures.HOLD_SPEED))
         when (rotationMode) {
             1 -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             2 -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -298,6 +323,7 @@ open class VideoPlayerActivity : AppActivity() {
 
         videoRoot = findViewById(R.id.videoRoot)
         surfaceView = findViewById(R.id.videoSurface)
+        subtitleView = findViewById(R.id.videoSubtitleView)
         overlayControls = findViewById(R.id.overlayControls)
         tvVideoTitle = findViewById(R.id.tvVideoTitle)
         tvVideoElapsed = findViewById(R.id.tvVideoElapsed)
@@ -559,6 +585,11 @@ open class VideoPlayerActivity : AppActivity() {
             updatePipParams()
         }
 
+        override fun onCues(cueGroup: CueGroup) {
+            if (!isUiAlive) return
+            subtitleView.setCues(if (subtitlesDisabled) emptyList() else cueGroup.cues)
+        }
+
         override fun onTracksChanged(tracks: Tracks) {
             val video = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
             val support = if (video.length > 0) video.getTrackSupport(0) else C.FORMAT_HANDLED
@@ -710,8 +741,104 @@ open class VideoPlayerActivity : AppActivity() {
 
     private fun play(uri: Uri) {
         val p = player ?: return
-        p.setMediaItem(MediaItem.fromUri(uri))
+        currentPlaybackUri = uri
+        if (!subtitlesDisabled && currentSubtitleUri == null) {
+            autoDetectLocalSubtitle()
+        }
+        p.setMediaItem(buildMediaItem(uri))
+        p.trackSelectionParameters = p.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitlesDisabled)
+            .build()
         startPlayback(p)
+    }
+
+    private fun buildMediaItem(uri: Uri): MediaItem {
+        val builder = MediaItem.Builder().setUri(uri)
+        val subUri = currentSubtitleUri
+        val subName = currentSubtitleName
+        if (!subtitlesDisabled && subUri != null) {
+            val mimeType = subName?.let { VideoSubtitles.mimeTypeForFileName(it) }
+                ?: MimeTypes.APPLICATION_SUBRIP
+            val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(subUri)
+                .setMimeType(mimeType)
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .setLabel(subName)
+                .build()
+            builder.setSubtitleConfigurations(listOf(subtitleConfig))
+        }
+        return builder.build()
+    }
+
+    private fun autoDetectLocalSubtitle() {
+        val path = currentPath ?: return
+        if (path.isArchivePath || !path.isLinuxPath) return
+        val videoFile = runCatching { path.toFile() }.getOrNull() ?: return
+        val parentDir = videoFile.parentFile ?: return
+        val siblingNames = runCatching { parentDir.list()?.toList() }.getOrNull() ?: return
+        val matched = VideoSubtitles.findMatchingSubtitle(videoFile.name, siblingNames) ?: return
+        val subFile = File(parentDir, matched)
+        if (subFile.isFile && subFile.canRead()) {
+            currentSubtitleUri = Uri.fromFile(subFile)
+            currentSubtitleName = subFile.name
+        }
+    }
+
+    private fun listLocalSiblingSubtitles(): List<File> {
+        val path = currentPath ?: return emptyList()
+        if (path.isArchivePath || !path.isLinuxPath) return emptyList()
+        val videoFile = runCatching { path.toFile() }.getOrNull() ?: return emptyList()
+        val parentDir = videoFile.parentFile ?: return emptyList()
+        val siblingNames = runCatching { parentDir.list()?.toList() }.getOrNull() ?: return emptyList()
+        return VideoSubtitles.listSiblingSubtitles(videoFile.name, siblingNames)
+            .map { File(parentDir, it) }
+            .filter { it.isFile && it.canRead() }
+    }
+
+    private fun resolveSubtitleDisplayName(uri: Uri): String {
+        runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val name = cursor.getString(0)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "subtitle.srt"
+    }
+
+    private fun applyExternalSubtitle(subUri: Uri?, subName: String?, disableAll: Boolean = false) {
+        currentSubtitleUri = subUri
+        currentSubtitleName = subName
+        subtitlesDisabled = disableAll
+        if (disableAll) {
+            subtitleView.setCues(emptyList())
+        }
+        val p = player ?: return
+        val uri = currentPlaybackUri
+        if (uri != null) {
+            val pos = p.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = p.playWhenReady
+            p.setMediaItem(buildMediaItem(uri), pos)
+            p.trackSelectionParameters = p.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disableAll)
+                .build()
+            p.prepare()
+            p.playWhenReady = wasPlaying
+        } else {
+            p.trackSelectionParameters = p.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disableAll)
+                .build()
+        }
+        val toastText = if (disableAll) {
+            getString(R.string.om_video_subtitles_off)
+        } else {
+            getString(R.string.om_video_subtitles_loaded_format, subName ?: "")
+        }
+        Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show()
     }
 
     private fun playSource(source: MediaSource) {
@@ -1088,16 +1215,16 @@ open class VideoPlayerActivity : AppActivity() {
         tvSeekFeedback.visibility = View.VISIBLE
     }
 
-    /** Long press: 2× while the finger stays down, then back to the chosen speed. */
+    /** Long press: plays at [holdSpeed] while the finger stays down, then back to the chosen speed. */
     private fun startSpeedHold() {
         val p = player ?: return
         if (!p.isPlaying) return
         isSpeedHeld = true
-        p.setPlaybackSpeed(VideoGestures.HOLD_SPEED)
+        p.setPlaybackSpeed(holdSpeed)
         me.zhanghai.android.files.util.Haptics.longPress(videoRoot)
         handler.removeCallbacks(hideSeekFeedbackRunnable)
-        showGestureFeedback(formatSpeed(VideoGestures.HOLD_SPEED), R.drawable.ic_gesture_fast_forward_32dp)
-        if (me.zhanghai.android.files.BuildConfig.DEBUG) Log.i(TAG, "Gesture speed hold ${VideoGestures.HOLD_SPEED}")
+        showGestureFeedback(formatSpeed(holdSpeed), R.drawable.ic_gesture_fast_forward_32dp)
+        if (me.zhanghai.android.files.BuildConfig.DEBUG) Log.i(TAG, "Gesture speed hold $holdSpeed")
     }
 
     private fun stopSpeedHold() {
@@ -1808,6 +1935,11 @@ open class VideoPlayerActivity : AppActivity() {
         seekBarVideo.secondaryProgress = 0
         tvVideoElapsed.text = formatTime(0)
         hidePauseBlur()
+        currentSubtitleUri = null
+        currentSubtitleName = null
+        subtitlesDisabled = false
+        currentPlaybackUri = null
+        subtitleView.setCues(emptyList())
         tvVideoTitle.text = path.fileName?.toString() ?: getString(R.string.om_video_title)
         updateSelectUi()
         if (me.zhanghai.android.files.BuildConfig.DEBUG) {
@@ -1833,6 +1965,12 @@ open class VideoPlayerActivity : AppActivity() {
         }
         add(R.string.om_video_vertical_swipe_title, R.drawable.ic_swap_vert_24dp) {
             showVerticalSwipeDialog()
+        }
+        add(R.string.om_video_hold_speed_title, R.drawable.ic_gesture_fast_forward_32dp) {
+            showHoldSpeedDialog()
+        }
+        add(R.string.om_video_subtitles_title, R.drawable.file_icon_white_24dp) {
+            showSubtitlesDialog()
         }
         add(R.string.om_video_stats, R.drawable.information_icon_white_24dp) {
             tvStats.visibility = if (tvStats.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -1866,6 +2004,83 @@ open class VideoPlayerActivity : AppActivity() {
                 dialog.dismiss()
                 hideSystemUI()
                 scheduleControlsAutoHide()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .setOnCancelListener {
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .show()
+    }
+
+    private fun showHoldSpeedDialog() {
+        val speeds = VideoGestures.HOLD_SPEEDS
+        val labels = speeds.map { formatSpeed(it) }.toTypedArray()
+        val currentIdx = speeds.indexOfFirst { kotlin.math.abs(it - holdSpeed) < 0.01f }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.om_video_hold_speed_title)
+            .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                holdSpeed = speeds[which]
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putFloat(KEY_HOLD_SPEED, holdSpeed)
+                    .apply()
+                dialog.dismiss()
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .setOnCancelListener {
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .show()
+    }
+
+    private fun showSubtitlesDialog() {
+        val siblings = listLocalSiblingSubtitles()
+        val labels = ArrayList<String>()
+        labels += getString(R.string.om_video_subtitles_off)
+        var checkedIndex = if (subtitlesDisabled || currentSubtitleUri == null) 0 else -1
+        for (file in siblings) {
+            val idx = labels.size
+            labels += file.name
+            if (!subtitlesDisabled && currentSubtitleUri == Uri.fromFile(file)) {
+                checkedIndex = idx
+            }
+        }
+        val activeName = currentSubtitleName
+        val hasCustomExternal = !subtitlesDisabled && currentSubtitleUri != null && checkedIndex == -1
+        if (hasCustomExternal && activeName != null) {
+            checkedIndex = labels.size
+            labels += activeName
+        }
+        val pickIndex = labels.size
+        labels += getString(R.string.om_video_subtitles_pick)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.om_video_subtitles_title)
+            .setSingleChoiceItems(labels.toTypedArray(), checkedIndex) { dialog, which ->
+                dialog.dismiss()
+                when {
+                    which == 0 -> applyExternalSubtitle(null, null, disableAll = true)
+                    which == pickIndex -> {
+                        runCatching { pickSubtitleLauncher.launch(arrayOf("*/*")) }
+                    }
+                    which - 1 in siblings.indices -> {
+                        val file = siblings[which - 1]
+                        applyExternalSubtitle(Uri.fromFile(file), file.name, disableAll = false)
+                    }
+                }
+                if (which != pickIndex) {
+                    hideSystemUI()
+                    scheduleControlsAutoHide()
+                }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->
                 hideSystemUI()
@@ -2018,6 +2233,7 @@ open class VideoPlayerActivity : AppActivity() {
         private const val KEY_ROTATION = "rotation_mode"
         private const val KEY_VERTICAL_SWIPE = "vertical_swipe_action"
         private const val KEY_AUTO_PIP = "auto_pip"
+        private const val KEY_HOLD_SPEED = "hold_speed"
         private const val STATE_PLAYLIST_INDEX = "playlist_index"
         private const val STATE_SHUFFLED = "playlist_shuffled"
         private const val STATE_SELECTED = "selected"

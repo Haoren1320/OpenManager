@@ -13,6 +13,13 @@
         android:layout_height="match_parent"
         android:layout_gravity="center" />
 
+    <!-- Subtitles: renders embedded and external .srt / .vtt / .ass / .ssa cues over the video. -->
+    <androidx.media3.ui.SubtitleView
+        android:id="@+id/videoSubtitleView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:paddingBottom="44dp" />
+
     <!-- Paused: the frame blurred over the video (privacy), sized like the surface. -->
     <ImageView
         android:id="@+id/videoPauseBlur"

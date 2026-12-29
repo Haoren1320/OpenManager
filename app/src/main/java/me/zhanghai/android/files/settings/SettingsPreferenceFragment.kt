@@ -736,15 +736,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private fun onBlackNightModeChanged(blackNightMode: Boolean) {
         refreshHub()
         if (isUpdatingThemePreset) return
-        val isCurrentlyLight = (activity as? androidx.appcompat.app.AppCompatActivity)
-            ?.let { !NightModeHelper.isInNightMode(it) }
-            ?: (Settings.NIGHT_MODE.valueCompat == NightMode.OFF)
-        if (blackNightMode && isCurrentlyLight) {
-            findPreference<ListPreference>(
-                getString(R.string.pref_key_night_mode)
-            )?.value = NightMode.ON.ordinal.toString()
-            Settings.NIGHT_MODE.putValue(NightMode.ON)
-        }
+        // Pure black (AMOLED) only takes effect when dark mode is active (manual or system);
+        // toggling it must not override light mode (issue #34).
         CustomThemeHelper.sync()
     }
 
