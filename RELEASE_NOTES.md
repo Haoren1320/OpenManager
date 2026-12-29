@@ -1,3 +1,29 @@
+# OpenManager v3.8.30: Firewall en Rust, Hub de Red, Galería en Comprimidos, Traducción Avanzada y MCP 1.2
+
+### 🛡️ Hub en «Apps en ejecución» + Firewall en Rust (`om-fw`) y Estadísticas de Red
+- **Hub compacto de 4 accesos en Apps en ejecución:** accesos rápidos con iconos nativos de OpenManager para **Apps en ejecución**, **Firewall**, **Estadísticas de red** y **Monitor Kernel**.
+- **Motor Firewall en Rust (`libomfw.so`, solo ~48 KB comprimido en ARM64):**
+  - **Modo Root Kernel (0% CPU en segundo plano):** reglas atómicas `OM_FW_OUT` / `OM_FW_V6_OUT` por interfaz (**Wi-Fi** y **Datos móviles** independientes) en `iptables-restore` / `nft`, con modo **Lista negra** y modo **Lista blanca estricta** (*«Bloquear todo excepto las permitidas»*, ej. permitir solo el navegador con ~6 reglas en el kernel).
+  - **Lectura y cierre en el kernel:** sockets TCP/UDP directos por `NETLINK_SOCK_DIAG` y cierre inmediato de conexiones activas (`SOCK_DESTROY`), respetando siempre loopback (`lo`) y servicios esenciales.
+  - **Modo sin Root (VPN Sinkhole ligero):** solo redirige al túnel las apps bloqueadas; las permitidas salen directo por el kernel a velocidad nativa.
+- **Estadísticas de red (`NetworkStatsActivity`):** ventanas `1 h / 24 h / 7 d`, resumen *Permitido / Bloqueado / Total*, conexiones activas por app con detalle de sockets y botón *«Cerrar todo»*, apps con más tráfico y destinos más contactados.
+
+### 🖼️ Deslizar imágenes dentro de comprimidos
+- Al abrir una imagen dentro de un archivo **ZIP, CBZ, RAR, CBR, 7z, TAR o APK**, ahora puedes deslizar izquierda/derecha para ver las demás imágenes de esa carpeta igual que en una galería normal, sin volver atrás cada vez (con caché temporal acotada, limpieza al cerrar y menú adaptado para archivos de solo lectura).
+
+### 🌐 Flujo de traducción unificado (ARSC, DEX y XML/JSON)
+- **Exportar e importar completo** (incluyendo cadenas sin traducir) en **JSON, CSV, TXT y MTD**, con emparejamiento por clave/texto y validación de marcadores de formato (`%s`, `{0}`, etiquetas).
+- **Diccionario primero en Autotraducir:** aplica coincidencia exacta, parcial (`partial:`) y expresiones regulares seguras (`regex:`) antes de consultar la traducción en línea.
+- **Selección múltiple y por rango:** pulsación larga para seleccionar, otra pulsación larga para marcar todo el rango y toque simple para añadir/quitar, con botón **Traducir selección**.
+
+### 🔌 MCP `v1.2.0` + Visibilidad de Red y Seguridad
+- **Nueva herramienta `network_snapshot` (solo lectura):** combina sockets activos, tráfico TX/RX por UID (incluidos usuarios secundarios `u10_*`) y estado/resolución de Private DNS (`dumpsys dnsresolver`).
+- **Dominios visibles con Private DNS / DoT sin descifrar tráfico:** captura pasiva del hostname **SNI** en `ClientHello` TLS desde `om-kernel` (`app_watch_read`), sin leer ni almacenar payloads.
+- **Botón «Solo lectura estricto» en la UI del MCP:** configura una clave en 1 toque en modo solo lectura sin Terminal, con confirmación al borrar y sin exposición Wi-Fi/LAN.
+- **Arreglo en `process_list`:** corrige el formato de usuario para UIDs de apps (`u0_a10147` → `u0_a147`, soporte multiusuario `u10_a147`).
+
+---
+
 # OpenManager v3.8.29: Barra de terminal opcional y animación suave del menú lateral
 
 ### ✨ Terminal más limpia (opcional)

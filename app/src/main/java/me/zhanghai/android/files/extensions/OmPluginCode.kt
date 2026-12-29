@@ -30,7 +30,7 @@ object OmPluginCode {
     internal var trusted: Map<String, String> = mapOf(
         JAVA_TOOLS to "b02933769b0dce8c18e50ae5db94a0555aa02082fed627a69684342e0b6213b7",
         KEY_ATTESTATION to "86517e3a351d604f43a8b311144e68732c2901f4ac7326a8daba6fa8ac01ffdb",
-        MCP to "fb621171b0724f4c841f3221ee7bfab5121b604a446847968c72c50b83caaf19"
+        MCP to "4f641e6f8eceb980562bb0aac1901b350d99fcc6bbb206ee0855b360dc4b8683"
     )
 
     /** The class in it that the app starts from: a [PluginScreen] for the ones of [SCREENS]. */
