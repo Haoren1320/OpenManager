@@ -128,7 +128,7 @@ class ImageViewerAdapter(
     private fun loadImage(holder: ViewHolder, binding: ImageViewerItemBinding, path: Path) {
         holder.loadJob?.cancel()
         holder.isLoadPending = false
-        passwordFailures -= path
+        passwordFailures.remove(path)
         binding.progress.fadeInUnsafe(true)
         binding.errorText.fadeOutUnsafe()
         binding.image.isVisible = false
