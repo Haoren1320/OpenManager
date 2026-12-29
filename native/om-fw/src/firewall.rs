@@ -15,6 +15,9 @@ const FAMILIES: [Family; 2] = [Family::V4, Family::V6];
 /// Somebody else (netd) may change the table between reading it and writing it: then the write
 /// fails whole, and it is read again.
 const ATTEMPTS: usize = 3;
+/// First with the rules that write down what is blocked, twice because of the above. A kernel that
+/// does not have them (xt_LOG, xt_limit) refuses the script whole: then without them.
+const LOGS: [bool; 2 + ATTEMPTS] = [true, true, false, false, false];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Backend {
@@ -36,11 +39,14 @@ pub struct Status {
     pub backend: Option<Backend>,
     pub mode: Mode,
     pub rules: usize,
+    pub logs: bool,
 }
 
 pub struct Applied {
     pub backend: Backend,
     pub rules: usize,
+    /// What is blocked can be told later.
+    pub logs: bool,
     pub ipv6: bool,
     pub warnings: Vec<String>,
 }
@@ -66,12 +72,22 @@ fn restore(family: Family, script: &str) -> Result<(), String> {
     result.map(|_| ())
 }
 
-fn install(policy: &Policy, family: Family) -> Result<usize, String> {
+/// Returns how many rules there are, and whether they write down what they block.
+fn install(policy: &Policy, family: Family) -> Result<(usize, bool), String> {
+    install_with(policy, family, || read(family), |script| restore(family, script))
+}
+
+fn install_with(
+    policy: &Policy,
+    family: Family,
+    mut read: impl FnMut() -> Result<Current, String>,
+    mut restore: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(usize, bool), String> {
     let mut failure = String::new();
-    for _ in 0..ATTEMPTS {
-        let (script, rules) = rules::apply_script(policy, family, &read(family)?);
-        match restore(family, &script) {
-            Ok(()) => return Ok(rules),
+    for logs in LOGS {
+        let (script, rules) = rules::apply_script(policy, family, &read()?, logs);
+        match restore(&script) {
+            Ok(()) => return Ok((rules, logs)),
             Err(e) => failure = e,
         }
     }
@@ -129,14 +145,14 @@ fn apply_nft(policy: &Policy) -> Result<Applied, String> {
     nft_run(&script)?;
     // The new rules are already there, so there was no gap.
     let warnings = FAMILIES.iter().filter_map(|f| remove(*f).err()).collect();
-    Ok(Applied { backend: Backend::Nft, rules, ipv6: has_ipv6(), warnings })
+    Ok(Applied { backend: Backend::Nft, rules, logs: false, ipv6: has_ipv6(), warnings })
 }
 
 fn apply_iptables(policy: &Policy) -> Result<Applied, String> {
-    let mut rules = install(policy, Family::V4)?;
+    let (mut rules, logs) = install(policy, Family::V4)?;
     let mut warnings = Vec::new();
     let ipv6 = match install(policy, Family::V6) {
-        Ok(n) => {
+        Ok((n, _)) => {
             rules += n;
             true
         }
@@ -147,7 +163,7 @@ fn apply_iptables(policy: &Policy) -> Result<Applied, String> {
         }
     };
     warnings.extend(nft_remove().err());
-    Ok(Applied { backend: Backend::Iptables, rules, ipv6, warnings })
+    Ok(Applied { backend: Backend::Iptables, rules, logs, ipv6, warnings })
 }
 
 /// iptables goes first unless nft was asked for; whichever fails, the other one is tried.
@@ -198,18 +214,19 @@ pub fn status() -> Result<Status, String> {
     let mode = |allowlist| if allowlist { Mode::Allowlist } else { Mode::Denylist };
     if let Some(list) = nft_list() {
         let (rules, allowlist) = rules::read_nft(&list);
-        return Ok(Status { active: true, backend: Some(Backend::Nft), mode: mode(allowlist), rules });
+        return Ok(Status { active: true, backend: Some(Backend::Nft), mode: mode(allowlist), rules, logs: false });
     }
     if exec::find(Family::V4.save()).is_none() {
         let backend = nft().map(|_| Backend::Nft);
-        return Ok(Status { active: false, backend, mode: Mode::Denylist, rules: 0 });
+        return Ok(Status { active: false, backend, mode: Mode::Denylist, rules: 0, logs: false });
     }
     let v4 = read(Family::V4)?;
     let mut rules = v4.rules;
     if let Ok(v6) = read(Family::V6) {
         rules += v6.rules;
     }
-    Ok(Status { active: v4.active(), backend: Some(Backend::Iptables), mode: mode(v4.allowlist), rules })
+    let (active, mode) = (v4.active(), mode(v4.allowlist));
+    Ok(Status { active, backend: Some(Backend::Iptables), mode, rules, logs: v4.logs })
 }
 
 #[cfg(test)]
@@ -219,6 +236,47 @@ mod tests {
 
     fn policy(text: &str) -> Policy {
         Policy::from_json(&parse(text).unwrap()).unwrap()
+    }
+
+    const BLOCK: &str = r#"{"mode":"denylist","wifi_blocked":[10147],"mobile_blocked":[10147]}"#;
+
+    #[test]
+    fn a_kernel_without_the_log_gets_the_rules_without_it() {
+        for family in FAMILIES {
+            let mut last = String::new();
+            let result = install_with(
+                &policy(BLOCK),
+                family,
+                || Ok(Current::default()),
+                |script| {
+                    last = script.into();
+                    // What iptables-restore says of xt_LOG or xt_limit when they are not there.
+                    if script.contains("-j LOG") || script.contains("-m limit") {
+                        return Err("No chain/target/match by that name".into());
+                    }
+                    Ok(())
+                },
+            );
+            assert_eq!(result, Ok((2, false)));
+            assert!(last.contains("--uid-owner 10147 -j REJECT"), "{last}");
+        }
+    }
+
+    #[test]
+    fn the_log_stays_when_the_kernel_has_it() {
+        let after = |failures: usize| {
+            let mut tries = 0;
+            let restore = |_: &str| {
+                tries += 1;
+                if tries > failures { Ok(()) } else { Err(String::from("the table changed")) }
+            };
+            install_with(&policy(BLOCK), Family::V4, || Ok(Current::default()), restore)
+        };
+        assert_eq!(after(0), Ok((2, true)));
+        // Somebody else changed the table once: that is not a kernel without the log.
+        assert_eq!(after(1), Ok((2, true)));
+        assert_eq!(after(2), Ok((2, false)));
+        assert_eq!(after(LOGS.len()), Err("the table changed".into()));
     }
 
     /// The whole cycle with the real kernel. It needs root and iptables, and it runs in a network
@@ -248,13 +306,14 @@ mod tests {
                     let now = status().unwrap();
                     assert!(now.active);
                     assert_eq!((now.backend, now.mode, now.rules), (Some(backend), mode, applied.rules));
+                    assert!(applied.logs || !now.logs);
                 }
             }
         }
         // Somebody repeats our jump and puts a rule of theirs before it.
         restore(Family::V4, "*filter\n-A OUTPUT -j OM_FW_OUT\n-I OUTPUT 1 -p icmp -j ACCEPT\nCOMMIT\n").unwrap();
         apply(&policy(r#"{"mode":"denylist"}"#), Backend::Iptables).unwrap();
-        let (script, _) = rules::apply_script(&policy(r#"{"mode":"denylist"}"#), Family::V4, &read(Family::V4).unwrap());
+        let (script, _) = rules::apply_script(&policy(r#"{"mode":"denylist"}"#), Family::V4, &read(Family::V4).unwrap(), true);
         assert!(!script.contains("OUTPUT"), "the jump is once and first: {script}");
         restore(Family::V4, "*filter\n-A OUTPUT -j OM_FW_OUT\nCOMMIT\n").unwrap();
 

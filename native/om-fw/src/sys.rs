@@ -130,11 +130,20 @@ fn c_path(path: &str) -> Result<CString> {
     CString::new(path).map_err(|_| Errno(libc::EINVAL))
 }
 
-pub fn read_file(path: &str) -> Result<Vec<u8>> {
+fn open(path: &str, flags: c_int) -> Result<Fd> {
     let path = c_path(path)?;
     // SAFETY: the path ends in zero and is alive during the call.
-    let fd = check(|| unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) } as isize)?;
-    read_all(Fd(fd as c_int).number(), usize::MAX)
+    let fd = check(|| unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC | flags) } as isize)?;
+    Ok(Fd(fd as c_int))
+}
+
+pub fn read_file(path: &str) -> Result<Vec<u8>> {
+    read_all(open(path, 0)?.number(), usize::MAX)
+}
+
+/// To read what there is now: after it comes EAGAIN, instead of waiting for more.
+pub fn open_without_waiting(path: &str) -> Result<Fd> {
+    open(path, libc::O_NONBLOCK)
 }
 
 /// The kind of what is there (S_IFREG, S_IFCHR...), if there is something.
@@ -171,10 +180,19 @@ pub fn is_root() -> bool {
 
 /// Milliseconds of a clock that never goes back.
 pub fn now() -> i64 {
+    clock(libc::CLOCK_MONOTONIC)
+}
+
+/// Milliseconds since 1970, by the clock of the phone.
+pub fn wall_clock() -> i64 {
+    clock(libc::CLOCK_REALTIME)
+}
+
+fn clock(which: libc::clockid_t) -> i64 {
     // SAFETY: a timespec of zeros is valid, and the pointer is alive during the call.
     let time = unsafe {
         let mut time: libc::timespec = zeroed();
-        libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time);
+        libc::clock_gettime(which, &mut time);
         time
     };
     #[allow(clippy::unnecessary_cast)]
