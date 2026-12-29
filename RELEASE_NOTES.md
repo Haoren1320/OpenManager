@@ -1,4 +1,12 @@
-# OpenManager v3.8.32: Correcciones de WebDAV, Termux SAF, Formato `.mtd`, Subtítulos y Velocidad de Video, y Temas (#32, #33, #34)
+# OpenManager v3.8.32: Miniaturas Shizuku/Root, Carpetas Recientes, Inicio Fijo, WebDAV, Termux SAF, Formato `.mtd`, Subtítulos/Velocidad de Video y Temas (#32, #33, #34)
+
+### 🖼️ Miniaturas por Shizuku / Root (`Android/data`)
+- **Miniaturas de videos, audio y PDFs protegidos:** las carpetas restringidas en Android 11+ (como `/storage/emulated/0/Android/data/...`) ahora generan miniaturas a través de Shizuku/Root con lectura acotada y segura (cancelación inmediata al hacer scroll y caché en disco).
+- **Más rápido y claro:** lectura de miniaturas de imágenes en bloques de **64 KB** (en vez de 8 KB) y subtítulo preciso en *Ultra RAM* (*«Miniaturas ligeras»* cuando activas *Completo* u *Optimizado*).
+
+### 🏠 Carpeta de inicio y Carpetas recientes
+- **Arreglado «Fijar como inicio» y «Ruta de inicio»:** ahora el menú `⋮` guarda realmente en la configuración de inicio, los paneles leen el ajuste vigente al reabrir la app (incluso tras cierre por el sistema) y el botón *Volver al Home* de la pantalla de error va a tu carpeta de inicio configurada.
+- **Carpetas recientes:** nueva sección plegable en el menú lateral (y acceso desde el diálogo de ruta) con las últimas **15 carpetas visitadas**, acción rápida para limpiar y opción de abrir en el otro panel al mantener pulsado.
 
 ### 🎬 Reproductor de Video: velocidad al mantener pulsado y subtítulos locales (#32)
 - **Velocidad personalizada al mantener pulsado:** elige entre `1.5×`, `2×`, `2.5×`, `3×`, `4×` o `5×` desde el menú `⋮` del reproductor (en lugar de `2×` fijo).
