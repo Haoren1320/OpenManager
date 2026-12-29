@@ -68,9 +68,16 @@ wait_page() { # wait_page <n>: until it is on the screen
     echo "$got"; return 1
 }
 swipe() { adb shell input swipe "$1" "$H" "$2" "$H" 250; }
-# go <next|previous> <n>: swipes to page n. The emulator loses a gesture now and then, in a plain
-# folder too: they are counted, to compare.
-go() { for _ in 1 2 3; do "$1"; wait_page "$2" >/dev/null && return 0; LOST=$((LOST + 1)); done; return 1; }
+# go <next|previous> <n>: swipes to page n. The emulator loses a gesture now and then: they are
+# counted, to compare an archive with a plain folder.
+go() {
+    local got
+    for _ in 1 2 3; do
+        "$1"; got=$(wait_page "$2") && return 0
+        LOST=$((LOST + 1)); WHERE="$WHERE $1:$2(at $got)"
+    done
+    return 1
+}
 size=$(adb shell wm size | tr -d '\r' | grep -o "[0-9]*x[0-9]*" | tail -1); X=${size%x*}; H=$((${size#*x} * 2 / 3))
 next() { swipe $((X * 9 / 10)) $((X / 10)); }
 previous() { swipe $((X / 10)) $((X * 9 / 10)); }
@@ -91,7 +98,7 @@ copies() { adb shell "run-as $PKG find cache/archive_pages -type f 2>/dev/null" 
 # "folder" is the control: the same images and gestures without an archive.
 for archive in folder plain.zip solid.7z solid.rar comic.tar.gz; do
     open_page $archive page3.png
-    problem=""; LOST=0
+    problem=""; LOST=0; WHERE=""
     wait_page 3 >/dev/null || problem="page 3 is not shown ($(shown))"
     adb exec-out screencap -p > "$OUT/${archive}_3.png"
     title=$(texts); case "$title" in *page3.png*3/6*) ;; *) problem="$problem title: $title" ;; esac
@@ -107,12 +114,29 @@ for archive in folder plain.zip solid.7z solid.rar comic.tar.gz; do
     for _ in $(seq 1 15); do after=$(copies); [ "$after" = 0 ] && break; sleep 1; done
     if [ $archive = folder ]; then [ "$during" = 0 ]; else [ "$during" -ge 1 ] && [ "$after" = 0 ]; fi || problem="$problem copies: $during open, $after closed"
     if [ -z "$problem" ]; then
-        pass "$archive: swiping through its 6 images both ways, fast too to $page ($during copies, none left after, $LOST gestures lost)"
+        pass "$archive: swiping through its 6 images both ways, fast too to $page ($during copies, none left after, $LOST gestures lost$WHERE)"
     else
         fail "$archive:$problem"; adb exec-out screencap -p > "$OUT/${archive}_failed.png"
     fi
 done
 
+# Whether an archive loses more gestures than a folder: 40 each, by turns, as the emulator changes.
+LOST_folder=0; LOST_archive=0
+for turn in 1 2; do
+    for archive in folder solid.7z; do
+        open_page $archive page1.png; wait_page 1 >/dev/null; LOST=0; WHERE=""
+        for _ in 1 2; do
+            for page in 2 3 4 5 6; do go next $page; done
+            for page in 5 4 3 2 1; do go previous $page; done
+        done
+        log "      $archive, turn $turn: $LOST of 20 gestures lost$WHERE"
+        if [ $archive = folder ]; then LOST_folder=$((LOST_folder + LOST)); else LOST_archive=$((LOST_archive + LOST)); fi
+    done
+done
+[ $LOST_archive -le $((LOST_folder + 4)) ] && pass "gestures lost of 40: $LOST_archive in an archive, $LOST_folder in a folder" \
+    || fail "an archive loses more gestures: $LOST_archive of 40, a folder $LOST_folder"
+
+LOST=0; WHERE=""
 open_page secret.zip page1.png; sleep 3
 asked=$(texts); adb exec-out screencap -p > "$OUT/secret_asked.png"
 # With the button: Enter would leave the touch mode, and Android tints the focused image.
