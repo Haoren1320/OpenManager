@@ -26,15 +26,24 @@ import me.zhanghai.android.files.util.valueCompat
 abstract class PathPreference : Preference, PreferenceActivityResultListener {
     private val openPathContract = FileListActivity.OpenDirectoryContract()
 
-    var path: Path = persistedPath
+    /**
+     * Always the saved one. A copy kept here went stale when "Set as home" changed the setting
+     * from the folder picker, and choosing the old folder again was then taken for no change.
+     */
+    var path: Path
+        get() = persistedPath
         set(value) {
-            if (field == value) {
+            if (persistedPath == value) {
                 return
             }
-            field = value
             persistedPath = value
             notifyChanged()
         }
+
+    /** Shows the saved path again: it can also be changed outside of this screen. */
+    fun refresh() {
+        notifyChanged()
+    }
 
     constructor(context: Context) : super(context) {
         init(null, 0, 0)

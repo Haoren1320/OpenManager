@@ -83,6 +83,7 @@ class DrawerLayoutTest {
         for ((header, content) in listOf(
             "tvDrawerLocalHeader" to "drawerSectionLocal",
             "tvDrawerBookmarksHeader" to "layoutDrawerBookmarks",
+            "tvDrawerRecentsHeader" to "layoutDrawerRecents",
             "tvDrawerToolsHeader" to "drawerSectionTools"
         )) {
             assertTrue(layout.contains("@+id/$header\""))

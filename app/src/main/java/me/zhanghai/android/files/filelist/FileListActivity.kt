@@ -217,20 +217,12 @@ open class FileListActivity : AppActivity() {
     private fun homeFor(fragment: FileListFragment): Path? {
         val current = try { fragment.currentPath } catch (_: Exception) { return null }
         me.zhanghai.android.files.terminal.remote.RemoteFilesLauncher.homeOf(current)?.let { return it }
-        return if (isFragmentA(fragment)) {
-            Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
-        } else {
-            Settings.FILE_LIST_DEFAULT_DIRECTORY_RIGHT.valueCompat
-        }
+        return Settings.fileListDefaultDirectory(isRightPanel = !isFragmentA(fragment)).valueCompat
     }
 
     /** The phone folder a panel goes back to when it leaves a VPS. */
     private fun localHomeFor(fragment: FileListFragment): Path {
-        val configured = if (isFragmentA(fragment)) {
-            Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
-        } else {
-            Settings.FILE_LIST_DEFAULT_DIRECTORY_RIGHT.valueCompat
-        }
+        val configured = Settings.fileListDefaultDirectory(isRightPanel = !isFragmentA(fragment)).valueCompat
         return if (configured.sftpAuthority == null) configured else Paths.get("/storage/emulated/0")
     }
 
@@ -278,6 +270,12 @@ open class FileListActivity : AppActivity() {
         // Permanently lock closed swipe gestures so swiping from screen edge never triggers the drawer (MT Manager style)
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) {
+                // About to slide in: its rows change now, not under the finger once it is open.
+                if (newState != DrawerLayout.STATE_IDLE && !drawerLayout.isDrawerVisible(GravityCompat.START)) {
+                    refreshDrawerRecents()
+                }
+            }
             override fun onDrawerOpened(drawerView: View) {
                 drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
                 updateDrawerStats()
@@ -380,20 +378,15 @@ open class FileListActivity : AppActivity() {
         applyCompactBars()
 
         if (savedInstanceState == null) {
+            // A panel that starts at home is told so instead of getting a copy of the folder: Android
+            // keeps these arguments, and restoring them opened the home there was back then.
             val intentA = Intent(intent)
-            if (intentA.extraPath == null) {
-                intentA.extraPath = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
-            }
+            intentA.putExtra(EXTRA_STARTS_AT_HOME, HomeDirectoryPolicy.startsAtHome(intentA.extraPath))
             fragmentA = FileListFragment().putArgs(FileListFragment.Args(intentA))
 
             // Picking for another app: both panels pick (a tap on a file in either one returns it).
-            val intentB = if (isPickIntent(intent)) {
-                Intent(intent).apply { extraPath = Settings.FILE_LIST_DEFAULT_DIRECTORY_RIGHT.valueCompat }
-            } else {
-                Intent().apply {
-                    extraPath = Settings.FILE_LIST_DEFAULT_DIRECTORY_RIGHT.valueCompat
-                }
-            }
+            val intentB = if (isPickIntent(intent)) Intent(intent) else Intent()
+            intentB.putExtra(EXTRA_STARTS_AT_HOME, true)
             fragmentB = FileListFragment().putArgs(FileListFragment.Args(intentB))
             intent.putExtra(EXTRA_HANDLED_ON_CREATE, true)
             if (intent.action == Intent.ACTION_GET_CONTENT || intent.action == Intent.ACTION_OPEN_DOCUMENT) {
@@ -2286,7 +2279,7 @@ open class FileListActivity : AppActivity() {
                     header, getString(if (open) R.string.om_drawer_section_expanded else R.string.om_drawer_section_collapsed)
                 )
             }
-            show(!prefs.getBoolean(key, false))
+            show(!prefs.getBoolean(key, key == KEY_DRAWER_RECENTS_FOLDED))
             val ripple = android.util.TypedValue()
             theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
             header.setBackgroundResource(ripple.resourceId)
@@ -2334,6 +2327,72 @@ open class FileListActivity : AppActivity() {
             container.addView(itemView)
         }
     }
+
+    /** The recent folders in the side menu now and the icon style of their rows, to redo them only on a change. */
+    private var shownDrawerRecents: Pair<List<Path>, Int>? = null
+
+    /**
+     * Recent folders in the side menu (#1287): the last few but the one on screen, and a row with
+     * all of them. Folded until the user opens the section, so the side bar stays as short.
+     */
+    private fun refreshDrawerRecents() {
+        val container = findViewById<LinearLayout>(R.id.layoutDrawerRecents) ?: return
+        if (!::fragmentA.isInitialized || !::fragmentB.isInitialized || !activeFragment.isAdded) return
+        activeFragment.recordPendingVisit()
+        val current = runCatching { activeFragment.currentPath }.getOrNull()
+        val folders = RecentFolders.paths.filter { it != current }.take(MAX_DRAWER_RECENTS)
+        val folded = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+            .getBoolean(KEY_DRAWER_RECENTS_FOLDED, true)
+        findViewById<View>(R.id.tvDrawerRecentsHeader)?.isVisible = folders.isNotEmpty()
+        container.isVisible = folders.isNotEmpty() && !folded
+        val shown = folders to UiIconStyles.current
+        if (shown == shownDrawerRecents) return
+        shownDrawerRecents = shown
+        container.removeAllViews()
+        if (folders.isEmpty()) return
+        for (path in folders) {
+            val row = layoutInflater.inflate(R.layout.drawer_custom_storage_item, container, false)
+            bindRecentFolderRow(row, path)
+            row.setOnClickListener {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                openInActivePanel(path)
+            }
+            row.setOnLongClickListener { anchor ->
+                RecentFolders.showMenu(
+                    this, anchor, path,
+                    onOpened = { drawerLayout.closeDrawer(GravityCompat.START) },
+                    onRemoved = { refreshDrawerRecents() }
+                )
+                true
+            }
+            container.addView(row)
+        }
+        val all = layoutInflater.inflate(R.layout.drawer_custom_storage_item, container, false)
+        applyAddedRowTile(all, UiIconStyles.current)
+        all.findViewById<ImageView>(R.id.ivStorageIcon).setImageResource(R.drawable.ic_history_24dp)
+        all.findViewById<TextView>(R.id.tvStorageTitle).setText(R.string.om_recent_folders_all)
+        all.findViewById<TextView>(R.id.tvStorageSubtitle).isVisible = false
+        applyPaletteToDrawerTree(all, OpenManagerPalette.from(this))
+        all.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            RecentFolders.showDialog(this)
+        }
+        container.addView(all)
+    }
+
+    /** A recent folder's row, in the side menu and in the list with all of them. */
+    internal fun bindRecentFolderRow(row: View, path: Path) {
+        applyAddedRowTile(row, UiIconStyles.current)
+        row.findViewById<ImageView>(R.id.ivStorageIcon).setImageResource(R.drawable.directory_icon_white_24dp)
+        val location = path.toUserFriendlyString()
+        row.findViewById<TextView>(R.id.tvStorageTitle).text = path.name.takeIf { it != "/" } ?: location
+        row.findViewById<TextView>(R.id.tvStorageSubtitle).text = location
+        applyPaletteToDrawerTree(row, OpenManagerPalette.from(this))
+    }
+
+    internal fun openInActivePanel(path: Path) = openBookmark(path, activePanelIndex)
+
+    internal fun openInOtherPanel(path: Path) = openBookmark(path, 1 - activePanelIndex)
 
     private fun observeCustomStorages() {
         Settings.STORAGES.observe(this) { refreshCustomStoragesList() }
@@ -2476,6 +2535,9 @@ open class FileListActivity : AppActivity() {
             activeFragment.canShowLastSearchResults
         popup.menu.findItem(R.id.mt_menu_empty_recycle_bin)?.isVisible =
             activeFragment.currentPath.isInsideRecycleBin
+        // Home is a folder of the phone: the Home button is also the way out of a server.
+        popup.menu.findItem(R.id.mt_menu_set_as_home)?.isVisible =
+            activeFragment.currentPath.sftpAuthority == null
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.mt_menu_empty_recycle_bin -> {
@@ -2522,7 +2584,7 @@ open class FileListActivity : AppActivity() {
                     true
                 }
                 R.id.mt_menu_set_as_home -> {
-                    showToast(R.string.om_path_set_as_home)
+                    setActiveFolderAsHome()
                     true
                 }
                 R.id.mt_menu_swap_windows -> {
@@ -2540,6 +2602,15 @@ open class FileListActivity : AppActivity() {
             }
         }
         popup.show()
+    }
+
+    /** ⋮ > Set as home: the same setting as Settings > Startup path. It only said so before (#1292). */
+    private fun setActiveFolderAsHome() {
+        val path = activeFragment.currentPath
+        for (panel in HomeDirectoryPolicy.panelsToSet(activePanelIndex, isSinglePanel)) {
+            Settings.fileListDefaultDirectory(isRightPanel = panel == 1).putValue(path)
+        }
+        showToast(R.string.om_path_set_as_home)
     }
 
     private fun checkAutoCleanRecycleBin() {
@@ -4050,6 +4121,8 @@ open class FileListActivity : AppActivity() {
             setPadding(paddingPx, paddingPx / 2, paddingPx, paddingPx / 2)
         }
 
+        activeFragment.recordPendingVisit()
+        var jumpDialog: androidx.appcompat.app.AlertDialog? = null
         val container = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             val pad = (16 * resources.displayMetrics.density).toInt()
@@ -4197,6 +4270,18 @@ open class FileListActivity : AppActivity() {
                 })
             }
 
+            if (!RecentFolders.isEmpty) {
+                buttonBar.addView(createChip(
+                    getString(R.string.om_recent_folders),
+                    iconRes = R.drawable.ic_history_24dp,
+                    iconTint = android.graphics.Color.parseColor("#26A69A"),
+                    chipTextColor = android.graphics.Color.parseColor("#80CBC4")
+                ) {
+                    jumpDialog?.dismiss()
+                    RecentFolders.showDialog(this@FileListActivity)
+                })
+            }
+
             buttonBar.addView(createChip(
                 getString(R.string.om_chip_add_storage),
                 iconRes = R.drawable.add_icon_white_24dp,
@@ -4220,6 +4305,7 @@ open class FileListActivity : AppActivity() {
                 }
             }
             .create()
+        jumpDialog = dialog
         // A name without "/" is looked for in the current folder (PathNavigator), so a folder here
         // is one word and Enter away (#21).
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
@@ -5079,11 +5165,15 @@ open class FileListActivity : AppActivity() {
 
     companion object {
         private const val KEY_DRAWER_BOOKMARKS_FOLDED = "drawer_section_bookmarks_folded"
+        private const val KEY_DRAWER_RECENTS_FOLDED = "drawer_section_recents_folded"
+        /** Recent folders in the side menu; the rest are a tap away in their list. */
+        private const val MAX_DRAWER_RECENTS = 5
 
         /** Side bar sections that fold: header, content, preference saying it is folded. */
         private val DRAWER_SECTIONS = listOf(
             Triple(R.id.tvDrawerLocalHeader, R.id.drawerSectionLocal, "drawer_section_local_folded"),
             Triple(R.id.tvDrawerBookmarksHeader, R.id.layoutDrawerBookmarks, KEY_DRAWER_BOOKMARKS_FOLDED),
+            Triple(R.id.tvDrawerRecentsHeader, R.id.layoutDrawerRecents, KEY_DRAWER_RECENTS_FOLDED),
             Triple(R.id.tvDrawerToolsHeader, R.id.drawerSectionTools, "drawer_section_tools_folded")
         )
 
@@ -5101,6 +5191,8 @@ open class FileListActivity : AppActivity() {
         const val EXTRA_HIGHLIGHT_FILE_PATH = "me.zhanghai.android.files.filelist.extra.HIGHLIGHT_FILE_PATH"
         /** Path URI: back on it (or a parent of it) closes this explorer and returns to the caller. */
         const val EXTRA_RETURN_ON_BACK_AT = "me.zhanghai.android.files.filelist.extra.RETURN_ON_BACK_AT"
+        /** For a panel: it opens its home, whatever that is when it opens (see [HomeDirectoryPolicy]). */
+        internal const val EXTRA_STARTS_AT_HOME = "me.zhanghai.android.files.filelist.extra.STARTS_AT_HOME"
         private const val EXTRA_HANDLED_ON_CREATE = "me.zhanghai.android.files.filelist.extra.HANDLED_ON_CREATE"
         private const val TAG_PANEL_A = "panel_a"
         /** Also tells a [FileListFragment] it is the right panel (its own order, #18). */

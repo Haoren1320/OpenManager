@@ -562,9 +562,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     private val args by args<Args>()
     private val argsPath by lazy { args.intent.extraPath }
 
+    private val isRightPanel: Boolean
+        get() = tag == FileListActivity.TAG_PANEL_B
+
+    /** This panel's home as it is set now (⋮ > Set as home, or Settings > Startup path). */
+    private val homeDirectory: Path
+        get() = Settings.fileListDefaultDirectory(isRightPanel).valueCompat
+
     // The right panel sorts on its own (#18); the tag is set before the first use.
     internal val viewModel by viewModels {
-        { FileListViewModel(isRightPanel = tag == FileListActivity.TAG_PANEL_B) }
+        { FileListViewModel(isRightPanel = isRightPanel) }
     }
 
     private lateinit var binding: Binding
@@ -962,8 +969,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
         if (!viewModel.hasTrail) {
-            var path = argsPath
             val intent = args.intent
+            var path: Path? = HomeDirectoryPolicy.startDirectory(
+                startsAtHome = intent.getBooleanExtra(FileListActivity.EXTRA_STARTS_AT_HOME, false),
+                requested = argsPath,
+                home = homeDirectory
+            )
             var pickOptions: PickOptions? = null
             when (val action = intent.action) {
                 Intent.ACTION_GET_CONTENT, Intent.ACTION_OPEN_DOCUMENT,
@@ -1031,10 +1042,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     }
                 }
             }
-            if (path == null) {
-                path = Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat
-            }
-            viewModel.resetTo(path)
+            viewModel.resetTo(path ?: homeDirectory)
             if (pickOptions != null) {
                 if (me.zhanghai.android.files.BuildConfig.DEBUG) {
                     android.util.Log.d("OMPick", "mode=${pickOptions.mode} multiple=${pickOptions.allowMultiple} types=${pickOptions.mimeTypes.joinToString { it.value }}")
@@ -1202,7 +1210,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         hiddenRowsLayoutState = null
     }
 
+    override fun onPause() {
+        super.onPause()
+        recordPendingVisit()
+    }
+
     override fun onDestroyView() {
+        view?.removeCallbacks(recordVisitRunnable)
         emptyFolder?.stop()
         emptyFolder = null
         listPrepareGeneration++
@@ -1463,6 +1477,28 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         updateOverlayToolbar()
         updateBottomToolbar()
         onPathOrStatsChanged?.invoke(path, currentStatsSubtitle)
+        visitPending = true
+        view?.let {
+            it.removeCallbacks(recordVisitRunnable)
+            it.postDelayed(recordVisitRunnable, RECENT_VISIT_DELAY_MS)
+        }
+    }
+
+    /** The folder on screen is not among the recent ones yet. */
+    private var visitPending = false
+    private val recordVisitRunnable = Runnable { recordPendingVisit() }
+
+    /**
+     * Adds the folder on screen to the recent ones. It is called a moment after getting there, so
+     * the folders one only goes through on the way to another do not fill the list, or at once when
+     * the user does something else from it. The panel's home is left out: it has its own button.
+     */
+    internal fun recordPendingVisit() {
+        if (!visitPending || !isAdded) return
+        visitPending = false
+        val path = viewModel.currentPath
+        if (isPicking || path == homeDirectory || viewModel.fileListLiveData.value is Failure) return
+        RecentFolders.visit(path)
     }
 
     private fun onSearchViewExpandedChanged(expanded: Boolean) {
@@ -2034,9 +2070,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         return s.isEmpty() || s == "/"
     }
 
+    /** The panel's home, or the internal storage when home is a server or what failed to open. */
     fun navigateToHome() {
         collapseSearchView()
-        navigateTo(Paths.get("/storage/emulated/0"))
+        val internalStorage = Paths.get("/storage/emulated/0")
+        val home = homeDirectory.takeIf { it.sftpAuthority == null } ?: internalStorage
+        navigateTo(HomeDirectoryPolicy.homeTarget(home, viewModel.currentPath, internalStorage))
     }
 
     override fun navigateUp() {
@@ -4614,7 +4653,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun navigateToDefaultRoot() {
-        navigateToRoot(Settings.FILE_LIST_DEFAULT_DIRECTORY.valueCompat)
+        navigateToRoot(homeDirectory)
     }
 
     override fun observeCurrentPath(owner: LifecycleOwner, observer: (Path) -> Unit) {
@@ -4937,6 +4976,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
         private const val DIRECTORY_PROGRESS_DELAY_MS = 200L
         private const val CENTER_PROGRESS_DELAY_MS = 500L
+        /** A folder left sooner than this was only on the way to another one. */
+        private const val RECENT_VISIT_DELAY_MS = 1000L
         private const val IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX = 1000
     }
 
