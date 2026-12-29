@@ -753,6 +753,7 @@
     <string name="om_watch_connect">Kết nối</string>
     <string name="om_watch_send">Gửi dữ liệu</string>
     <string name="om_watch_listen">Chờ kết nối</string>
+    <string name="om_watch_tls">Mở kết nối an toàn (TLS)</string>
     <string name="om_watch_run">Chạy chương trình</string>
     <string name="om_watch_new_process">Tạo tiến trình hoặc luồng</string>
     <string name="om_watch_exit">Một tiến trình kết thúc</string>

@@ -57,6 +57,13 @@ class McpCall(val client: McpClient, val arguments: JSONObject, private val onPr
     fun strings(name: String): List<String> =
         arguments.optJSONArray(name)?.let { list -> (0 until list.length()).map { list.getString(it) } }.orEmpty()
 
+    /** Of a [McpSchema.LIST]: each one apart, however they were given. */
+    fun list(name: String): List<String> {
+        val value = if (arguments.isNull(name)) return emptyList() else arguments.get(name)
+        val all = if (value is JSONArray) (0 until value.length()).map { value.get(it).toString() } else listOf(value.toString())
+        return all.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
     fun progress(done: Double, total: Double? = null, message: String? = null) = onProgress(done, total, message)
 }
 
@@ -106,9 +113,11 @@ class McpSchema(vararg val properties: Property) {
     fun toJson(): JSONObject {
         val all = JSONObject()
         for (p in properties) {
-            all.put(p.name, JSONObject().put("type", p.type).put("description", p.description).apply {
+            // Told as the plainest thing, which all the clients understand.
+            val isList = p.type == "array" || p.type == LIST
+            all.put(p.name, JSONObject().put("type", if (isList) "array" else p.type).put("description", p.description).apply {
                 p.values?.let { put("enum", JSONArray(it)) }
-                if (p.type == "array") put("items", JSONObject().put("type", "string"))
+                if (isList) put("items", JSONObject().put("type", "string"))
             })
         }
         return JSONObject().put("type", "object").put("properties", all)
@@ -135,11 +144,19 @@ class McpSchema(vararg val properties: Property) {
                 "integer" -> value is Int || value is Long || value is Number && value.toDouble() % 1.0 == 0.0
                 "number" -> value is Number
                 "array" -> value is JSONArray && (0 until value.length()).all { value.get(it) is String }
+                LIST -> if (value is JSONArray) (0 until value.length()).all { isPlain(value.get(it)) } else isPlain(value)
                 else -> value is JSONObject
             }
-            if (!isGood) return "\"${p.name}\" must be ${if (p.type == "array") "a list of strings" else "of type ${p.type}"}"
+            if (!isGood) return "\"${p.name}\" must be ${if (p.type == "array" || p.type == LIST) "a list of strings" else "of type ${p.type}"}"
             if (p.values != null && value !in p.values) return "\"${p.name}\" must be one of: ${p.values.joinToString(", ")}"
         }
         return null
+    }
+
+    private fun isPlain(value: Any) = value is String || value is Number
+
+    companion object {
+        /** A list that is also taken as one text with commas or as one number: see [McpCall.list]. */
+        const val LIST = "list"
     }
 }

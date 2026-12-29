@@ -120,19 +120,32 @@ class McpScreen : PluginScreen {
     private fun changeNetwork(isOnNetwork: Boolean, isRunning: Boolean) {
         fun change() {
             store.setOnNetwork(isOnNetwork)
-            if (isRunning) {
-                OmPluginService.stop(activity)
-                // Once the port is free.
-                activity.window.decorView.postDelayed({ if (!activity.isFinishing) OmPluginService.start(activity, McpStore.PLUGIN_ID) }, 700)
-            } else show()
+            if (isRunning) restart() else show()
         }
         if (!isOnNetwork) change() else MaterialAlertDialogBuilder(activity).setTitle(Texts.USE_NETWORK.get()).setMessage(Texts.NETWORK_WARNING.get())
             .setPositiveButton(android.R.string.ok) { _, _ -> change() }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    /** Who it is, what it can do and the two things that can be done with it. */
+    private fun restart() {
+        OmPluginService.stop(activity)
+        // Once the port is free.
+        activity.window.decorView.postDelayed({ if (!activity.isFinishing) OmPluginService.start(activity, McpStore.PLUGIN_ID) }, 700)
+    }
+
+    /** Keeps [client], and if [isStrict] leaves only the phone and USB, for all of them: at once, also if it is on. */
+    private fun save(client: McpClient, isStrict: Boolean) {
+        val mustRestart = isStrict && store.isOnNetwork && McpStore.isRunning()
+        store.put(client, isStrict)
+        show()
+        if (mustRestart) restart()
+        if (isStrict) host.toast(Texts.STRICT_SAVED.get(client.name))
+    }
+
+    /** Who it is, what it can do and what can be done with it. */
     private fun clientCard(views: McpViews, client: McpClient): LinearLayout {
         val card = views.card(views.row(McpIcon.ASSISTANT, client.name, null))
+        val isStrict = client.isStrict && !store.isOnNetwork
+        if (isStrict) card.addView(views.line(McpIcon.LOCK, Texts.STRICT.get(), views.palette.accentColor))
         val given = listOf(McpAccess.CHANGE, McpAccess.READ).associateWith { access -> McpGroup.entries.filter { client.access[it] == access } }
         for ((access, groups) in given) {
             if (groups.isNotEmpty()) card.addView(views.line(McpIcon.of(access), Texts.of(access).get() + ": " + groups.joinToString(", ") { Texts.of(it).get() }))
@@ -140,12 +153,12 @@ class McpScreen : PluginScreen {
         if (given.values.all { it.isEmpty() }) card.addView(views.line(McpIcon.NONE, Texts.NOTHING.get()))
         if (client.canUseRoot) card.addView(views.line(McpIcon.ROOT, Texts.WITH_ROOT.get()))
         if (!client.asksDestructive) card.addView(views.line(McpIcon.WARNING, Texts.WITHOUT_ASKING.get(), views.palette.textPrimary))
-        card.addView(
-            views.buttons(
-                views.button(McpIcon.CHANGE, Texts.PERMISSIONS.get()) { edit(client) },
-                views.button(McpIcon.REMOVE, Texts.REMOVE.get()) { remove(client) }
-            )
+        val buttons = views.buttons(
+            views.button(McpIcon.CHANGE, Texts.PERMISSIONS.get()) { edit(client) },
+            views.button(McpIcon.REMOVE, Texts.REMOVE.get()) { remove(client) }
         )
+        if (!isStrict) buttons.addView(views.button(McpIcon.LOCK, Texts.STRICT.get()) { save(client.strict(), true) })
+        card.addView(buttons)
         return card
     }
 
@@ -164,27 +177,58 @@ class McpScreen : PluginScreen {
         }
         var canUseRoot = client?.canUseRoot == true
         var asksDestructive = client?.asksDestructive != false
+        // Chosen here with its button, and nothing else touched since then.
+        var isStrict = false
         val views = McpViews(activity)
-        val form = views.column(name, views.heading(Texts.CAN.get())).apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
-        for (group in McpGroup.entries) {
-            form.addView(views.row(McpIcon.of(group), Texts.of(group).get(), Texts.detailOf(group).get()))
-            form.addView(views.choices(Texts.of(group).get(), choicesOf(group), access.getValue(group)) { access[group] = it })
+        val strict = views.column()
+        val options = views.column()
+        val form = views.column(name, strict, options).apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        fun fill() {
+            strict.removeAllViews()
+            if (isStrict) strict.addView(views.row(McpIcon.LOCK, Texts.STRICT_CHOSEN.get(), Texts.STRICT_D.get()))
+            else {
+                strict.addView(views.buttons(views.button(McpIcon.LOCK, Texts.STRICT.get()) {
+                    access.putAll(McpClient.STRICT)
+                    asksDestructive = true
+                    isStrict = true
+                    fill()
+                }))
+                strict.addView(views.text(Texts.STRICT_D.get(), 12.5f).apply { setPadding(0, dp(6), 0, 0) })
+            }
+            options.removeAllViews()
+            fun changed() {
+                if (!isStrict) return
+                isStrict = false
+                // Not while it is being touched.
+                options.post { fill() }
+            }
+            options.addView(views.heading(Texts.CAN.get()))
+            for (group in McpGroup.entries) {
+                options.addView(views.row(McpIcon.of(group), Texts.of(group).get(), Texts.detailOf(group).get()))
+                options.addView(views.choices(Texts.of(group).get(), choicesOf(group), access.getValue(group)) {
+                    access[group] = it
+                    changed()
+                })
+            }
+            options.addView(views.heading(Texts.SAFETY.get()))
+            options.addView(views.switch(McpIcon.ASKS, Texts.ASKS.get(), Texts.ASKS_D.get(), asksDestructive) {
+                asksDestructive = it
+                changed()
+            })
+            options.addView(views.switch(McpIcon.ROOT, Texts.ROOT.get(), Texts.ROOT_D.get(), canUseRoot) { canUseRoot = it })
         }
-        form.addView(views.heading(Texts.SAFETY.get()))
-        form.addView(views.switch(McpIcon.ASKS, Texts.ASKS.get(), Texts.ASKS_D.get(), asksDestructive) { asksDestructive = it })
-        form.addView(views.switch(McpIcon.ROOT, Texts.ROOT.get(), Texts.ROOT_D.get(), canUseRoot) { canUseRoot = it })
+        fill()
         MaterialAlertDialogBuilder(activity).setTitle((if (client == null) Texts.ADD else Texts.PERMISSIONS).get())
             .setView(ScrollView(activity).apply { addView(form) })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val key = if (client == null) McpClient.newKey() else null
-                store.put(
+                save(
                     McpClient(
                         client?.id ?: UUID.randomUUID().toString(), name.text.toString().trim().ifEmpty { "Claude Code" }, key?.let { McpClient.hash(it) } ?: client!!.keyHash,
                         access, canUseRoot, asksDestructive
-                    )
+                    ), isStrict
                 )
-                show()
                 if (key != null) showKey(key)
             }.show()
     }

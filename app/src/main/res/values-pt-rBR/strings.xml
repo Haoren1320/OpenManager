@@ -916,6 +916,7 @@
     <string name="om_watch_connect">Conecta-se</string>
     <string name="om_watch_send">Envia dados</string>
     <string name="om_watch_listen">Aguarda conexões</string>
+    <string name="om_watch_tls">Abre uma conexão segura (TLS)</string>
     <string name="om_watch_run">Executa um programa</string>
     <string name="om_watch_new_process">Cria um processo ou thread</string>
     <string name="om_watch_exit">Um processo termina</string>

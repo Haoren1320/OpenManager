@@ -18,6 +18,7 @@
     boolean contains(java.lang.Iterable, java.lang.Object);
     java.util.List drop(java.lang.Iterable, int);
     java.util.List emptyList();
+    java.lang.Object first(java.lang.Iterable);
     java.lang.Object first(java.util.List);
     java.lang.Object firstOrNull(java.util.List);
     java.lang.Object getOrNull(java.util.List, int);
@@ -33,6 +34,7 @@
     java.util.List sortedWith(java.lang.Iterable, java.util.Comparator);
     java.util.List take(java.lang.Iterable, int);
     java.util.List takeLast(java.util.List, int);
+    void throwCountOverflow();
     void throwIndexOverflow();
     java.util.List toList(java.lang.Iterable);
     java.util.List toMutableList(java.util.Collection);
@@ -43,6 +45,7 @@
     java.util.Map mapOf(kotlin.Pair[]);
 }
 -keep class kotlin.collections.SetsKt* {
+    java.util.Set emptySet();
     java.util.Set setOf(java.lang.Object);
     java.util.Set setOf(java.lang.Object[]);
 }
@@ -113,6 +116,8 @@
     int indexOf$default(java.lang.CharSequence, char, int, boolean, int, java.lang.Object);
     int indexOf$default(java.lang.CharSequence, java.lang.String, int, boolean, int, java.lang.Object);
     boolean isBlank(java.lang.CharSequence);
+    int lastIndexOf$default(java.lang.CharSequence, char, int, boolean, int, java.lang.Object);
+    int lastIndexOf$default(java.lang.CharSequence, java.lang.String, int, boolean, int, java.lang.Object);
     kotlin.sequences.Sequence lineSequence(java.lang.CharSequence);
     java.util.List lines(java.lang.CharSequence);
     java.lang.String removePrefix(java.lang.String, java.lang.CharSequence);
@@ -120,6 +125,7 @@
     java.lang.String replace$default(java.lang.String, char, char, boolean, int, java.lang.Object);
     java.lang.String replace$default(java.lang.String, java.lang.String, java.lang.String, boolean, int, java.lang.Object);
     java.util.List split$default(java.lang.CharSequence, char[], boolean, int, int, java.lang.Object);
+    java.util.List split$default(java.lang.CharSequence, java.lang.String[], boolean, int, int, java.lang.Object);
     boolean startsWith(java.lang.String, java.lang.String, boolean);
     boolean startsWith$default(java.lang.String, java.lang.String, boolean, int, java.lang.Object);
     java.lang.String substringAfter(java.lang.String, java.lang.String, java.lang.String);

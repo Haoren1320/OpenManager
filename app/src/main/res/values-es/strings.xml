@@ -4272,6 +4272,7 @@
     <string name="om_watch_connect">Se conecta</string>
     <string name="om_watch_send">Envía datos</string>
     <string name="om_watch_listen">Espera conexiones</string>
+    <string name="om_watch_tls">Abre una conexión segura (TLS)</string>
     <string name="om_watch_run">Ejecuta un programa</string>
     <string name="om_watch_new_process">Crea un proceso o hilo</string>
     <string name="om_watch_exit">Termina un proceso</string>

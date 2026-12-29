@@ -439,6 +439,12 @@ if [ -n "$CRASHES" ]; then
     exit 1
 fi
 
+# The last one, because adb becomes root. The kernel of this Android is the oldest that the engine works with.
+echo ">>> Following an app from the kernel: the names of its TLS connections..."
+KERNEL_ENGINE=$(mktemp)
+unzip -p "$APK_FILE" lib/x86_64/libomkernel.so > "$KERNEL_ENGINE"
+bash native/om-kernel/test-tls.sh "$KERNEL_ENGINE"
+
 echo "=========================================================="
 echo "   All 40 Section Screenshots Captured & Verified!       "
 echo "=========================================================="

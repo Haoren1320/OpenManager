@@ -948,6 +948,7 @@
     <string name="om_watch_connect">Подключается</string>
     <string name="om_watch_send">Отправляет данные</string>
     <string name="om_watch_listen">Ожидает подключений</string>
+    <string name="om_watch_tls">Открывает защищённое соединение (TLS)</string>
     <string name="om_watch_run">Запускает программу</string>
     <string name="om_watch_new_process">Создаёт процесс или поток</string>
     <string name="om_watch_exit">Процесс завершается</string>

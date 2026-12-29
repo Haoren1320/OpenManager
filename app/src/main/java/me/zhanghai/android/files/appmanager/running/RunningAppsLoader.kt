@@ -13,6 +13,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
 import com.topjohnwu.superuser.Shell
+import me.zhanghai.android.files.appmanager.androidAppId
+import me.zhanghai.android.files.appmanager.formatAndroidUid
+import me.zhanghai.android.files.appmanager.parseAndroidUid
 import me.zhanghai.android.files.filelist.ApkInstallHelper
 import me.zhanghai.android.files.provider.root.ShizukuManager
 import me.zhanghai.android.files.provider.root.ShizukuShell
@@ -126,7 +129,7 @@ object RunningAppsLoader {
                 isApp = true,
                 isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
                 state = RECENT_STATE,
-                user = "u0_a${appInfo.uid % 100000}"
+                user = formatAndroidUid(appInfo.uid)
             )
         }
     }
@@ -321,7 +324,7 @@ object RunningAppsLoader {
                     val isSystem = if (appInfo != null) {
                         (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                     } else {
-                        info.uid < 10000
+                        androidAppId(info.uid) < 10000
                     }
                     val label = if (appInfo != null) {
                         cachedLabel(pm, appInfo, mainPkg)
@@ -341,7 +344,7 @@ object RunningAppsLoader {
                         isSystem = isSystem,
                         memoryBytes = memBytes,
                         state = if (info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) "R" else "S",
-                        user = "u0_a${info.uid % 100000}"
+                        user = formatAndroidUid(info.uid)
                     )
                 }
             }
@@ -609,7 +612,7 @@ object RunningAppsLoader {
                 val isSystem = if (appInfo != null) {
                     (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 } else {
-                    uid < 10000
+                    androidAppId(uid) < 10000
                 }
                 val label = if (appInfo != null) {
                     cachedLabel(pm, appInfo, mainPkg)
@@ -628,7 +631,7 @@ object RunningAppsLoader {
                     isSystem = isSystem,
                     memoryBytes = mem,
                     state = "R",
-                    user = if (uid == 0) "root" else if (uid == 1000) "system" else "u0_a${uid % 100000}"
+                    user = formatAndroidUid(uid)
                 )
             }
         }
@@ -746,9 +749,11 @@ object RunningAppsLoader {
             val cleanName = name.trimStart('[').trimEnd(']')
             val basePkg = cleanName.substringBefore(':')
             val looksLikeAppProcess = cleanName.contains('.') || cleanName.startsWith("app_process")
-            val pkgInfo = installedMap[basePkg] ?: (if (looksLikeAppProcess && user.startsWith("u0_a")) {
-                val uidNum = user.removePrefix("u0_a").toIntOrNull()?.let { 10000 + it }
-                if (uidNum != null) uidPackageMap[uidNum]?.let { installedMap[it] } else null
+            // Null for the users that each manufacturer adds.
+            val knownUid = parseAndroidUid(user)
+            val pkgInfo = installedMap[basePkg] ?: (if (looksLikeAppProcess && knownUid != null && androidAppId(knownUid) >= 10000) {
+                // The same app of another user of the phone has another uid.
+                (uidPackageMap[knownUid] ?: uidPackageMap[androidAppId(knownUid)])?.let { installedMap[it] }
             } else null)
             val appInfo = pkgInfo?.applicationInfo
             val isSystem = if (appInfo != null) {
@@ -764,17 +769,10 @@ object RunningAppsLoader {
 
             val finalMem = if (rssKb > 0) rssKb * 1024L else readProcessRssFromProc(pid)
 
-            val uid = when {
-                user == "root" -> 0
-                user == "system" -> 1000
-                user.startsWith("u0_a") -> 10000 + (user.removePrefix("u0_a").toIntOrNull() ?: 0)
-                else -> 10000
-            }
-
             processMap[pid] = RunningAppModel(
                 pid = pid,
                 ppid = ppid,
-                uid = uid,
+                uid = knownUid ?: -1,
                 processName = cleanName,
                 packageName = pkgInfo?.packageName,
                 label = label,
@@ -782,7 +780,7 @@ object RunningAppsLoader {
                 isSystem = isSystem,
                 memoryBytes = finalMem,
                 state = stat,
-                user = user,
+                user = knownUid?.let { formatAndroidUid(it) } ?: user,
                 cmdline = cmdline
             )
         }
@@ -836,13 +834,13 @@ object RunningAppsLoader {
         val effectiveName = if (cmdline.isNotEmpty()) cmdline.split(' ')[0] else name
         val basePkg = effectiveName.substringBefore(':')
         val looksLikeAppProcess = effectiveName.contains('.') || effectiveName.startsWith("app_process")
-        val pkgInfo = installedMap[basePkg] ?: if (looksLikeAppProcess) uidPackageMap[uid]?.let { installedMap[it] } else null
+        val pkgInfo = installedMap[basePkg] ?: if (looksLikeAppProcess) (uidPackageMap[uid] ?: uidPackageMap[androidAppId(uid)])?.let { installedMap[it] } else null
         val appInfo = pkgInfo?.applicationInfo
 
         val isSystem = if (appInfo != null) {
             (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
         } else {
-            uid < 10000
+            androidAppId(uid) < 10000
         }
 
         val label = if (appInfo != null) {
@@ -863,7 +861,7 @@ object RunningAppsLoader {
             memoryBytes = vmrss,
             state = state,
             threadCount = threads,
-            user = if (uid == 0) "root" else if (uid == 1000) "system" else "u0_a${uid % 100000}",
+            user = formatAndroidUid(uid),
             cmdline = cmdline
         )
     }

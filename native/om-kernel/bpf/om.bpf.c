@@ -19,7 +19,7 @@ static long (*read_kernel)(void *, u32, const void *) = (void *)113;
 static long (*read_user_str)(void *, u32, const void *) = (void *)114;
 static long (*read_kernel_str)(void *, u32, const void *) = (void *)115;
 
-enum { OPEN = 1, UNLINK, RMDIR, MKDIR, RENAME, CHMOD, CONNECT, SENDTO, BIND, CRED, EXEC, FORK, EXIT };
+enum { OPEN = 1, UNLINK, RMDIR, MKDIR, RENAME, CHMOD, CONNECT, SENDTO, BIND, CRED, EXEC, FORK, EXIT, TLS_SNI, TLS_SNI_WRITE };
 #define TEXT 256
 struct event { u64 ns; u32 pid, tid, uid, kind; u64 a, b; char comm[16]; char text[TEXT]; char text2[TEXT]; };
 #define SMALL (sizeof(struct event) - TEXT)
@@ -27,7 +27,7 @@ struct event { u64 ns; u32 pid, tid, uid, kind; u64 a, b; char comm[16]; char te
 MAP(EVENTS, 4, 4, 4, 0);
 MAP(SCRATCH, 6, 4, sizeof(struct event), 1);
 MAP(UIDS, 1, 4, 4, 1024);
-struct rule { u32 kind, first, second, form; };
+struct rule { u32 kind, first, second, form, tls; };
 MAP(CALLS, 1, 4, sizeof(struct rule), 64);
 // Offsets of the fields of the tracepoints, which the loader reads from their format.
 MAP(OFFSETS, 2, 4, 4, 8);
@@ -86,6 +86,28 @@ ADDR(connect_u, CONNECT, read_user, A2(c), A3(c))
 ADDR(bind_u, BIND, read_user, A2(c), A3(c))
 ADDR(sendto_u, SENDTO, read_user, A5(c), 28)
 
+// The name that an app asks a server for when it begins to speak TLS. TLS sends it in clear, also when the DNS is private.
+// Only the first 6 bytes of what an app sends are looked at, and nothing else is copied unless they are the head of a
+// ClientHello: what goes encrypted afterwards never leaves the app through here.
+INLINE int hello(void *c, u32 kind, u64 from, u64 len) {
+    if (len < 43) return 0;
+    u32 uid = uid_gid(); if (!map_lookup(&UIDS, &uid)) return 0;
+    u8 h[6] = {}; if (read_user(h, sizeof h, P(from))) return 0;
+    if (h[0] != 0x16 || h[1] != 0x03 || h[5] != 0x01) return 0;
+    // Nor what comes after it in the same call.
+    u64 record = 5 + ((u64)h[3] << 8 | h[4]); if (len > record) len = record;
+    if (len < 43) return 0;
+    struct event *e = start(kind); if (!e) return 0;
+    if (len > TEXT) len = TEXT;
+    e->a = len;
+    // The compiler knows that it fits and would leave out the mask, which is what shows it to old kernels.
+    asm volatile("" : "+r"(len));
+    if (read_user(e->text, ((len - 1) & (TEXT - 1)) + 1, P(from))) return 0;
+    return send(c, e, SMALL);
+}
+SEC("kprobe/tls_send_u") int tls_send_u(u64 *c) { return hello(c, TLS_SNI, A2(c), A3(c)); }
+SEC("kprobe/tls_write_u") int tls_write_u(u64 *c) { return hello(c, TLS_SNI_WRITE, A2(c), A3(c)); }
+
 // struct cred: the count of its users, of 4 bytes up to 6.6 and 8 later, and then uid, gid, suid, sgid, euid.
 #define CREDS(fn, at) SEC("kprobe/" #fn) int fn(u64 *c) { struct event *e = start(CRED); if (!e) return 0; u32 v[5] = {}; read_kernel(v, sizeof v, P(A1(c) + at)); if (v[0] == e->uid && v[4] == e->uid) return 0; e->a = v[0]; e->b = v[4]; return send(c, e, SMALL); }
 CREDS(cred_4, 4)
@@ -109,7 +131,10 @@ SEC("tracepoint/exit_t") int exit_t(void *c) {
 SEC("tracepoint/calls_t") int calls_t(void *c) {
     struct { u64 common; long id; u64 arg[6]; } *t = c; u32 id = t->id;
     struct rule *r = map_lookup(&CALLS, &id); if (!r) return 0;
-    u32 kind = r->kind, first = r->first, second = r->second, form = r->form;
+    u32 kind = r->kind, first = r->first, second = r->second, form = r->form, tls = r->tls;
+    // One call can be here for two things: before 4.15 a tracepoint takes only one program.
+    if (tls) hello(c, tls, t->arg[1], t->arg[2]);
+    if (!kind) return 0;
     // One call deletes files and folders: second says which of them are wanted here.
     if (form == 3) { int folder = (t->arg[2] & 0x200) != 0; if (!(second & (folder ? 2 : 1))) return 0; kind = folder ? RMDIR : UNLINK; second = 7; }
     struct event *e = start(kind); if (!e) return 0;

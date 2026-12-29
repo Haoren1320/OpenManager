@@ -851,6 +851,7 @@
     <string name="om_watch_connect">连接</string>
     <string name="om_watch_send">发送数据</string>
     <string name="om_watch_listen">等待连接</string>
+    <string name="om_watch_tls">建立安全连接（TLS）</string>
     <string name="om_watch_run">运行程序</string>
     <string name="om_watch_new_process">创建进程或线程</string>
     <string name="om_watch_exit">进程结束</string>
