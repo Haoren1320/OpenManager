@@ -282,7 +282,9 @@ open class VideoPlayerActivity : AppActivity() {
         hideSystemUI()
         // The rotation chosen with the button stays for the next videos (user request: someone
         // who wants portrait should not have to tap it every time). Automatic follows each video.
-        rotationMode = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_ROTATION, 0).coerceIn(0, 3)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        rotationMode = prefs.getInt(KEY_ROTATION, 0).coerceIn(0, 3)
+        verticalSwipeAction = VerticalSwipeAction.of(prefs.getInt(KEY_VERTICAL_SWIPE, VerticalSwipeAction.BRIGHTNESS_VOLUME.id))
         when (rotationMode) {
             1 -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             2 -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -825,7 +827,7 @@ open class VideoPlayerActivity : AppActivity() {
                 MotionEvent.ACTION_MOVE -> if (!isPinching && !isSpeedHeld && !dragRejected && event.pointerCount == 1) {
                     if (drag == VideoDrag.NONE) {
                         val kind = VideoGestures.classify(
-                            event.x - dragStartX, event.y - dragStartY, slop, dragStartX, videoRoot.width
+                            event.x - dragStartX, event.y - dragStartY, slop, dragStartX, videoRoot.width, verticalSwipeAction
                         )
                         if (kind != VideoDrag.NONE && !VideoGestures.allowedIn(dragZone, kind)) {
                             // Started on the time bar or on the system's edge (swipe up to go
@@ -859,10 +861,12 @@ open class VideoPlayerActivity : AppActivity() {
     private var drag = VideoDrag.NONE
     private var dragStartX = 0f
     private var dragStartY = 0f
+    private var dragLastY = 0f
     private var dragStartPositionMs = 0L
     private var dragTargetMs = 0L
     private var dragStartBrightness = 0.5f
     private var dragStartVolume = 0
+    private var verticalSwipeAction = VerticalSwipeAction.BRIGHTNESS_VOLUME
     private var isPinching = false
     private var isSpeedHeld = false
     private var lastGestureSeekAtMs = 0L
@@ -929,6 +933,7 @@ open class VideoPlayerActivity : AppActivity() {
                 dragStartBrightness = if (current >= 0f) current else systemBrightness()
             }
             VideoDrag.VOLUME -> dragStartVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            VideoDrag.SWITCH_VIDEO -> dragLastY = event.y
             VideoDrag.NONE -> Unit
         }
         // The value of the gesture takes the place of play/pause; back when it goes away.
@@ -936,6 +941,7 @@ open class VideoPlayerActivity : AppActivity() {
         // Start from where the finger is now, so the value does not jump by the slop.
         dragStartX = event.x
         dragStartY = event.y
+        dragLastY = event.y
     }
 
     private fun updateDrag(event: MotionEvent) {
@@ -982,6 +988,20 @@ open class VideoPlayerActivity : AppActivity() {
                     }
                 )
             }
+            VideoDrag.SWITCH_VIDEO -> {
+                dragLastY = event.y
+                val dy = event.y - dragStartY
+                val hasPlaylist = (playlist?.size ?: 0) > 1
+                if (!hasPlaylist) {
+                    showGestureFeedback(getString(R.string.om_video_swipe_single))
+                } else {
+                    val dir = VideoGestures.verticalSwitchDirection(dy, videoRoot.height)
+                    val up = dy < 0f
+                    val label = getString(if (up) R.string.om_video_next else R.string.om_video_previous)
+                    val icon = if (up) R.drawable.ic_skip_next_24dp else R.drawable.ic_skip_previous_24dp
+                    showGestureFeedback(if (dir != 0) "✓ $label" else label, icon)
+                }
+            }
             VideoDrag.NONE -> Unit
         }
     }
@@ -1006,6 +1026,14 @@ open class VideoPlayerActivity : AppActivity() {
             if (pausedForSeek && !resumedAfterSeek) showControls()
             scheduleControlsAutoHide()
         }
+        if (ended == VideoDrag.SWITCH_VIDEO) {
+            if (commit && (playlist?.size ?: 0) > 1) {
+                when (VideoGestures.verticalSwitchDirection(dragLastY - dragStartY, videoRoot.height)) {
+                    1 -> playlist?.next()?.let { switchTo(it) }
+                    -1 -> playlist?.previous()?.let { switchTo(it) }
+                }
+            }
+        }
         if (me.zhanghai.android.files.BuildConfig.DEBUG) {
             Log.i(TAG, when (ended) {
                 VideoDrag.SEEK -> "Gesture seek from=$dragStartPositionMs to=$dragTargetMs " +
@@ -1013,6 +1041,7 @@ open class VideoPlayerActivity : AppActivity() {
                 VideoDrag.BRIGHTNESS -> "Gesture brightness=${window.attributes.screenBrightness} from=$dragStartBrightness"
                 VideoDrag.VOLUME -> "Gesture volume=${audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)}" +
                     "/${audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} from=$dragStartVolume"
+                VideoDrag.SWITCH_VIDEO -> "Gesture switchVideo dy=${dragLastY - dragStartY}"
                 VideoDrag.NONE -> ""
             })
         }
@@ -1802,6 +1831,9 @@ open class VideoPlayerActivity : AppActivity() {
                 true
             }
         }
+        add(R.string.om_video_vertical_swipe_title, R.drawable.ic_swap_vert_24dp) {
+            showVerticalSwipeDialog()
+        }
         add(R.string.om_video_stats, R.drawable.information_icon_white_24dp) {
             tvStats.visibility = if (tvStats.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             updateStats()
@@ -1816,6 +1848,34 @@ open class VideoPlayerActivity : AppActivity() {
             scheduleControlsAutoHide()
         }
         popup.show()
+    }
+
+    private fun showVerticalSwipeDialog() {
+        val options = arrayOf(
+            getString(R.string.om_video_vertical_swipe_brightness_volume),
+            getString(R.string.om_video_vertical_swipe_switch_videos),
+            getString(R.string.om_video_vertical_swipe_off)
+        )
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.om_video_vertical_swipe_title)
+            .setSingleChoiceItems(options, verticalSwipeAction.id) { dialog, which ->
+                verticalSwipeAction = VerticalSwipeAction.of(which)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putInt(KEY_VERTICAL_SWIPE, verticalSwipeAction.id)
+                    .apply()
+                dialog.dismiss()
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .setOnCancelListener {
+                hideSystemUI()
+                scheduleControlsAutoHide()
+            }
+            .show()
     }
 
     /** Not for a URI of another app, nor for a video inside an archive or a read-only place. */
@@ -1956,6 +2016,7 @@ open class VideoPlayerActivity : AppActivity() {
     companion object {
         private const val PREFS = "om_video_player"
         private const val KEY_ROTATION = "rotation_mode"
+        private const val KEY_VERTICAL_SWIPE = "vertical_swipe_action"
         private const val KEY_AUTO_PIP = "auto_pip"
         private const val STATE_PLAYLIST_INDEX = "playlist_index"
         private const val STATE_SHUFFLED = "playlist_shuffled"

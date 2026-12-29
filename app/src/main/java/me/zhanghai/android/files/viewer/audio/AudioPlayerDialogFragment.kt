@@ -65,6 +65,7 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+    private var midiController: MidiAudioController? = null
     private var speedIndex = 0
     private val speeds = floatArrayOf(1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f)
 
@@ -92,8 +93,14 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
 
     private val progressRunnable = object : Runnable {
         override fun run() {
-            val c = controller ?: return
             if (!isUiAlive) return
+            val midi = midiController
+            if (midi != null) {
+                renderMidiProgress(midi)
+                handler.postDelayed(this, 250)
+                return
+            }
+            val c = controller ?: return
             renderProgress(c)
             handler.postDelayed(this, 250)
         }
@@ -129,6 +136,7 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
 
         // ✕ stops the music; Back or a tap outside only hides the window.
         btnClose.setOnClickListener {
+            midiController?.stop()
             controller?.run {
                 stop()
                 clearMediaItems()
@@ -136,6 +144,10 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
             dismiss()
         }
         btnPlayPause.setOnClickListener {
+            midiController?.let { m ->
+                if (m.isPlaying) m.pause() else m.play()
+                return@setOnClickListener
+            }
             val c = controller ?: return@setOnClickListener
             if (c.isPlaying) {
                 c.pause()
@@ -145,15 +157,32 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
                 c.play()
             }
         }
-        btnPrevious.setOnClickListener { controller?.seekToPrevious() }
-        btnNext.setOnClickListener { controller?.seekToNext() }
+        btnPrevious.setOnClickListener {
+            midiController?.let { it.seekToPrevious(); return@setOnClickListener }
+            controller?.seekToPrevious()
+        }
+        btnNext.setOnClickListener {
+            midiController?.let { it.seekToNext(); return@setOnClickListener }
+            controller?.seekToNext()
+        }
         // Holding them jumps 10 s, as the old buttons did.
         btnPrevious.setOnLongClickListener {
+            midiController?.let {
+                it.seekTo((it.currentPosition - 10_000).coerceAtLeast(0))
+                Haptics.longPress(btnPrevious)
+                return@setOnLongClickListener true
+            }
             controller?.let { it.seekTo((it.currentPosition - 10_000).coerceAtLeast(0)) }
             Haptics.longPress(it)
             true
         }
         btnNext.setOnLongClickListener {
+            midiController?.let { m ->
+                val end = m.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                m.seekTo((m.currentPosition + 10_000).coerceAtMost(end))
+                Haptics.longPress(btnNext)
+                return@setOnLongClickListener true
+            }
             controller?.let { c ->
                 val end = c.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
                 c.seekTo((c.currentPosition + 10_000).coerceAtMost(end))
@@ -162,6 +191,25 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
             true
         }
         btnLoop.setOnClickListener {
+            val midi = midiController
+            if (midi != null) {
+                val next = when (midi.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                midi.repeatMode = next
+                Toast.makeText(
+                    context,
+                    when (next) {
+                        Player.REPEAT_MODE_ALL -> R.string.om_audio_repeat_all
+                        Player.REPEAT_MODE_ONE -> R.string.om_audio_repeat_one
+                        else -> R.string.om_audio_repeat_off
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
+            }
             val c = controller ?: return@setOnClickListener
             val next = when (c.repeatMode) {
                 Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -180,6 +228,15 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
             ).show()
         }
         btnShuffle.setOnClickListener {
+            val midi = midiController
+            if (midi != null) {
+                midi.shuffleModeEnabled = !midi.shuffleModeEnabled
+                Toast.makeText(
+                    context, if (midi.shuffleModeEnabled) R.string.om_audio_shuffle_on else R.string.om_audio_shuffle_off,
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@setOnClickListener
+            }
             val c = controller ?: return@setOnClickListener
             c.shuffleModeEnabled = !c.shuffleModeEnabled
             Toast.makeText(
@@ -188,6 +245,12 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
             ).show()
         }
         btnSpeed.setOnClickListener {
+            val midi = midiController
+            if (midi != null) {
+                speedIndex = (speedIndex + 1) % speeds.size
+                midi.setPlaybackSpeed(speeds[speedIndex])
+                return@setOnClickListener
+            }
             val c = controller ?: return@setOnClickListener
             speedIndex = (speedIndex + 1) % speeds.size
             c.setPlaybackSpeed(speeds[speedIndex])
@@ -203,14 +266,21 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
 
             override fun onStopTrackingTouch(sb: SeekBar?) {
                 isUserTracking = false
-                sb?.let { controller?.seekTo(it.progress.toLong()) }
+                sb?.let {
+                    midiController?.seekTo(it.progress.toLong()) ?: controller?.seekTo(it.progress.toLong())
+                }
             }
         })
 
         val dialog = MaterialAlertDialogBuilder(context)
             .setView(view)
             .create()
-        connect()
+        val initialPath = args.path
+        if (initialPath != null && MusicPlaylist.isMidi(initialPath.fileName.toString())) {
+            loadMidi(initialPath)
+        } else {
+            connect()
+        }
         return dialog
     }
 
@@ -278,6 +348,91 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
                     dismissAllowingStateLoss()
                 }
             }
+        }
+    }
+
+    private fun loadMidi(path: Path) {
+        val appContext = requireContext().applicationContext
+        val midi = MidiAudioController(
+            appContext,
+            onStateChanged = { if (isUiAlive) renderMidi() },
+            onError = { msg ->
+                if (isUiAlive) {
+                    Toast.makeText(appContext, getString(R.string.om_audio_open_error_format, msg), Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+        midiController = midi
+        lifecycleScope.launch {
+            try {
+                val (files, index) = withContext(Dispatchers.IO) {
+                    if (!path.isArchivePath && path.isLinuxPath) {
+                        MusicPlaylist.aroundMidi(path.toFile())
+                    } else {
+                        val ext = path.fileName.toString().substringAfterLast('.', "mid")
+                        val copy = File(appContext.cacheDir, "${MusicService.COPY_PREFIX}${System.currentTimeMillis()}.$ext")
+                        path.newInputStream().use { input -> FileOutputStream(copy).use { input.copyTo(it) } }
+                        MusicService.deleteCopies(appContext.cacheDir, keep = copy)
+                        listOf(copy) to 0
+                    }
+                }
+                if (!isUiAlive || midiController !== midi) return@launch
+                midi.setItems(files, index)
+                renderMidi()
+                handler.removeCallbacks(progressRunnable)
+                handler.post(progressRunnable)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                e.printStackTrace()
+                if (isUiAlive) {
+                    Toast.makeText(appContext, getString(R.string.om_audio_open_error_format, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                    dismissAllowingStateLoss()
+                }
+            }
+        }
+    }
+
+    private fun renderMidi() {
+        val midi = midiController ?: return
+        val fileName = midi.currentFile?.name
+        if (fileName != null && tvTitle.text != fileName) tvTitle.text = fileName
+        val parts = ArrayList<String>()
+        if (midi.itemCount > 1) {
+            parts += getString(R.string.om_audio_position_format, midi.currentIndex + 1, midi.itemCount)
+        }
+        fileName?.substringAfterLast('.', "")?.takeIf { it.isNotEmpty() }?.let { parts += it.uppercase(Locale.ROOT) }
+        val subtitle = parts.joinToString(" · ")
+        if (subtitle.isNotEmpty() && tvSubtitle.text != subtitle) tvSubtitle.text = subtitle
+        ivArt.scaleType = ImageView.ScaleType.FIT_CENTER
+        ivArt.setImageResource(R.drawable.file_audio_icon)
+        ivPlayPause.setImageResource(if (midi.isPlaying) R.drawable.ic_pause_24dp else R.drawable.ic_play_arrow_24dp)
+        val on = Color.parseColor("#2196F3")
+        val off = Color.parseColor("#C8C8C8")
+        btnLoop.setImageResource(
+            if (midi.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one_24dp else R.drawable.ic_repeat_24dp
+        )
+        btnLoop.imageTintList = ColorStateList.valueOf(if (midi.repeatMode == Player.REPEAT_MODE_OFF) off else on)
+        btnShuffle.imageTintList = ColorStateList.valueOf(if (midi.shuffleModeEnabled) on else off)
+        val speedText = "${midi.playbackSpeed}x"
+        if (btnSpeed.text != speedText) btnSpeed.text = speedText
+        renderMidiProgress(midi)
+    }
+
+    private fun renderMidiProgress(midi: MidiAudioController) {
+        val duration = midi.duration
+        val durationSecond = duration / 1000
+        if (durationSecond != shownDurationSecond) {
+            shownDurationSecond = durationSecond
+            seekBar.max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            tvDuration.text = formatTime(duration)
+        }
+        if (isUserTracking) return
+        val position = midi.currentPosition
+        val second = position / 1000
+        if (second != shownSecond) {
+            shownSecond = second
+            seekBar.progress = position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            tvElapsed.text = formatTime(position)
         }
     }
 
@@ -387,6 +542,8 @@ class AudioPlayerDialogFragment : AppCompatDialogFragment() {
     /** Only the window's link to the service: the music keeps playing. */
     private fun releaseController() {
         handler.removeCallbacksAndMessages(null)
+        midiController?.release()
+        midiController = null
         controller?.removeListener(listener)
         controller = null
         controllerFuture?.let { MediaController.releaseFuture(it) }

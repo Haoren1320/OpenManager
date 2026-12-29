@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_video_vertical_swipe_title">Deslize vertical</string>
+    <string name="om_video_vertical_swipe_brightness_volume">Brilho e volume</string>
+    <string name="om_video_vertical_swipe_switch_videos">Trocar vídeos</string>
+    <string name="om_video_vertical_swipe_off">Desativado</string>
+    <string name="om_video_swipe_single">Não há outros vídeos nesta pasta</string>
+</resources>

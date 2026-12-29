@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="om_video_vertical_swipe_title">Vertical swipe</string>
+    <string name="om_video_vertical_swipe_brightness_volume">Brightness and volume</string>
+    <string name="om_video_vertical_swipe_switch_videos">Switch videos</string>
+    <string name="om_video_vertical_swipe_off">Off</string>
+    <string name="om_video_swipe_single">No other videos in this folder</string>
+</resources>
