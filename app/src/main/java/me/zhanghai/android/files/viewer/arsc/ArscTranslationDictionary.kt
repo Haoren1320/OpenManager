@@ -5,12 +5,18 @@
 
 package me.zhanghai.android.files.viewer.arsc
 
+import me.zhanghai.android.files.viewer.translation.TranslationExchange
 import org.json.JSONObject
 import java.util.Locale
 
 /**
  * Serialization and parsing for translation dictionaries compatible with MT Manager `.txt` / `.mtd`
- * (`source=target` with `\n`, `\t`, `\=`, `\\` escapes and `#` comments) as well as `.json`.
+ * (`source=target` with `\n`, `\t`, `\=`, `\\` escapes and `#` comments) as well as `.json`, `.csv`
+ * and the files of [TranslationExchange].
+ *
+ * A line may also be a rule: `partial:word=translation` for a word or phrase inside a text, and
+ * `regex:(\d+) files=$1 archivos` for a regular expression. In a CSV or a JSON list, the field
+ * `match` says so.
  */
 object ArscTranslationDictionary {
 
@@ -19,14 +25,20 @@ object ArscTranslationDictionary {
         KEY_TO_TARGET
     }
 
+    data class Rule(val pattern: String, val replacement: String, val isRegex: Boolean)
+
     data class ParsedDictionary(
         val bySource: Map<String, String>,
         val byKey: Map<String, String>,
         val mode: DictionaryMode,
-        val totalEntries: Int
+        val totalEntries: Int,
+        val rules: List<Rule> = emptyList()
     )
 
-    fun escape(value: String): String {
+    private const val PARTIAL_PREFIX = "partial:"
+    private const val REGEX_PREFIX = "regex:"
+
+    fun escape(value: String, equals: Boolean = true): String {
         val sb = StringBuilder(value.length + 8)
         for (ch in value) {
             when (ch) {
@@ -34,7 +46,7 @@ object ArscTranslationDictionary {
                 '\n' -> sb.append("\\n")
                 '\r' -> sb.append("\\r")
                 '\t' -> sb.append("\\t")
-                '=' -> sb.append("\\=")
+                '=' -> sb.append(if (equals) "\\=" else "=")
                 else -> sb.append(ch)
             }
         }
@@ -102,15 +114,28 @@ object ArscTranslationDictionary {
         return sb.toString()
     }
 
+    /** A key that would be read as a comment or as a rule gets a backslash. */
+    private fun escapeKey(key: String): String {
+        val escaped = escape(key)
+        val text = escaped.trimStart()
+        return when {
+            text.startsWith("#") || text.startsWith("//") -> escaped.dropLast(text.length) + "\\" + text
+            text.startsWith(PARTIAL_PREFIX) || text.startsWith(REGEX_PREFIX) -> escaped.replaceFirst(":", "\\:")
+            else -> escaped
+        }
+    }
+
+    /** With [includeEmpty], the texts without a translation are `source=`, which [parse] skips. */
     fun exportMtText(
         entries: Map<String, String>,
         mode: DictionaryMode,
         sourceLabel: String,
-        targetLabel: String
+        targetLabel: String,
+        includeEmpty: Boolean = false
     ): String {
         val cleanPairs = LinkedHashMap<String, String>(entries.size)
         for ((k, v) in entries) {
-            if (k.isNotEmpty() && v.isNotEmpty()) {
+            if (k.isNotEmpty() && (includeEmpty || v.isNotEmpty())) {
                 cleanPairs[k] = v
             }
         }
@@ -121,7 +146,7 @@ object ArscTranslationDictionary {
         sb.append("# Entries: ").append(cleanPairs.size).append('\n')
         sb.append('\n')
         for ((k, v) in cleanPairs) {
-            sb.append(escape(k)).append('=').append(escape(v)).append('\n')
+            sb.append(escapeKey(k)).append('=').append(escape(v)).append('\n')
         }
         return sb.toString()
     }
@@ -147,12 +172,33 @@ object ArscTranslationDictionary {
     }
 
     fun parse(rawText: String): ParsedDictionary {
-        val cleanText = rawText.removePrefix("\uFEFF")
+        val cleanText = TranslationExchange.clean(rawText)
+        TranslationExchange.parseTable(cleanText)?.let { return fromTable(it) }
         val trimmed = cleanText.trim()
         if (trimmed.startsWith("{")) {
             return parseJson(trimmed)
         }
         return parseMtText(cleanText)
+    }
+
+    private fun fromTable(entries: List<TranslationExchange.Entry>): ParsedDictionary {
+        val bySource = LinkedHashMap<String, String>()
+        val byKey = LinkedHashMap<String, String>()
+        val rules = ArrayList<Rule>()
+        for (entry in entries) {
+            val text = entry.translation
+            if (text.isEmpty()) continue
+            val isRegex = entry.match == TranslationExchange.MATCH_REGEX
+            when {
+                entry.source.isEmpty() -> if (entry.key.isNotEmpty()) byKey[entry.key.removePrefix("@string/")] = text
+                isRegex || entry.match == TranslationExchange.MATCH_PARTIAL -> rules += Rule(entry.source, text, isRegex)
+                // By its text only: the same key may be another text in another app.
+                entry.source !in bySource -> bySource[entry.source] = text
+            }
+        }
+        return ParsedDictionary(
+            bySource, byKey, DictionaryMode.SOURCE_TO_TARGET, bySource.size + byKey.size + rules.size, rules
+        )
     }
 
     private fun parseJson(trimmedJson: String): ParsedDictionary {
@@ -190,6 +236,7 @@ object ArscTranslationDictionary {
     private fun parseMtText(rawText: String): ParsedDictionary {
         var mode = DictionaryMode.SOURCE_TO_TARGET
         val pairs = ArrayList<Pair<String, String>>()
+        val rules = ArrayList<Rule>()
 
         for (rawLine in rawText.lineSequence()) {
             val line = rawLine.trimEnd('\r')
@@ -210,8 +257,14 @@ object ArscTranslationDictionary {
                 val rawVal = line.substring(splitIdx + 1)
                 val k = unescape(rawKey)
                 val v = unescape(rawVal)
-                if (k.isNotEmpty() && v.isNotEmpty()) {
-                    pairs.add(k to v)
+                when {
+                    k.isEmpty() || v.isEmpty() -> {}
+                    // The backslashes of a regular expression are its own.
+                    rawKey.startsWith(REGEX_PREFIX) ->
+                        rules += Rule(rawKey.removePrefix(REGEX_PREFIX).replace("\\=", "="), v, isRegex = true)
+                    rawKey.startsWith(PARTIAL_PREFIX) ->
+                        rules += Rule(k.removePrefix(PARTIAL_PREFIX), v, isRegex = false)
+                    else -> pairs.add(k to v)
                 }
                 continue
             }
@@ -234,7 +287,7 @@ object ArscTranslationDictionary {
                 bySource[k] = v
             }
         }
-        return ParsedDictionary(bySource = bySource, byKey = byKey, mode = mode, totalEntries = pairs.size)
+        return ParsedDictionary(bySource = bySource, byKey = byKey, mode = mode, totalEntries = pairs.size + rules.size, rules = rules)
     }
 
     private fun findFirstUnescapedEquals(line: String): Int {

@@ -16,19 +16,15 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -62,9 +58,10 @@ import me.zhanghai.android.files.ui.tintNavigationIconLikeActions
 import me.zhanghai.android.files.util.copyText
 import me.zhanghai.android.files.util.extraPathList
 import me.zhanghai.android.files.viewer.arsc.ArscOnlineTranslator
-import me.zhanghai.android.files.viewer.arsc.ArscTranslationDictionary
-import me.zhanghai.android.files.viewer.arsc.ArscTranslationDictionary.DictionaryMode
 import me.zhanghai.android.files.viewer.arsc.ArscTranslationGuard
+import me.zhanghai.android.files.viewer.translation.TranslationExchange
+import me.zhanghai.android.files.viewer.translation.TranslationHost
+import me.zhanghai.android.files.viewer.translation.TranslationWorkflow
 import java.io.File
 import java.util.Locale
 
@@ -115,30 +112,49 @@ class DexTranslationActivity : AppActivity() {
     private val isModified: Boolean
         get() = allEntries.any { it.isEdited }
 
-    private val openDictionaryLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val raw = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-            }
-            if (!isUiAlive) return@launch
-            if (raw == null) toast(getString(R.string.om_arsc_trans_dict_load_failed)) else applyDictionary(raw)
-        }
-    }
+    private lateinit var workflow: TranslationWorkflow<DexTranslationEngine.Entry>
+    private val host = object : TranslationHost<DexTranslationEngine.Entry> {
+        override val shownItems: List<DexTranslationEngine.Entry>
+            get() = shownEntries
+        /** Only the strings of the chosen list: a dictionary may have "name", which is also a key. */
+        override val allItems: List<DexTranslationEngine.Entry>
+            get() = allEntries.filter { showsEverything || it.isTranslatable }
 
-    private val createDictionaryLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-            if (uri == null) return@registerForActivityResult
-            val text = dictionaryText()
-            lifecycleScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }
-                }
-                if (!isUiAlive) return@launch
-                result.onSuccess { toast(getString(R.string.om_arsc_trans_dict_saved_saf)) }
-                    .onFailure { toast(getString(R.string.om_arsc_trans_dict_save_failed, it.message ?: "I/O")) }
-            }
+        override fun entryOf(item: DexTranslationEngine.Entry) = TranslationExchange.Entry(
+            key = "${item.sampleClass}.${item.sampleMethod}",
+            source = item.original,
+            translation = if (item.isTranslated) item.translation else ""
+        )
+
+        override fun isTechnical(item: DexTranslationEngine.Entry): Boolean = !item.isTranslatable
+        override fun isEdited(item: DexTranslationEngine.Entry): Boolean = item.isEdited
+        override fun fit(source: String, text: String): String? =
+            super.fit(source, DexTranslationEngine.keepEdges(source, text))
+
+        override fun setTranslation(item: DexTranslationEngine.Entry, text: String) {
+            item.translation = text
         }
+
+        override fun onTranslationsChanged() = refreshFilter()
+
+        override fun onSelectionChanged() {
+            recyclerView.adapter?.notifyDataSetChanged()
+        }
+
+        override val documentName: String
+            get() = fileTitle()
+        override val sourceLabel: String
+            get() = "dex"
+        override val targetLabel: String
+            get() = targetLang
+        /** Several strings are used in the same method. */
+        override val hasKeys: Boolean
+            get() = false
+        override val targetLang: String
+            get() = this@DexTranslationActivity.targetLang
+
+        override fun onTargetLangChosen(lang: String) = setTargetLang(lang)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +167,7 @@ class DexTranslationActivity : AppActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = handleBack()
         })
+        workflow = TranslationWorkflow(this, palette, host)
         buildUi()
         load()
     }
@@ -191,7 +208,7 @@ class DexTranslationActivity : AppActivity() {
         }
         val languageRow = makeRow(
             btnTargetLang,
-            makePill(getString(R.string.om_arsc_trans_auto_translate)) { showAutoTranslateDialog() }
+            makePill(getString(R.string.om_arsc_trans_auto_translate)) { workflow.showAutoTranslate() }
         )
 
         etSearch = EditText(this).apply {
@@ -265,6 +282,7 @@ class DexTranslationActivity : AppActivity() {
             addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(controls)
             addView(makeDivider(0))
+            addView(workflow.selectionBar)
             addView(listContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
@@ -330,6 +348,7 @@ class DexTranslationActivity : AppActivity() {
 
     private fun setShowsEverything(everything: Boolean) {
         showsEverything = everything
+        workflow.clearSelection()
         updateChips()
         refreshFilter()
     }
@@ -362,24 +381,12 @@ class DexTranslationActivity : AppActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             isEnabled = false
         }
-        menu.add(Menu.NONE, MENU_AUTO_TRANSLATE, 2, R.string.om_arsc_trans_auto_translate)
-        menu.add(Menu.NONE, MENU_APPLY_DICT, 3, R.string.om_arsc_trans_apply_dict)
-        menu.add(Menu.NONE, MENU_GENERATE_DICT, 4, R.string.om_arsc_trans_generate_dict)
+        workflow.addMenuItems(menu, 2)
         menu.add(Menu.NONE, MENU_UNDO, 5, R.string.om_arsc_trans_undo_all)
         toolbar.overflowIcon?.setTint(palette.iconTint)
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_SAVE -> save()
-                MENU_AUTO_TRANSLATE -> showAutoTranslateDialog()
-                MENU_APPLY_DICT ->
-                    openDictionaryLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream"))
-                MENU_GENERATE_DICT -> if (allEntries.any { it.isTranslated }) {
-                    createDictionaryLauncher.launch(
-                        ArscTranslationDictionary.suggestFileName(fileTitle(), "dex", targetLang, "txt")
-                    )
-                } else {
-                    toast(getString(R.string.om_arsc_trans_dict_empty))
-                }
                 MENU_UNDO -> confirmUndo()
             }
             true
@@ -571,171 +578,6 @@ class DexTranslationActivity : AppActivity() {
         runCatching { startActivity(Intent.createChooser(intent, getString(R.string.om_editor_action_translate))) }
             .onFailure { toast(getString(R.string.om_editor_action_no_app)) }
     }
-
-    // -----------------------------------------------------------------------------------------
-    // Many strings: online translator and dictionaries
-    // -----------------------------------------------------------------------------------------
-
-    private fun showAutoTranslateDialog() {
-        fun radio(label: Int) = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(label)
-            setTextColor(palette.textPrimary)
-        }
-        fun field(value: String, fieldHint: String) = EditText(this).apply {
-            setText(value)
-            hint = fieldHint
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-        }
-        fun option(label: Int, checked: Boolean) = CheckBox(this).apply {
-            text = getString(label)
-            setTextColor(palette.textPrimary)
-            isChecked = checked
-        }
-
-        val google = radio(R.string.om_arsc_trans_engine_google)
-        val myMemory = radio(R.string.om_arsc_trans_engine_mymemory)
-        val libre = radio(R.string.om_arsc_trans_engine_libre)
-        val engines = RadioGroup(this).apply {
-            addView(google)
-            addView(myMemory)
-            addView(libre)
-            check(google.id)
-        }
-        val from = field("auto", getString(R.string.om_arsc_trans_source_lang_hint))
-        val to = field(targetLang, getString(R.string.om_arsc_trans_target_lang_hint))
-        val pick = makePill(getString(R.string.om_arsc_trans_pick_lang_code)) { pickLanguage { to.setText(it) } }
-        val endpoint = field("", "https://libretranslate.com/translate").apply { isVisible = false }
-        val apiKey = field("", getString(R.string.om_arsc_trans_api_key_hint)).apply { isVisible = false }
-        engines.setOnCheckedChangeListener { _, id ->
-            endpoint.isVisible = id == libre.id
-            apiKey.isVisible = id == libre.id
-        }
-        val again = option(R.string.om_arsc_trans_include_already_translated, false)
-        val skipTechnical = option(R.string.om_arsc_trans_skip_technical, true)
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-            for (view in listOf(engines, from, to, pick, endpoint, apiKey, again, skipTechnical)) addView(view)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton(R.string.om_arsc_trans_start_translate) { _, _ ->
-                setTargetLang(to.text.toString().trim().ifEmpty { targetLang })
-                val config = ArscOnlineTranslator.Config(
-                    engine = when (engines.checkedRadioButtonId) {
-                        myMemory.id -> ArscOnlineTranslator.Engine.MYMEMORY
-                        libre.id -> ArscOnlineTranslator.Engine.LIBRE_TRANSLATE
-                        else -> ArscOnlineTranslator.Engine.GOOGLE_GTX
-                    },
-                    sourceLang = from.text.toString().trim().ifEmpty { "auto" },
-                    targetLang = targetLang,
-                    customEndpoint = endpoint.text.toString().trim(),
-                    apiKey = apiKey.text.toString().trim()
-                )
-                val wanted = shownEntries.filter {
-                    (again.isChecked || !it.isTranslated) && (!skipTechnical.isChecked || it.isTranslatable)
-                }
-                if (wanted.isEmpty()) {
-                    toast(getString(R.string.om_arsc_trans_nothing_to_translate))
-                } else {
-                    autoTranslate(wanted, config)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** Batch by batch, so that cancelling keeps what is already translated. */
-    private fun autoTranslate(wanted: List<DexTranslationEngine.Entry>, config: ArscOnlineTranslator.Config) {
-        val status = TextView(this).apply {
-            text = getString(R.string.om_arsc_trans_progress_running, 0, wanted.size)
-            setTextColor(palette.textPrimary)
-            setPadding(0, 0, 0, dp(8))
-        }
-        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = wanted.size }
-        var job: Job? = null
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(14), dp(20), dp(12))
-                addView(status)
-                addView(bar)
-            })
-            .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() }
-            .setCancelable(false)
-            .show()
-
-        job = lifecycleScope.launch {
-            var processed = 0
-            var translated = 0
-            var batchesWithoutReply = 0
-            try {
-                for (batch in wanted.chunked(TRANSLATE_BATCH)) {
-                    val base = processed
-                    val replies = withContext(Dispatchers.IO) {
-                        ArscOnlineTranslator.translateBatch(batch.map { it.original }, config) { done, _ ->
-                            runOnUiThread {
-                                if (isUiAlive) {
-                                    bar.progress = base + done
-                                    status.text = getString(R.string.om_arsc_trans_progress_running, base + done, wanted.size)
-                                }
-                            }
-                        }
-                    }
-                    for ((entry, reply) in batch.zip(replies)) {
-                        processed++
-                        if (setTranslation(entry, DexTranslationEngine.keepEdges(entry.original, reply.orEmpty()))) translated++
-                    }
-                    // Without a network each string would wait for its own timeout.
-                    batchesWithoutReply = if (replies.all { it == null }) batchesWithoutReply + 1 else 0
-                    if (batchesWithoutReply == MAX_BATCHES_WITHOUT_REPLY) break
-                }
-            } finally {
-                if (isUiAlive) {
-                    dialog.dismiss()
-                    refreshFilter()
-                    if (batchesWithoutReply == MAX_BATCHES_WITHOUT_REPLY || (batchesWithoutReply > 0 && translated == 0)) {
-                        toast(getString(R.string.om_dex_trans_no_reply))
-                    } else {
-                        toast(getString(R.string.om_arsc_trans_auto_done_format, translated, processed - translated))
-                    }
-                }
-            }
-        }
-    }
-
-    /** False, and nothing changes, when [text] is not a translation or would break the format. */
-    private fun setTranslation(entry: DexTranslationEngine.Entry, text: String): Boolean {
-        if (text.isBlank() || text == entry.original || DexTranslationEngine.changesFormat(entry.original, text)) return false
-        entry.translation = text
-        return true
-    }
-
-    /** To the strings of the chosen list only: a dictionary may have "name", which is also a key. */
-    private fun applyDictionary(raw: String) {
-        val pairs = runCatching { ArscTranslationDictionary.parse(raw).bySource }.getOrNull().orEmpty()
-        if (pairs.isEmpty()) {
-            toast(getString(R.string.om_arsc_trans_dict_empty))
-            return
-        }
-        val matching = allEntries.filter { (showsEverything || it.isTranslatable) && it.original in pairs }
-        val applied = matching.count { !it.isTranslated && setTranslation(it, pairs.getValue(it.original)) }
-        refreshFilter()
-        toast(getString(R.string.om_arsc_trans_dict_applied_format, applied, matching.size - applied))
-    }
-
-    private fun dictionaryText(): String = ArscTranslationDictionary.exportMtText(
-        entries = allEntries.filter { it.isTranslated }.associate { it.original to it.translation },
-        mode = DictionaryMode.SOURCE_TO_TARGET,
-        sourceLabel = "dex",
-        targetLabel = targetLang
-    )
 
     // -----------------------------------------------------------------------------------------
     // Save and leave
@@ -944,7 +786,7 @@ class DexTranslationActivity : AppActivity() {
                     else -> 0
                 }
             )
-            holder.container.setOnClickListener { if (!isSaving) showEditDialog(entry) }
+            workflow.bindRow(holder.container, entry) { if (!isSaving) showEditDialog(entry) }
         }
     }
 
@@ -953,17 +795,12 @@ class DexTranslationActivity : AppActivity() {
         private const val WARNING_COLOR = 0xFFFFA000.toInt()
         private const val MAX_ROW_TEXT = 300
         private const val MAX_SOURCE_SHOWN = 4000
-        private const val TRANSLATE_BATCH = 48
-        private const val MAX_BATCHES_WITHOUT_REPLY = 2
 
         private const val FILTER_ALL = 0
         private const val FILTER_UNTRANSLATED = 1
         private const val FILTER_MODIFIED = 2
 
         private const val MENU_SAVE = 1
-        private const val MENU_AUTO_TRANSLATE = 2
-        private const val MENU_APPLY_DICT = 3
-        private const val MENU_GENERATE_DICT = 4
         private const val MENU_UNDO = 5
     }
 }

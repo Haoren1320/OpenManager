@@ -62,7 +62,7 @@
     <string name="om_arsc_trans_dict_save_failed">Erro ao salvar dicionário: %1$s</string>
     <string name="om_arsc_trans_dict_load_failed">Não foi possível ler o arquivo de dicionário.</string>
     <string name="om_arsc_trans_dict_overwrite">Sobrescrever traduções existentes</string>
-    <string name="om_arsc_trans_dict_none_in_folder">Nenhum dicionário .txt, .mtd ou .json encontrado em:\n%1$s</string>
+    <string name="om_arsc_trans_dict_none_in_folder">Nenhum dicionário .txt, .mtd, .csv ou .json encontrado em:\n%1$s</string>
     <string name="om_arsc_trans_dict_pick_recent">Dicionários recentes:</string>
     <string name="om_arsc_trans_dict_browse_file">Escolher arquivo…</string>
     <string name="om_arsc_trans_dict_applied_format">Dicionário aplicado: %1$d correspondências, %2$d ignoradas</string>

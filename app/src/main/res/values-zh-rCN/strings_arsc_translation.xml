@@ -62,7 +62,7 @@
     <string name="om_arsc_trans_dict_save_failed">保存字典失败：%1$s</string>
     <string name="om_arsc_trans_dict_load_failed">无法读取所选字典文件。</string>
     <string name="om_arsc_trans_dict_overwrite">覆盖已有翻译</string>
-    <string name="om_arsc_trans_dict_none_in_folder">在此目录中未找到 .txt、.mtd 或 .json 字典：\n%1$s</string>
+    <string name="om_arsc_trans_dict_none_in_folder">在此目录中未找到 .txt、.mtd、.csv 或 .json 字典：\n%1$s</string>
     <string name="om_arsc_trans_dict_pick_recent">最近的翻译字典：</string>
     <string name="om_arsc_trans_dict_browse_file">选择文件…</string>
     <string name="om_arsc_trans_dict_applied_format">字典已应用：匹配 %1$d 条，跳过 %2$d 条</string>

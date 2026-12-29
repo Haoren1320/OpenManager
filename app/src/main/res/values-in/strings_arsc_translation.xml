@@ -62,7 +62,7 @@
     <string name="om_arsc_trans_dict_save_failed">Gagal menyimpan kamus: %1$s</string>
     <string name="om_arsc_trans_dict_load_failed">Gagal membaca file kamus yang dipilih.</string>
     <string name="om_arsc_trans_dict_overwrite">Timpa terjemahan yang sudah ada</string>
-    <string name="om_arsc_trans_dict_none_in_folder">Tidak ada kamus .txt, .mtd, atau .json di:\n%1$s</string>
+    <string name="om_arsc_trans_dict_none_in_folder">Tidak ada kamus .txt, .mtd, .csv, atau .json di:\n%1$s</string>
     <string name="om_arsc_trans_dict_pick_recent">Kamus terbaru:</string>
     <string name="om_arsc_trans_dict_browse_file">Pilih file…</string>
     <string name="om_arsc_trans_dict_applied_format">Kamus diterapkan: %1$d cocok, %2$d dilewati</string>

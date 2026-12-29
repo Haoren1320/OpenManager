@@ -62,7 +62,7 @@
     <string name="om_arsc_trans_dict_save_failed">Ошибка сохранения словаря: %1$s</string>
     <string name="om_arsc_trans_dict_load_failed">Не удалось прочитать выбранный файл словаря.</string>
     <string name="om_arsc_trans_dict_overwrite">Перезаписывать существующие переводы</string>
-    <string name="om_arsc_trans_dict_none_in_folder">Словари .txt, .mtd или .json не найдены в:\n%1$s</string>
+    <string name="om_arsc_trans_dict_none_in_folder">Словари .txt, .mtd, .csv или .json не найдены в:\n%1$s</string>
     <string name="om_arsc_trans_dict_pick_recent">Недавние словари:</string>
     <string name="om_arsc_trans_dict_browse_file">Выбрать файл…</string>
     <string name="om_arsc_trans_dict_applied_format">Словарь применён: %1$d совп., %2$d пропущено</string>

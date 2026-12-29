@@ -200,7 +200,7 @@ object DexTranslationFilter {
         }
 
     /** Chinese, Japanese, Korean, Thai, Lao, Burmese and Khmer. */
-    private fun writesWithoutSpaces(c: Char): Boolean =
+    fun writesWithoutSpaces(c: Char): Boolean =
         c.code >= 0x2e80 || c in '\u0e00'..'\u0eff' || c in '\u1000'..'\u109f' || c in '\u1780'..'\u17ff'
 
     /** Several words: text unless half of them or more are identifiers. */
