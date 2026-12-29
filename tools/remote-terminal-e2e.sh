@@ -17,7 +17,8 @@ log() { echo "$*" | tee -a "$REPORT"; }
 # Probe files are written by the server-side test user, so removing them needs root.
 clear_probe() { sudo rm -f "$@"; }
 pass() { log "PASS  $*"; }
-fail() { log "FAIL  $*"; FAILED=1; }
+# Also as an annotation of the run: the log of a long part cannot always be downloaded.
+fail() { log "FAIL  $*"; echo "::error::$*"; FAILED=1; }
 
 shot() {
     timeout 30 adb shell screencap -p "/data/local/tmp/$1.png" >/dev/null 2>&1
@@ -10603,13 +10604,6 @@ if bash tools/split-e2e.sh "$OUT/split"; then
     pass "split archives (.7z.001, .zip.001, .z01, .part1.rar, .r00): see split/split.txt"
 else
     fail "split archives: $(grep '^FAIL' "$OUT/split/split.txt" | tr '\n' ';')"
-fi
-
-log "=== Images in an archive: swiped through in the viewer (灰调蓝, TG #1265) ==="
-if bash tools/archive-images-e2e.sh "$OUT/archive-images"; then
-    pass "images in a ZIP, a solid 7z and RAR, a .tar.gz and an encrypted ZIP: see archive-images/images.txt"
-else
-    fail "images in an archive: $(grep '^FAIL' "$OUT/archive-images/images.txt" | tr '\n' ';')"
 fi
 
 log "=== MDict dictionaries: .mdx/.mdd unpacked and packed by om-extract (song shougen, 3.1.1) ==="

@@ -7,7 +7,7 @@ set -u
 PKG=com.y.om; MAIN=$PKG/me.zhanghai.android.files.filelist.FileListActivity
 OUT=${1:-archive-images-e2e}; W=$(mktemp -d); D=/sdcard/om_comics; mkdir -p "$OUT"; FAILED=0
 log() { echo "$*" | tee -a "$OUT/images.txt"; }
-pass() { log "PASS  $*"; }; fail() { log "FAIL  $*"; FAILED=1; }
+pass() { log "PASS  $*"; }; fail() { log "FAIL  $*"; echo "::error::$*"; FAILED=1; }
 ui() { timeout 40 adb shell uiautomator dump /data/local/tmp/images.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/images.xml 2>/dev/null; }
 texts() { ui | grep -o ' text="[^"]*"' | cut -d'"' -f2 | grep . | tr '\n' '|'; }
 tap_text() { # tap_text <text>: waits for it
@@ -43,9 +43,9 @@ open(sys.argv[2], "w").write("\n".join("%d %d %d" % c for c in colors) + "\n")
 P
 (
     cd "$W/pages" && mkdir "$W/in" \
-        && 7z a -bd -ms=on "$W/in/solid.7z" . && rar a -idq -s "$W/in/solid.rar" . \
-        && zip -q -r "$W/in/plain.zip" . && tar czf "$W/in/comic.tar.gz" ./*.png \
-        && zip -q -r -P omtest "$W/in/secret.zip" .
+        && 7z a -bd -ms=on "$W/in/solid.7z" ./* && rar a -idq -s "$W/in/solid.rar" ./* \
+        && zip -q "$W/in/plain.zip" ./* && tar czf "$W/in/comic.tar.gz" ./* \
+        && zip -q -P omtest "$W/in/secret.zip" ./*
 ) >"$OUT/make.txt" 2>&1 || fail "the test archives could not be made (see make.txt)"
 
 # The page whose color is in the middle of the screen, or the color.
@@ -72,7 +72,11 @@ size=$(adb shell wm size | tr -d '\r' | grep -o "[0-9]*x[0-9]*" | tail -1); X=${
 next() { swipe $((X * 9 / 10)) $((X / 10)); }
 previous() { swipe $((X / 10)) $((X * 9 / 10)); }
 
+adb install -r -t "$(find apk-to-test -name '*.apk' | head -1)" >"$OUT/install.txt" 2>&1 || fail "the app is not installed"
+for permission in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$permission; done
 adb shell settings put global hide_error_dialogs 1
+adb shell am start -W -n $MAIN >/dev/null 2>&1; sleep 6
+adb logcat -c
 adb shell rm -rf $D; adb push "$W/in" $D >/dev/null
 open_page() { # open_page <archive> <image>
     adb shell am force-stop $PKG; sleep 1
