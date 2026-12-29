@@ -6,8 +6,10 @@
 package me.zhanghai.android.files.appmanager.firewall
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -56,6 +58,16 @@ class OmBlackholeVpnService : VpnService() {
     private lateinit var handler: Handler
     private var callback: ConnectivityManager.NetworkCallback? = null
 
+    /** An app installed now may have to be blocked too, and one installed again has another UID. */
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // In the middle of an update the app is not there: its rule must not go for that.
+            if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            FirewallApps.forget()
+            handler.post { update() }
+        }
+    }
+
     // Only touched in the thread of the handler.
     private var tunnel: Tunnel? = null
     private var kind: NetworkKind? = null
@@ -67,6 +79,11 @@ class OmBlackholeVpnService : VpnService() {
         handler = Handler(thread.looper)
         instance = this
         watchNetwork()
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -110,13 +127,19 @@ class OmBlackholeVpnService : VpnService() {
     /** Puts the apps that are blocked in the network of now in the VPN, and takes the others out. */
     private fun update() {
         if (isEnded) return
-        val state = FirewallEngine.state(this)
-        if (!state.enabled) {
+        if (!FirewallEngine.state(this).enabled) {
             shutdown()
             return
         }
-        val apps = FirewallApps.load(this).packages
-        val blocked = FirewallVpnPolicy.blockedPackages(state, apps, kind, packageName, Process.myUid())
+        val blocked = try {
+            val apps = FirewallApps.load(this)
+            val state = FirewallEngine.update(this) { it.reconciled(apps.uidOfPackage) }
+            FirewallVpnPolicy.blockedPackages(state, apps.packages, kind, packageName, Process.myUid())
+        } catch (e: Exception) {
+            // It goes on with the ones of before: letting them out would be worse.
+            Log.w(TAG, "The apps could not be read", e)
+            return
+        }
         if (blocked != tunnel?.packages.orEmpty()) {
             val old = tunnel
             tunnel = null
@@ -183,6 +206,7 @@ class OmBlackholeVpnService : VpnService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        runCatching { unregisterReceiver(packageReceiver) }
         callback?.let { runCatching { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } }
         handler.post {
             isEnded = true

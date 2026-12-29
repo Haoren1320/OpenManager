@@ -345,7 +345,7 @@ class FirewallActivity : AppActivity() {
                 override fun onQueryTextSubmit(text: String?): Boolean = onQueryTextChange(text)
 
                 override fun onQueryTextChange(text: String?): Boolean {
-                    query = text.orEmpty()
+                    this@FirewallActivity.query = text.orEmpty()
                     show()
                     return true
                 }

@@ -170,7 +170,11 @@ object FirewallEngine {
             }
         }
         if (BuildConfig.DEBUG) Log.d(TAG, "apply enabled=${state.enabled} root=$isRoot result=${result.javaClass.simpleName}")
-        if (result is Result.Done) endNewlyBlocked(app, state, apps, result.backend)
+        if (result is Result.Done) {
+            // The counters start again from zero here, and not where the next reading finds them.
+            if (result.backend == Backend.ROOT) readBlockedCounter(app)
+            endNewlyBlocked(app, state, apps, result.backend)
+        }
         result
     }
 
