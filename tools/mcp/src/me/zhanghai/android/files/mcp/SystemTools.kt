@@ -127,6 +127,7 @@ class SystemTools(private val context: Context) {
         McpTool(
             "app_watch_start", McpGroup.KERNEL, McpAccess.READ, "Follow an app from the kernel",
             "Begins to follow an app with eBPF, as root: the files it opens, changes and deletes, its connections, the programs it runs and the calls to the services of Android. " +
+                "Also the name of the server that each TLS connection asks for (tls_sni), that goes in clear even with private DNS: nothing is decrypted. " +
                 "It does not touch the app and hardly slows it. Then use the app (app_control open) and read with app_watch_read. One at a time, ${AppWatch.MAX_MINUTES} minutes at most.",
             McpSchema(McpSchema.Property("package", "string", "The app", true)), needsRoot = true, summary = { it.optString("package") }
         ) { call ->
@@ -144,7 +145,8 @@ class SystemTools(private val context: Context) {
         },
         McpTool(
             "app_watch_read", McpGroup.KERNEL, McpAccess.READ, "What the app did",
-            "What was seen since app_watch_start, the latest first: each different thing once, with how many times.",
+            "What was seen since app_watch_start, the latest first: each different thing once, with how many times. " +
+                "In network, tls_sni has the names of the servers.",
             McpSchema(
                 McpSchema.Property("kind", "string", "Only this", values = listOf("files", "network", "processes", "services")),
                 McpSchema.Property("query", "string", "Only what has this text"), McpSchema.Property("limit", "integer", "200 by default")

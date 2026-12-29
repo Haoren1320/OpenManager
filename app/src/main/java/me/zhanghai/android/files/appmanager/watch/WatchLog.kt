@@ -131,6 +131,8 @@ class WatchLog {
                     "permissions" -> row(Group.FILES, kind, o.getString("path"), o.getString("permissions"))
                     "rename" -> row(Group.FILES, kind, o.getString("path"), o.getString("to"))
                     "connect", "send", "listen" -> address(kind, o)
+                    // The server that a TLS connection asks for by its name, also when the DNS is private.
+                    "tls_sni" -> row(Group.NETWORK, kind, o.getString("host"), "")
                     "run" -> row(Group.PROCESSES, kind, o.getString("path"), "")
                     "change_user" -> row(Group.PROCESSES, kind, o.getString("thread"), o.getLong("to_euid").toString())
                     "new_process", "exit" -> row(Group.PROCESSES, kind, o.getString("thread"), "")

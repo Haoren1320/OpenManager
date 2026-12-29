@@ -14,8 +14,10 @@ import java.io.File
 
 /**
  * Follows one app from inside the kernel with om-kernel (native/om-kernel, eBPF), as root. It only
- * looks. The engine goes on by itself while the person uses the other app, writing to a private
- * file of ours, until it is stopped or reaches its limits.
+ * looks. Of what goes over the network it tells the addresses, and the names that TLS sends in clear
+ * at the beginning (SNI): nothing is decrypted or changed. The engine goes on by itself while the
+ * person uses the other app, writing to a private file of ours, until it is stopped or reaches its
+ * limits.
  */
 object AppWatch {
     private const val LIBRARY_NAME = "libomkernel.so"

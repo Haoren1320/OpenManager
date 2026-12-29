@@ -8,6 +8,18 @@ use std::ffi::CString;
 pub const UID: u32 = 98765;
 const AT: &str = "/om-kernel-check";
 const PORT: u16 = 9;
+const HOST: &str = "om-kernel-check.invalid";
+
+/// The least that is the first message of TLS, asking for [HOST]. It goes nowhere: see [act].
+fn hello() -> Vec<u8> {
+    fn sized(bytes: usize, value: &[u8]) -> Vec<u8> {
+        [&(value.len() as u32).to_be_bytes()[4 - bytes..], value].concat()
+    }
+    let name = sized(2, &[&[0], &sized(2, HOST.as_bytes())[..]].concat());
+    let extensions = [&[0, 0], &sized(2, &name)[..]].concat();
+    let body = [&[3, 3], &[0; 32][..], &[0, 0, 2, 0x13, 1, 1, 0], &sized(2, &extensions)].concat();
+    [&[0x16, 3, 1], &sized(2, &[&[1], &sized(3, &body)[..]].concat())[..]].concat()
+}
 
 fn c(s: &str) -> CString {
     CString::new(s).unwrap()
@@ -20,6 +32,7 @@ pub fn act(kind: u32) -> i32 {
     let argv = [service[0].as_ptr(), service[1].as_ptr(), service[2].as_ptr(), std::ptr::null()];
     let shell = [c("/system/bin/true")];
     let true_argv = [shell[0].as_ptr(), std::ptr::null()];
+    let hello = hello();
     unsafe {
         let child = libc::fork();
         if child != 0 {
@@ -59,6 +72,9 @@ pub fn act(kind: u32) -> i32 {
                     libc::waitpid(grandchild, std::ptr::null_mut(), 0);
                 }
             }
+            // To this same phone, where nobody listens, and to nowhere.
+            event::TLS_SNI => drop(libc::sendto(socket(libc::SOCK_DGRAM), hello.as_ptr() as _, hello.len(), 0, address, len)),
+            event::TLS_SNI_WRITE => drop(libc::write(quiet, hello.as_ptr() as _, hello.len())),
             super::probes::BINDER => drop(libc::execv(argv[0], argv.as_ptr())),
             _ => {}
         }
@@ -81,6 +97,18 @@ pub fn matches(kind: u32, child: i32, e: &Event) -> bool {
         event::EXEC => e.path() == "/system/bin/true",
         event::FORK => e.a > 0 && e.a != child as u64,
         event::EXIT => true,
+        event::TLS_SNI | event::TLS_SNI_WRITE => e.path() == HOST,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_hello_of_the_check_is_a_good_one() {
+        let h = super::hello();
+        // Less than this the program of the kernel does not look at.
+        assert!(h.len() >= 43 && h.len() <= 256);
+        assert_eq!(crate::event::parse_tls_client_hello_sni(&h).as_deref(), Some(super::HOST));
     }
 }

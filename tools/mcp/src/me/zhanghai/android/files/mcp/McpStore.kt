@@ -8,7 +8,6 @@ package me.zhanghai.android.files.mcp
 import android.content.Context
 import android.util.AtomicFile
 import me.zhanghai.android.files.extensions.OmPluginService
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -21,41 +20,16 @@ class McpStore private constructor(context: Context) {
     class Entry(val time: Long, val client: String, val tool: String, val summary: String, val outcome: McpProtocol.Outcome)
 
     @Volatile
-    var clients: List<McpClient> = emptyList()
-        private set
-    /** Also from the rest of the network, and not only from the phone and by USB. */
-    @Volatile
-    var isOnNetwork = false
-        private set
-
-    init {
-        runCatching {
-            val json = JSONObject(String(file.readFully()))
-            isOnNetwork = json.optBoolean("network")
-            clients = json.getJSONArray("clients").let { list -> (0 until list.length()).map { read(list.getJSONObject(it)) } }
-        }
-    }
-
-    private fun read(json: JSONObject): McpClient {
-        val access = json.getJSONObject("access")
-        return McpClient(
-            json.getString("id"), json.getString("name"), json.getString("key"),
-            McpGroup.entries.associateWith { group -> McpAccess.entries.firstOrNull { it.name == access.optString(group.name) } ?: McpAccess.NONE },
-            json.getBoolean("root"), json.getBoolean("asks")
-        )
-    }
+    private var settings = runCatching { McpSettings.read(JSONObject(String(file.readFully()))) }.getOrNull() ?: McpSettings()
+    val clients: List<McpClient> get() = settings.clients
+    val isOnNetwork: Boolean get() = settings.isOnNetwork
 
     @Synchronized
-    private fun save() {
-        val list = JSONArray()
-        for (c in clients) {
-            val access = JSONObject()
-            for ((group, value) in c.access) access.put(group.name, value.name)
-            list.put(JSONObject().put("id", c.id).put("name", c.name).put("key", c.keyHash).put("access", access).put("root", c.canUseRoot).put("asks", c.asksDestructive))
-        }
+    private fun save(new: McpSettings) {
+        settings = new
         val stream = file.startWrite()
         try {
-            stream.write(JSONObject().put("network", isOnNetwork).put("clients", list).toString().toByteArray())
+            stream.write(new.toJson().toString().toByteArray())
             file.finishWrite(stream)
         } catch (e: Exception) {
             file.failWrite(stream)
@@ -64,22 +38,13 @@ class McpStore private constructor(context: Context) {
     }
 
     @Synchronized
-    fun put(client: McpClient) {
-        clients = if (clients.any { it.id == client.id }) clients.map { if (it.id == client.id) client else it } else clients + client
-        save()
-    }
+    fun put(client: McpClient, closesNetwork: Boolean = false) = save(settings.with(client, closesNetwork))
 
     @Synchronized
-    fun remove(id: String) {
-        clients = clients.filterNot { it.id == id }
-        save()
-    }
+    fun remove(id: String) = save(settings.without(id))
 
     @Synchronized
-    fun setOnNetwork(value: Boolean) {
-        isOnNetwork = value
-        save()
-    }
+    fun setOnNetwork(value: Boolean) = save(settings.onNetwork(value))
 
     /** How many times the list of what was done has changed. */
     @Volatile

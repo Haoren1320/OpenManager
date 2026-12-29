@@ -23,7 +23,7 @@ impl Kind {
 pub const KINDS: &[Kind] = &[
     Kind(event::OPEN), Kind(event::UNLINK), Kind(event::RMDIR), Kind(event::MKDIR), Kind(event::RENAME), Kind(event::CHMOD),
     Kind(event::CONNECT), Kind(event::SENDTO), Kind(event::BIND), Kind(event::CRED), Kind(event::EXEC), Kind(event::FORK),
-    Kind(event::EXIT), Kind(BINDER),
+    Kind(event::EXIT), Kind(event::TLS_SNI), Kind(event::TLS_SNI_WRITE), Kind(BINDER),
 ];
 
 /// The ways to see each thing, the best first: (program, kernel function or tracepoint).
@@ -42,21 +42,42 @@ fn ways(kind: u32) -> &'static [(&'static str, &'static str)] {
         event::EXEC => &[("exec_t", "sched/sched_process_exec")],
         event::FORK => &[("fork_t", "sched/sched_process_fork")],
         event::EXIT => &[("exit_t", "sched/sched_process_exit")],
+        event::TLS_SNI => &[("tls_send_u", "__sys_sendto")],
+        // Both have the bytes and how many in the same arguments.
+        event::TLS_SNI_WRITE => &[("tls_write_u", "ksys_write"), ("tls_write_u", "vfs_write")],
         BINDER => &[("binder_k", "binder_transaction")],
         _ => &[],
     }
 }
 
 /// A call to watch when no function of the kernel shows it: which arguments hold what. Like `rule` in C.
+/// `tls` is apart from the rest: the kind to tell if what is sent is the first message of TLS.
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Rule {
     kind: u32,
     first: u32,
     second: u32,
     form: u32,
+    tls: u32,
 }
 unsafe impl Pod for Rule {}
+
+impl Rule {
+    /// With what `rule` watches, or without it. None when nothing is left: two kinds can share a call.
+    fn with(self, rule: Rule, on: bool) -> Option<Rule> {
+        // Files and folders: each one only adds or takes its own bit.
+        let others = if rule.form == 3 && self.form == 3 { self.second & !rule.second } else { 0 };
+        let now = match (rule.tls, on) {
+            (0, true) => Rule { second: rule.second | others, tls: self.tls, ..rule },
+            (0, false) if others != 0 => Rule { second: others, ..self },
+            (0, false) => Rule { tls: self.tls, ..Rule::default() },
+            (tls, true) => Rule { tls, ..self },
+            (_, false) => Rule { tls: 0, ..self },
+        };
+        Some(now).filter(|r| *r != Rule::default())
+    }
+}
 
 #[repr(transparent)]
 #[derive(Clone, Copy)]
@@ -65,7 +86,8 @@ unsafe impl Pod for CallKey {}
 
 /// Only the calls of the programs of the phone's own 64 bits: the numbers of 32 bits are others.
 fn calls(kind: u32) -> Vec<(i64, Rule)> {
-    let rule = |first, second, form| Rule { kind, first, second, form };
+    let rule = |first, second, form| Rule { kind, first, second, form, tls: 0 };
+    let tls = Rule { tls: kind, ..Rule::default() };
     let mut v = match kind {
         event::OPEN => vec![(libc::SYS_openat, rule(1, 2, 0))],
         event::MKDIR => vec![(libc::SYS_mkdirat, rule(1, 2, 0))],
@@ -76,6 +98,8 @@ fn calls(kind: u32) -> Vec<(i64, Rule)> {
         event::SENDTO => vec![(libc::SYS_sendto, rule(4, 5, 1))],
         event::UNLINK => vec![(libc::SYS_unlinkat, rule(1, 1, 3))],
         event::RMDIR => vec![(libc::SYS_unlinkat, rule(1, 2, 3))],
+        event::TLS_SNI => vec![(libc::SYS_sendto, tls)],
+        event::TLS_SNI_WRITE => vec![(libc::SYS_write, tls)],
         _ => vec![],
     };
     #[cfg(target_arch = "x86_64")]
@@ -279,14 +303,9 @@ impl Engine {
         let mut map: HashMap<_, u32, Rule> = HashMap::try_from(self.bpf.map_mut("CALLS").ok_or("no CALLS")?)?;
         for (n, rule) in calls(kind) {
             let n = n as u32;
-            // Files and folders share a call: each one only adds or takes its own bit.
-            let others = if rule.form == 3 { map.get(&n, 0).map_or(0, |r| r.second) & !rule.second } else { 0 };
-            if on {
-                map.insert(n, Rule { second: rule.second | others, ..rule }, 0)?
-            } else if others != 0 {
-                map.insert(n, Rule { second: others, ..rule }, 0)?
-            } else {
-                map.remove(&n)?
+            match map.get(&n, 0).unwrap_or_default().with(rule, on) {
+                Some(r) => map.insert(n, r, 0)?,
+                None => map.remove(&n)?,
             }
         }
         Ok(())
@@ -360,4 +379,46 @@ pub fn chain(e: &dyn std::error::Error) -> String {
         s = s.chars().take(200).chain(" ... ".chars()).chain(end.into_iter().rev()).collect();
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(kind: u32, call: i64) -> Rule {
+        calls(kind).into_iter().find(|c| c.0 == call).unwrap().1
+    }
+
+    #[test]
+    fn two_kinds_share_a_call_and_leave_apart() {
+        let (send, tls) = (rule(event::SENDTO, libc::SYS_sendto), rule(event::TLS_SNI, libc::SYS_sendto));
+        let both = Rule { tls: event::TLS_SNI, ..send };
+        assert_eq!(Rule::default().with(send, true).unwrap().with(tls, true), Some(both));
+        assert_eq!(Rule::default().with(tls, true).unwrap().with(send, true), Some(both));
+        assert_eq!(both.with(send, false), Some(tls));
+        assert_eq!(both.with(tls, false), Some(send));
+        assert_eq!(send.with(send, false), None);
+        assert_eq!(tls.with(tls, false), None);
+        // What only looks at the first message of TLS is nothing else for the program.
+        assert_eq!((tls.kind, tls.tls), (0, event::TLS_SNI));
+    }
+
+    #[test]
+    fn files_and_folders_share_a_call() {
+        let (file, folder) = (rule(event::UNLINK, libc::SYS_unlinkat), rule(event::RMDIR, libc::SYS_unlinkat));
+        let both = file.with(folder, true).unwrap();
+        assert_eq!((both.second, both.form), (3, 3));
+        assert_eq!(both.with(folder, false).unwrap().second, 1);
+        assert_eq!(both.with(file, false).unwrap().second, 2);
+        assert_eq!(folder.with(folder, false), None);
+    }
+
+    #[test]
+    fn every_kind_has_a_name_and_a_way() {
+        let mut names: Vec<_> = KINDS.iter().map(|k| k.name()).collect();
+        assert!(KINDS.iter().all(|k| !ways(k.0).is_empty()));
+        names.sort();
+        names.dedup();
+        assert_eq!((names.len(), names.contains(&"?")), (KINDS.len(), false));
+    }
 }

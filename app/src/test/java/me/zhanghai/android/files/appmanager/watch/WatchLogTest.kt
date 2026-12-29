@@ -64,6 +64,21 @@ class WatchLogTest {
     }
 
     @Test
+    fun `the name of a TLS connection goes to the network`() {
+        val file = folder.newFile()
+        fun hello(ns: Int, host: String) = event(ns, "\"kind\":\"tls_sni\",\"host\":\"$host\"")
+        // With private DNS only the resolver is seen, and not what is asked.
+        file.writeText(
+            "{\"kind\":\"ready\",\"kernel\":\"6.6\",\"can_see\":{\"tls_sni\":{\"seen\":true},\"tls_sni_write\":{\"seen\":true},\"binder\":{\"seen\":false}}}\n" +
+                event(1, "\"kind\":\"connect\",\"family\":\"ipv4\",\"address\":\"1.1.1.1\",\"port\":853") + hello(2, "api.example.com") + hello(3, "api.example.com") + hello(4, "cdn.example.com")
+        )
+        val log = WatchLog().apply { read(file, 0) }
+        assertEquals(listOf("cdn.example.com 1", "api.example.com 2", "1.1.1.1:853 1"), log.rows(WatchLog.Group.NETWORK, "").map { "${it.text} ${it.count}" })
+        assertEquals("tls_sni", log.rows(null, "API.example").single().kind)
+        assertEquals(listOf("binder"), log.notSeen)
+    }
+
+    @Test
     fun `a new recording starts again and an error is told`() {
         val file = folder.newFile()
         val log = WatchLog()

@@ -254,7 +254,7 @@ class AppWatchActivity : AppActivity() {
         }
         if (sharedBy > 1) lines += getString(R.string.om_watch_shared, sharedBy)
         if (log.notSeen.isNotEmpty()) {
-            lines += getString(R.string.om_watch_not_seen, log.notSeen.joinToString(", ") { describe(it, "…").lowercase() })
+            lines += getString(R.string.om_watch_not_seen, log.notSeen.map { describe(it, "…").lowercase() }.distinct().joinToString(", "))
         }
         if (log.lost > 0) lines += getString(R.string.om_watch_lost, log.lost)
         if (log.isFull) lines += getString(R.string.om_watch_ended_size)
@@ -355,6 +355,7 @@ class AppWatchActivity : AppActivity() {
         "connect" -> getString(R.string.om_watch_connect)
         "send" -> getString(R.string.om_watch_send)
         "listen" -> getString(R.string.om_watch_listen)
+        "tls_sni", "tls_sni_write" -> getString(R.string.om_watch_tls)
         "run" -> getString(R.string.om_watch_run)
         "new_process" -> getString(R.string.om_watch_new_process)
         "exit" -> getString(R.string.om_watch_exit)
