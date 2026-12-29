@@ -48,6 +48,13 @@ jobs:
           echo "Using permanent project keystore (keystore/openmanager.jks)"
         fi
 
+    # The second time as root, with the real netfilter, in a network of its own.
+    - name: Test om-fw (Rust)
+      working-directory: native/om-fw
+      run: |
+        cargo test --locked
+        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=sudo cargo test --locked -- --ignored
+
     - name: Run Unit Tests
       run: ./gradlew testDebugUnitTest --stacktrace
 

@@ -416,6 +416,10 @@ if [ -f "TestCompiledScript/run_emulator_test.sh" ]; then
     ./TestCompiledScript/run_emulator_test.sh 2>&1 | tee -a emulator-performance.txt
 fi
 
+# 29. The firewall engine, with the iptables and the kernel of Android
+echo ">>> 29. Testing the firewall engine (om-fw)..."
+bash tools/om-fw-emulator-test.sh
+
 # Measure Memory Footprint
 echo ">>> Measuring Memory Footprint..."
 echo "--- Memory Footprint (dumpsys meminfo) ---" >> emulator-performance.txt
