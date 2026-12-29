@@ -19,19 +19,28 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
 import java8.nio.file.Path
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.fileaction.ArchivePasswordDialogActivity
+import me.zhanghai.android.files.fileaction.ArchivePasswordDialogFragment
+import me.zhanghai.android.files.provider.archive.ArchivePageCache
+import me.zhanghai.android.files.provider.archive.ArchiveShareHelper
 import me.zhanghai.android.files.provider.common.delete
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableState
+import me.zhanghai.android.files.util.UriListCodec
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.createIntent
 import me.zhanghai.android.files.util.createSendImageIntent
 import me.zhanghai.android.files.util.createSendStreamIntent
 import me.zhanghai.android.files.util.extraPath
@@ -39,11 +48,13 @@ import me.zhanghai.android.files.util.extraPathList
 import me.zhanghai.android.files.util.finish
 import me.zhanghai.android.files.util.getState
 import me.zhanghai.android.files.util.mediumAnimTime
+import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.putState
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.systemuihelper.SystemUiHelper
 import java.io.IOException
+import java.util.UUID
 
 class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     private val args by args<Args>()
@@ -71,17 +82,25 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var adapter: ImageViewerAdapter
 
+    private lateinit var archivePages: ArchivePageCache
+
+    private var isAskingPassword = false
+    private var isPasswordDeclined = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Only the deleted/selected images are saved, as URIs: a few bytes instead of the whole list.
         val state = savedInstanceState?.getState<State>()
-        state?.removedUris?.let { removedUris += it }
-        val removed = state?.removedUris.orEmpty().toSet()
+        archivePages = ArchivePageCache(
+            requireContext(), state?.archivePagesName ?: UUID.randomUUID().toString()
+        )
+        state?.removedUris?.let { removedUris += UriListCodec.decode(it) }
+        val removed = removedUris.toSet()
         paths = argsPaths.filterNot { it.toUri().toString() in removed }.toMutableList()
         state?.selectedUris?.let { savedSelected ->
             val validUris = paths.mapTo(HashSet()) { it.toUri().toString() }
-            selectedUris += savedSelected.filter { it in validUris }
+            selectedUris += UriListCodec.decode(savedSelected).filter { it in validUris }
         }
 
         setHasOptionsMenu(true)
@@ -123,9 +142,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         // This will set up window flags.
         systemUiHelper.show()
-        adapter = ImageViewerAdapter(viewLifecycleOwner) { systemUiHelper.toggle() }.apply {
-            replace(paths)
-        }
+        adapter = ImageViewerAdapter(
+            viewLifecycleOwner, archivePages, { resolvePasswordFailure(it) }
+        ) { systemUiHelper.toggle() }.apply { replace(paths) }
         binding.viewPager.apply {
             // 1 is the default for the old androidx.viewpager.widget.ViewPager.
             offscreenPageLimit = 1
@@ -136,6 +155,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
                     updateTitle()
+                    resolvePasswordFailure()
                 }
             })
         }
@@ -154,10 +174,57 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         updateActivityResult()
     }
 
+    override fun onResume() {
+        super.onResume()
+
+        if (isAskingPassword) {
+            isAskingPassword = false
+            // Unless there is a new one now, which is seen below.
+            isPasswordDeclined = true
+        }
+        resolvePasswordFailure()
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        archivePages.releaseReader()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        // Otherwise (a rotation) the next one goes on with the same copies.
+        if (requireActivity().isFinishing) archivePages.clear()
+    }
+
+    /** Asks for the password the page on screen needs, once, or loads it with the one just given. */
+    private fun resolvePasswordFailure(isTapped: Boolean = false) {
+        if (!isResumed || paths.isEmpty()) return
+        if (isTapped) isPasswordDeclined = false
+        val failure = adapter.getPasswordFailure(currentPath) ?: return
+        if (failure.hasNewPassword) {
+            isPasswordDeclined = false
+            // Not while the pager is laying out its pages.
+            binding.viewPager.post { adapter.retryPasswordFailures() }
+        } else if (!isPasswordDeclined) {
+            isAskingPassword = true
+            startActivitySafe(
+                ArchivePasswordDialogActivity::class.createIntent()
+                    .putArgs(ArchivePasswordDialogFragment.Args(failure.path) {})
+            )
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        outState.putState(State(ArrayList(removedUris), ArrayList(selectedUris)))
+        outState.putState(
+            State(
+                UriListCodec.encode(removedUris), UriListCodec.encode(selectedUris),
+                archivePages.name
+            )
+        )
     }
 
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
@@ -166,6 +233,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         inflater.inflate(R.menu.image_viewer, menu)
         selectMenuItem = menu.findItem(R.id.action_select)
         selectAllMenuItem = menu.findItem(R.id.action_select_all)
+        menu.findItem(R.id.action_delete).isVisible = ImageViewerActions.canDelete(paths)
         clearSelectionMenuItem = menu.findItem(R.id.action_clear_selection)
         updateSelectionUi()
     }
@@ -335,6 +403,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private fun share() {
         val selected = selectedPaths()
+        val shared = selected.ifEmpty { listOf(currentPath) }
+        if (ImageViewerActions.sharesCopies(shared)) {
+            shareFromArchive(shared)
+            return
+        }
         if (selected.size > 1) {
             val intent = selected.map { it.fileProviderUri }
                 .createSendStreamIntent(listOf(MimeType.IMAGE_ANY))
@@ -348,6 +421,33 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         startActivitySafe(intent)
     }
 
+    private fun shareFromArchive(paths: List<Path>) {
+        if (paths.size > ArchiveShareHelper.MAX_SHARE_FILES) {
+            showToast(R.string.om_share_too_many_files)
+            return
+        }
+        showToast(R.string.om_share_preparing_archive)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val copies = try {
+                archivePages.stageForShare(paths, MimeType.IMAGE_ANY)
+            } catch (e: Exception) {
+                ensureActive()
+                e.printStackTrace()
+                showToast(
+                    getString(
+                        R.string.om_share_archive_failed_format, e.message ?: e.javaClass.simpleName
+                    )
+                )
+                return@launch
+            }
+            val uris = copies.map { it.fileProviderUri }
+            startActivitySafe(
+                uris.singleOrNull()?.createSendImageIntent()
+                    ?: uris.createSendStreamIntent(listOf(MimeType.IMAGE_ANY))
+            )
+        }
+    }
+
     private val currentPath: Path
         get() = paths[binding.viewPager.currentItem]
 
@@ -356,7 +456,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     @Parcelize
     private class State(
-        val removedUris: ArrayList<String>,
-        val selectedUris: ArrayList<String> = ArrayList()
+        val removedUris: ByteArray,
+        val selectedUris: ByteArray,
+        val archivePagesName: String
     ) : ParcelableState
 }

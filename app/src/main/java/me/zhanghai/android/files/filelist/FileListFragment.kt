@@ -211,6 +211,7 @@ import me.zhanghai.android.files.settings.SettingsActivity
 import me.zhanghai.android.files.storage.DocumentTree
 import me.zhanghai.android.files.storage.Storages
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
+import me.zhanghai.android.files.viewer.video.VideoPlaylist
 import kotlin.coroutines.suspendCoroutine
 
 class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.Listener,
@@ -3532,8 +3533,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             ElfInfoDialogFragment.show(file.path, childFragmentManager)
             return
         }
-        if (file.mimeType.isViewableImage && !file.path.isArchivePath) {
-            // Straight to the built-in viewer, with the folder's images to swipe through.
+        if (file.mimeType.isViewableImage) {
+            // Straight to the built-in viewer, with the folder's images to swipe through, also in
+            // an archive.
             val intent = Intent(requireContext(), ImageViewerActivity::class.java).apply {
                 extraPath = file.path
                 maybeAddImageViewerActivityExtras(this, file.path, file.mimeType)
@@ -3543,10 +3545,6 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             } catch (_: Exception) {
                 startActivitySafe(intent)
             }
-            return
-        }
-        if (file.mimeType.isViewableImage) {
-            openFileWithIntent(file, false)
             return
         }
         // Archivos desconocidos o formatos no identificados -> diálogo "Abrir como" tipo MT Manager
@@ -3817,7 +3815,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (!mimeType.isViewableImage) {
             return
         }
-        var paths = mutableListOf<Path>()
+        val paths = mutableListOf<Path>()
         // We need the ordered list from our adapter instead of the list from FileListLiveData.
         for (index in 0..<adapter.itemCount) {
             val file = adapter.getItem(index)
@@ -3826,18 +3824,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 paths.add(filePath)
             }
         }
-        var position = paths.indexOf(path)
-        if (position == -1) {
-            return
-        }
         // HACK: Don't send too many paths to avoid TransactionTooLargeException.
-        if (paths.size > IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX) {
-            val start = (position - IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX / 2)
-                .coerceIn(0, paths.size - IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX)
-            paths = paths.subList(start, start + IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX)
-            position -= start
-        }
-        ImageViewerActivity.putExtras(intent, paths, position)
+        val (window, position) =
+            VideoPlaylist.window(paths, path, IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX)
+        ImageViewerActivity.putExtras(intent, window, position)
     }
 
     override fun cutFile(file: FileItem) {

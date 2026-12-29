@@ -89,7 +89,8 @@ object ArchiveShareHelper {
     fun stagePathsForShare(
         cacheDir: File,
         paths: List<Path>,
-        mimeTypes: List<MimeType>
+        mimeTypes: List<MimeType>,
+        open: (Path) -> InputStream = { Files.newInputStream(it) }
     ): List<Pair<Path, MimeType>> {
         cleanStaleSessions(cacheDir)
         var sessionDir: File? = null
@@ -104,7 +105,7 @@ object ArchiveShareHelper {
 
         fun stageRegularArchiveFile(entryPath: Path, preferredMime: MimeType?) {
             if (stagedCount >= MAX_SHARE_FILES) return
-            val stagedFile = Files.newInputStream(entryPath).use { input ->
+            val stagedFile = open(entryPath).use { input ->
                 stageStreamToSession(ensureSessionDir(), entryPath.fileName?.toString() ?: "file", input)
             }
             stagedCount++

@@ -69,8 +69,7 @@ internal object NestedArchiveCache {
     }
 
     /** Deletes what an earlier run of the app left. */
-    fun deleteOldCopies() {
-        val directory = directory()
+    fun deleteOldCopies(directory: File = directory()) {
         for (file in directory.listFiles().orEmpty()) {
             if (file.lastModified() < startedMillis) file.delete()
         }

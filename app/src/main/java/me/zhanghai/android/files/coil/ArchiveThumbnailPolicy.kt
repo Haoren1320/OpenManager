@@ -27,17 +27,22 @@ internal object ArchiveThumbnailPolicy {
     fun allows(archiveFile: Path): Boolean {
         // An archive inside another one is read from its unpacked copy.
         if (archiveFile.isArchivePath) return true
-        return allows(archiveFile.size()) {
-            val head = ByteArray(HEAD_SIZE)
-            val length = archiveFile.newInputStream().use { it.readFully(head, 0, head.size) }
-            head.copyOf(length)
-        }
+        return allows(archiveFile.size()) { readHead(archiveFile) }
     }
 
     internal fun allows(archiveSize: Long, readHead: () -> ByteArray): Boolean =
         archiveSize <= MAX_SEQUENTIAL_BYTES || canSkipEntries(readHead())
 
-    private fun canSkipEntries(head: ByteArray): Boolean =
+    /** Whether one of its files can be read without unpacking the ones before it. */
+    fun canSkipEntries(archiveFile: Path): Boolean = canSkipEntries(readHead(archiveFile))
+
+    private fun readHead(archiveFile: Path): ByteArray {
+        val head = ByteArray(HEAD_SIZE)
+        val length = archiveFile.newInputStream().use { it.readFully(head, 0, head.size) }
+        return head.copyOf(length)
+    }
+
+    internal fun canSkipEntries(head: ByteArray): Boolean =
         head.hasAt(0, "PK\u0003\u0004") || head.hasAt(257, "ustar")
 
     private fun ByteArray.hasAt(offset: Int, text: String): Boolean =

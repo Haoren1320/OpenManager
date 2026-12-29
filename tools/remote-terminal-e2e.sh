@@ -17,7 +17,8 @@ log() { echo "$*" | tee -a "$REPORT"; }
 # Probe files are written by the server-side test user, so removing them needs root.
 clear_probe() { sudo rm -f "$@"; }
 pass() { log "PASS  $*"; }
-fail() { log "FAIL  $*"; FAILED=1; }
+# Also as an annotation of the run: the log of a long part cannot always be downloaded.
+fail() { log "FAIL  $*"; echo "::error::$*"; FAILED=1; }
 
 shot() {
     timeout 30 adb shell screencap -p "/data/local/tmp/$1.png" >/dev/null 2>&1
