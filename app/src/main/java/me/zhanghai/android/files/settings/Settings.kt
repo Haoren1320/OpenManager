@@ -47,6 +47,10 @@ object Settings {
             Paths.get(Environment.getExternalStorageDirectory().absolutePath)
         )
 
+    /** A panel's home: the folder it starts in and where the Home button takes it. */
+    fun fileListDefaultDirectory(isRightPanel: Boolean): SettingLiveData<Path> =
+        if (isRightPanel) FILE_LIST_DEFAULT_DIRECTORY_RIGHT else FILE_LIST_DEFAULT_DIRECTORY
+
     val FILE_LIST_PERSISTENT_DRAWER_OPEN: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_file_list_persistent_drawer_open,

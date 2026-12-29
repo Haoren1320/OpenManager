@@ -812,6 +812,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         findPreference<AppearancePerformanceHubPreference>("key_appearance_performance_hub")?.refreshState()
         refreshUpdateCheckSummary()
         refreshPluginSummaries()
+        findPreference<PathPreference>(getString(R.string.pref_key_file_list_default_directory))?.refresh()
+        findPreference<PathPreference>(getString(R.string.pref_key_file_list_default_directory_right))?.refresh()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             localePreference.notifyChanged()
