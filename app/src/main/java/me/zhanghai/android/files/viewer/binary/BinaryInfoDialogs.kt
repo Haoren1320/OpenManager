@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -37,6 +38,7 @@ import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
+import me.zhanghai.android.files.viewer.elf.SoAnalyzerActivity
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -276,6 +278,9 @@ class ElfInfoDialogFragment : AppCompatDialogFragment() {
                     extraPath = path
                 }
                 context.startActivity(intent)
+            }
+            .setNeutralButton(R.string.om_so_analyze) { _, _ ->
+                (activity as? AppCompatActivity)?.let { SoAnalyzerActivity.start(it, path) }
             }
             .setPositiveButton(R.string.close, null)
             .create()

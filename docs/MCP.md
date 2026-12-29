@@ -91,11 +91,19 @@ Never available, with any permission: the private folder of OpenManager (its key
 | `dex_search` | In `classes`, `texts` or `code` | |
 | `dex_class` | A class as `smali` (the one to change) or `java` (easier to understand) | |
 | `resource_search` | Resources by name, value or id | |
+| `so_info` | Architecture, entry point, sections, imports and exports of a native library | |
+| `so_functions` | Its functions, with address and size. 200, 2000 at most; `filter` looks in all of them | |
+| `so_strings` | Its texts, with address and section. 200, 2000 at most; `filter` looks in all of them | |
+| `so_disasm` | A function as assembly, exact. 200 lines, 2000 at most | |
+| `so_decompile` | A function as C, with Ghidra: easier to understand, not exact | |
+| `so_xrefs` | Who uses a function or an address (`to`), and what it uses (`from`) | |
 | `dex_write` | Puts a whole class in smali in the APK | change |
 | `dex_replace_text` | Replaces a whole text wherever the code uses it | change |
 | `resource_write` | Changes a text of `resources.arsc` by its number | change |
 | `apk_decode`, `apk_build` | Takes an APK apart as Apktool does, and builds it again signed | change |
 | `apk_sign` | Signs in a new file. An installed app is only updated by one with the same key | change |
+
+The `so_` tools look at a native library (`.so`) without running or changing it. They need the optional plugin **r2-decompiler** (radare2 and Ghidra), that the person installs from OpenManager → Plugins → Store; without it they say so, and `elf_info` still works. `path` can be inside an APK: `/sdcard/a.apk!/lib/arm64-v8a/libx.so`. `target` is an address (`0x1a2b`) or the plain name of a function; for a C++ name with signs, use its address. With a big library the first answers can take some minutes: they are done one at a time.
 
 ### DATA
 
@@ -193,6 +201,8 @@ To see the HTTPS of an app **of your own**, use a tool made for it on a computer
 
 **Change an app.** `app_info` says where its APK is → `file_copy` it to `/sdcard/Download` → `dex_search` → `dex_class` → `dex_write` → `apk_sign` to a new file → `apk_info` → `app_install`. With another key, the installed one has to be removed first and its data is lost: ask before.
 
+**Understand a native library.** `apk_info` for its path → `so_info` → `so_strings` with a `filter` → `so_xrefs` of the address of the text → `so_decompile` of the function that uses it → `so_disasm` where the C is not clear.
+
 **Know what an app does.** `app_watch_start` → `app_control` `open` → let the person use it → `app_watch_read` → `app_watch_stop`.
 
 **Know who talks to whom.** `network_snapshot`, then again with `packages` for the ones that matter. For the names of the servers of one app, also with private DNS: `app_watch_start` → use it → `app_watch_read` with kind `network` → `app_watch_stop`.
@@ -236,6 +246,7 @@ A tool that fails answers with `isError: true` and says why in words: read it be
 | "The person did not allow it on the phone" | They said no, or did not answer | Stop. Do not repeat it or look for another way |
 | "This program is not allowed to…", "needs root, and this program is not allowed to use it" | A permission is missing | Say which one; they change it in the plugin |
 | "It needs root" | The phone has no root, or it was not given | Go on without that tool |
+| "The plugin 'r2-decompiler'… is not installed or is turned off" | The `so_` tools need it | Ask the person to install it from the store; meanwhile, `elf_info` |
 | "is protected (Dead Man / DFRoot)", "is not deleted whole" | A part of the system | Leave it |
 | "already exists" | Nothing is replaced in silence | Choose another name, or ask |
 | Unknown or missing argument | It is not in the schema | Correct it with `tools/list` |

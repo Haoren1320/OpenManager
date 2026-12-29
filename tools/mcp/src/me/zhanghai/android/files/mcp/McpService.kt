@@ -28,7 +28,7 @@ class McpService : PluginService {
         val store = McpStore.get(context)
         val paths = McpPaths(context)
         val code = CodeTools(context, paths).also { this.code = it }
-        val tools = FileTools(context, paths).tools + AppTools(context, paths).tools + code.tools + DataTools(context, paths).tools + SystemTools(context).tools +
+        val tools = FileTools(context, paths).tools + AppTools(context, paths).tools + code.tools + SoTools(context, paths).tools + DataTools(context, paths).tools + SystemTools(context).tools +
             NetworkTools(context).tools + MemoryTools(context, paths).tools
         // Not from BuildConfig: the compiler would leave here the one of the day it was built.
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
@@ -67,6 +67,7 @@ class McpService : PluginService {
                 "The person chose which of them you can use, and may be asked on the phone before something that cannot be undone: if they do not allow it, do not look for another way. " +
                 "Files: absolute paths; /sdcard/a.zip!/x is inside an archive (read, and changed in ZIP and APK). " +
                 "To change an app: file_copy its APK (app_info says where it is), dex_search, dex_class, dex_write, then apk_sign and app_install. " +
+                "To understand a native library (.so) without running it: so_info, so_functions, so_strings, so_xrefs, so_decompile; they need the plugin r2-decompiler. " +
                 "To know what an app does: app_watch_start, use the app, app_watch_read. What all of them are connected to: network_snapshot. " +
                 "The network is only looked at: nothing here decrypts HTTPS. " +
                 "To look at the memory of a process, with root and without changing it: process_list, memory_modules, memory_scan, memory_read. " +
