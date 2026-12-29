@@ -1,6 +1,13 @@
 # What the plugins whose code runs in the app use of its libraries, and the app does not.
 # Written by tools/mcp/check.py --rules, that also checks each APK.
 
+# This part is written by hand: what the MCP plugin and the screen of native libraries share, the
+# bridge to the plugin r2-decompiler and what it answers.
+-keep class me.zhanghai.android.files.viewer.elf.R2* { public *; }
+-keep class me.zhanghai.android.files.viewer.elf.So* { public *; }
+
+# From here on, what --rules writes.
+
 -keep class kotlin.collections.ArraysKt* {
     byte[] copyOfRange(byte[], int, int);
     java.util.List drop(java.lang.Object[], int);

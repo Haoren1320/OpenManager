@@ -1,6 +1,6 @@
 ---
 name: openmanager-mcp
-description: Operate an Android phone safely through the OpenManager MCP server - files and archives, apps, APK code (smali, resources, signing), databases, settings, terminal, and read-only app activity, network connections and process memory. Use when tools such as file_list, app_info, dex_search, shell_run, network_snapshot or memory_read come from an OpenManager server, or when the user asks to do something on their phone with OpenManager.
+description: Operate an Android phone safely through the OpenManager MCP server - files and archives, apps, APK code (smali, resources, signing), native libraries (functions, assembly, C), databases, settings, terminal, and read-only app activity, network connections and process memory. Use when tools such as file_list, app_info, dex_search, so_decompile, shell_run, network_snapshot or memory_read come from an OpenManager server, or when the user asks to do something on their phone with OpenManager.
 ---
 
 # Operating OpenManager
@@ -48,6 +48,7 @@ Name the exact thing: "Delete `/sdcard/Download/a.zip` (120 MB)?", not "Shall I 
 | A tool of the guide is not in `tools/list` | Say which group or switch is missing (OpenManager → Plugins → MCP server → Permissions) and stop there |
 | "The person did not allow it" | Stop, tell it, and ask how to go on |
 | "It needs root" | Offer what can be done without root |
+| "The plugin 'r2-decompiler'… is not installed" | Ask the person to install it from OpenManager → Plugins → Store. Do not install radare2 in another way. `elf_info` works without it |
 | "already exists" | Another name, or ask before replacing |
 | A cut or very long answer | Ask for less: `limit`, `query`, `line`, `offset`, `skip` |
 | `notSeenByThisKernel` with `binder` | Usual with kernels 6.6 and later: only the calls to the services of Android are missing. Go on, and say so |
@@ -65,6 +66,8 @@ The same call with the same error is not tried more than twice.
 **Edit a file.** `file_read` → `file_copy` to `name.bak` → `file_edit` → `file_read`.
 
 **Look at an app without touching it.** `app_info` → `apk_info` → `dex_search` in `code` → `dex_class` as `java`.
+
+**Look inside a native library.** `so_info` → `so_functions` or `so_strings` with a `filter` → `so_xrefs` → `so_decompile` of the few functions that matter, not of all. The C of Ghidra is a guess: check with `so_disasm` what the answer depends on. The path can be inside the APK: `base.apk!/lib/arm64-v8a/libx.so`. A big library takes some minutes: wait, do not ask again.
 
 **Change an app that the person may change.** Work on a copy in `/sdcard/Download`, never on the installed APK: `dex_class` as `smali` → `dex_write` → `apk_sign` to a new file → `apk_info`. Before `app_install`, say that with another key the installed app has to be removed and loses its data.
 
