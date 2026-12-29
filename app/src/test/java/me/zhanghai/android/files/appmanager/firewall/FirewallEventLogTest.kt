@@ -1,0 +1,266 @@
+/*
+ * Copyright (c) 2026 OpenManager
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.appmanager.firewall
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FirewallEventLogTest {
+    private val brave = 10180
+    private val game = 10147
+    private val now = 1_700_000_000_000
+
+    private fun event(time: Long, uid: Int = game, isBlocked: Boolean = true, remote: String = "1.1.1.1:443", host: String = "") =
+        FirewallEvent(time, uid, isBlocked, "tcp", remote, "wlan0", host)
+
+    private fun socket(uid: Int, remote: String, proto: String = "tcp", state: String = "ESTABLISHED") =
+        LiveSocket(proto, state, uid, "192.168.1.5:40000", remote, 0)
+
+    // region The kernel
+
+    private fun kernel(boot: String, vararg events: String) =
+        JSONObject("""{"ok":true,"boot":"$boot","events":[${events.joinToString(",")}]}""")
+
+    private fun blocked(at: Long, time: Long, remote: String) =
+        """{"time":$time,"at":$at,"uid":$game,"action":"blocked","proto":"tcp","remote":"$remote","iface":"wlan0"}"""
+
+    @Test
+    fun readsWhatTheKernelBlocked() {
+        val log = FirewallEventLog()
+        val answer = kernel("a", blocked(5, now, "142.250.98.188:443"), blocked(6, now + 5000, "[2606:4700:4700::1111]:443"))
+        assertEquals(2, log.addKernel(answer))
+        val (second, first) = log.events()
+        assertEquals(FirewallEvent(now, game, true, "tcp", "142.250.98.188:443", "wlan0"), first)
+        assertEquals("142.250.98.188", first.address)
+        assertEquals(443, first.port)
+        assertEquals("2606:4700:4700::1111", second.address)
+        assertEquals("[2606:4700:4700::1111]:443", second.destination)
+    }
+
+    @Test
+    fun theSameLineOfTheKernelCountsOnlyOnce() {
+        val log = FirewallEventLog()
+        assertEquals(1, log.addKernel(kernel("a", blocked(5, now, "1.1.1.1:443"))))
+        // The hour that the kernel says moves a little each time that the phone sleeps.
+        assertEquals(1, log.addKernel(kernel("a", blocked(5, now + 60_000, "1.1.1.1:443"), blocked(9, now + 90_000, "1.1.1.1:443"))))
+        // Also after closing the app.
+        val back = FirewallEventLog.fromJson(log.toJson())
+        assertEquals(0, back.addKernel(kernel("a", blocked(5, now + 70_000, "1.1.1.1:443"), blocked(9, now + 99_000, "1.1.1.1:443"))))
+        // After a restart of the phone its clock starts again.
+        assertEquals(1, back.addKernel(kernel("b", blocked(2, now + 200_000, "1.1.1.1:443"))))
+        assertEquals(3, back.events().size)
+    }
+
+    @Test
+    fun anAnswerThatIsNotWholeIsNotACrash() {
+        val log = FirewallEventLog()
+        assertEquals(0, log.addKernel(JSONObject("""{"ok":false,"error":"no root"}""")))
+        assertEquals(0, log.addKernel(JSONObject("""{"ok":true}""")))
+        assertEquals(
+            0,
+            log.addKernel(kernel("a", "7", "{}", blocked(1, now, "evil.example:443"), blocked(2, 0, "1.1.1.1:443")))
+        )
+        assertTrue(log.events().isEmpty())
+    }
+
+    // endregion
+
+    // region The list
+
+    @Test
+    fun keepsOnlyTheLastOnes() {
+        val log = FirewallEventLog()
+        for (i in 0 until 500) assertTrue(log.add(event(now + i, remote = "1.1.1.1:${i + 1}")))
+        val events = log.events()
+        assertEquals(FirewallEventLog.CAPACITY, events.size)
+        assertEquals(500, events.first().port)
+        assertEquals(301, events.last().port)
+        // Older than all of them: there is no place for it.
+        assertFalse(log.add(event(now - 1, remote = "1.1.1.1:9999")))
+        assertEquals(FirewallEventLog.CAPACITY, log.events().size)
+    }
+
+    @Test
+    fun anAppThatInsistsIsOneEvent() {
+        val log = FirewallEventLog()
+        assertTrue(log.add(event(now)))
+        assertFalse(log.add(event(now + 1999)))
+        assertTrue(log.add(event(now + 2000)))
+        // Another app, another place, another name or another end are something else.
+        assertTrue(log.add(event(now, uid = brave)))
+        assertTrue(log.add(event(now, remote = "1.1.1.1:80")))
+        assertTrue(log.add(event(now, host = "example.com")))
+        assertTrue(log.add(event(now, isBlocked = false)))
+        assertEquals(6, log.events().size)
+    }
+
+    @Test
+    fun theyAreInOrderWhoeverTellsThem() {
+        val log = FirewallEventLog(capacity = 3)
+        for (i in listOf(3, 1, 4, 2)) log.add(event(now + i * 10_000L))
+        assertEquals(listOf(4L, 3L, 2L), log.events().map { (it.time - now) / 10_000 })
+    }
+
+    @Test
+    fun choosesTheBlockedTheAllowedOrThoseOfOneApp() {
+        val log = FirewallEventLog()
+        log.add(event(now, brave, false))
+        log.add(event(now + 1, game, true))
+        log.add(event(now + 2, brave, true))
+        assertEquals(3, log.events().size)
+        assertEquals(listOf(brave, game), log.events(FirewallEventFilter.BLOCKED).map { it.uid })
+        assertEquals(listOf(now), log.events(FirewallEventFilter.ALLOWED).map { it.time })
+        assertEquals(listOf(true, false), log.events(uid = brave).map { it.isBlocked })
+        assertTrue(log.events(FirewallEventFilter.ALLOWED, game).isEmpty())
+    }
+
+    @Test
+    fun aNewConnectionIsAnAllowedEvent() {
+        val log = FirewallEventLog()
+        val first = listOf(
+            socket(brave, "1.1.1.1:443"), socket(brave, "[::ffff:8.8.8.8]:443", "tcp6"),
+            // None of these is a conversation with another computer.
+            socket(brave, "9.9.9.9:443", state = "SYN_SENT"), socket(brave, "127.0.0.1:80"), socket(brave, "0.0.0.0:0", state = "LISTEN")
+        )
+        assertEquals(2, log.addOpen(first, now))
+        assertEquals(setOf("1.1.1.1:443", "8.8.8.8:443"), log.events(FirewallEventFilter.ALLOWED).map { it.remote }.toSet())
+        assertEquals(setOf("tcp"), log.events().map { it.proto }.toSet())
+        // It goes on open.
+        assertEquals(0, log.addOpen(first, now + 60_000))
+        // It was closed and opened again.
+        assertEquals(0, log.addOpen(emptyList(), now + 70_000))
+        assertEquals(2, log.addOpen(first, now + 80_000))
+        // The app was closed meanwhile: the same ones are not news.
+        assertEquals(0, FirewallEventLog.fromJson(log.toJson()).addOpen(first, now + 90_000))
+    }
+
+    @Test
+    fun theyComeBackTheSame() {
+        val log = FirewallEventLog()
+        log.add(event(now, brave, false, "[2606:4700:4700::1111]:443"))
+        log.add(event(now + 1, FirewallEvent.NO_UID, true, "10.111.222.2:53", "example.com"))
+        val json = log.toJson().toString()
+        assertEquals(log.events(), FirewallEventLog.fromJson(JSONObject(json)).events())
+        assertTrue(FirewallEventLog.fromJson(JSONObject("""{"events":[{"time":1},3,null]}""")).events().isEmpty())
+    }
+
+    // endregion
+
+    // region The packets of the VPN
+
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    private fun ports(source: Int, destination: Int) = bytes(source shr 8, source, destination shr 8, destination)
+
+    private fun ipv4(protocol: Int, destination: ByteArray, body: ByteArray, options: Int = 0, fragment: Int = 0): ByteArray {
+        val header = ByteArray(20 + options)
+        header[0] = (0x40 or header.size / 4).toByte()
+        header[6] = (fragment shr 8).toByte()
+        header[7] = fragment.toByte()
+        header[9] = protocol.toByte()
+        bytes(10, 111, 222, 1).copyInto(header, 12)
+        destination.copyInto(header, 16)
+        return header + body
+    }
+
+    private fun ipv6(next: Int, destination: String, body: ByteArray): ByteArray {
+        val header = ByteArray(40)
+        header[0] = 0x60
+        header[6] = next.toByte()
+        IpCountryLookup.parse("fd00:6f6d:6677::1")!!.copyInto(header, 8)
+        IpCountryLookup.parse(destination)!!.copyInto(header, 24)
+        return header + body
+    }
+
+    private fun question(name: String, flags: Int = 0x01): ByteArray =
+        ports(5000, 53) + ByteArray(4) + bytes(0x12, 0x34, flags, 0, 0, 1, 0, 0, 0, 0, 0, 0) +
+            name.split('.').fold(ByteArray(0)) { all, label -> all + label.length.toByte() + label.toByteArray() } + bytes(0, 0, 1, 0, 1)
+
+    private fun parse(packet: ByteArray) = TunPacket.parse(packet, packet.size)
+
+    @Test
+    fun readsToWhomAPacketOfIpv4Goes() {
+        val google = bytes(142, 250, 98, 188)
+        val tcp = parse(ipv4(6, google, ports(40000, 443) + ByteArray(16)))!!
+        assertEquals("tcp", tcp.proto)
+        assertEquals("142.250.98.188:443", tcp.remote)
+        assertEquals(40000, tcp.sourcePort)
+        assertEquals("10.111.222.1", NetworkStatsAggregator.addressText(tcp.source))
+        assertTrue(tcp.hasOneDestination)
+        assertEquals("142.250.98.188:443", parse(ipv4(17, google, ports(1, 443) + ByteArray(4), options = 8))!!.remote)
+        val ping = parse(ipv4(1, google, bytes(8, 0, 0, 0)))!!
+        assertEquals("icmp" to "142.250.98.188:0", ping.proto to ping.remote)
+        // The rest of a packet in pieces does not say the port again.
+        assertEquals(0, parse(ipv4(17, google, ports(40000, 443), fragment = 0x2010))!!.destinationPort)
+        assertFalse(parse(ipv4(17, bytes(224, 0, 0, 251), ports(5353, 5353)))!!.hasOneDestination)
+    }
+
+    @Test
+    fun readsToWhomAPacketOfIpv6Goes() {
+        val cloudflare = "2606:4700:4700::1111"
+        val tcp = parse(ipv6(6, cloudflare, ports(40000, 443) + ByteArray(16)))!!
+        assertEquals("tcp" to "[$cloudflare]:443", tcp.proto to tcp.remote)
+        assertEquals("fd00:6f6d:6677::1", NetworkStatsAggregator.addressText(tcp.source))
+        // One header of 8 bytes, another of 16, and then what matters.
+        val extensions = bytes(60, 0, 0, 0, 0, 0, 0, 0) + bytes(17, 1) + ByteArray(14)
+        assertEquals("udp" to 443, parse(ipv6(0, cloudflare, extensions + ports(1, 443) + ByteArray(4)))!!.let { it.proto to it.destinationPort })
+        val firstPiece = bytes(17, 0, 0, 1, 0, 0, 0, 9) + ports(1, 443)
+        val secondPiece = bytes(17, 0, 0, 9, 0, 0, 0, 9) + ports(1, 443)
+        assertEquals(443, parse(ipv6(44, cloudflare, firstPiece))!!.destinationPort)
+        assertEquals(0, parse(ipv6(44, cloudflare, secondPiece))!!.destinationPort)
+        val news = parse(ipv6(58, "ff02::2", bytes(133, 0, 0, 0)))!!
+        assertEquals("icmp", news.proto)
+        assertFalse(news.hasOneDestination)
+    }
+
+    @Test
+    fun knowsTheNameThatAnAppLooksFor() {
+        val dns = bytes(10, 111, 222, 2)
+        assertEquals("www.example.com", parse(ipv4(17, dns, question("www.Example.com")))!!.host)
+        assertEquals("example.com", parse(ipv6(17, "fd00::2", question("example.com")))!!.host)
+        // An answer, a name with strange letters, and one that is cut.
+        assertEquals("", parse(ipv4(17, dns, question("example.com", flags = 0x81)))!!.host)
+        assertEquals("", parse(ipv4(17, dns, question("exa mple.com")))!!.host)
+        val whole = ipv4(17, dns, question("example.com"))
+        for (length in 28 until whole.size - 5) assertEquals("", TunPacket.parse(whole, length)!!.host)
+    }
+
+    @Test
+    fun whatIsNotAPacketIsNotACrash() {
+        assertNull(TunPacket.parse(ByteArray(0), 0))
+        assertNull(TunPacket.parse(ByteArray(4), 5))
+        assertNull(parse(ByteArray(60)))
+        assertNull(parse(bytes(0x45, 0, 0)))
+        assertNull(parse(bytes(0x41) + ByteArray(40)))
+        assertNull(parse(bytes(0x60) + ByteArray(38)))
+        val random = java.util.Random(7)
+        repeat(20_000) {
+            val packet = ByteArray(random.nextInt(120) + 1).also { random.nextBytes(it) }
+            packet[0] = (if (it % 2 == 0) 0x45 else 0x60).toByte()
+            if (it % 5 == 0 && packet.size > 9) packet[if (it % 2 == 0) 9 else 6] = 17
+            parse(packet)?.apply { "$proto $remote $host $hasOneDestination" }
+        }
+    }
+
+    @Test
+    fun theVpnDoesNotLookAtEverything() {
+        val attempts = BlockedAttempts()
+        fun packet(port: Int) = parse(ipv4(6, bytes(1, 1, 1, 1), ports(40000, port)))!!
+        assertTrue(attempts.isNew(packet(443), now))
+        assertFalse(attempts.isNew(packet(443), now + 1000))
+        assertTrue(attempts.isNew(packet(80), now + 1000))
+        assertTrue(attempts.isNew(packet(443), now + 2000))
+
+        assertEquals(BlockedAttempts.MAX_PER_SECOND, (1..1000).count { attempts.mayLook(now) })
+        assertTrue(attempts.mayLook(now + 1000))
+    }
+
+    // endregion
+}

@@ -13,8 +13,10 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.Toolbar
@@ -33,9 +35,59 @@ import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 
 /** What the firewall, the statistics and the hub draw in the same way, always from the palette. */
 internal object FirewallUi {
-    /** The one color that the palette does not have: what is blocked. */
+    /** The two colors that the palette does not have: what is blocked and what is not. */
     fun blockedColor(palette: OpenManagerPalette): Int =
         if (palette.isDark) 0xFFFF5252.toInt() else 0xFFC62828.toInt()
+
+    fun allowedColor(palette: OpenManagerPalette): Int =
+        if (palette.isDark) 0xFF66BB6A.toInt() else 0xFF2E7D32.toInt()
+
+    /** A word in a soft box of its own color. */
+    fun showPill(view: TextView, palette: OpenManagerPalette, text: String, color: Int) {
+        view.text = text
+        view.setTextColor(color)
+        view.background = GradientDrawable().apply {
+            setColor(ColorUtils.setAlphaComponent(color, if (palette.isDark) 0x26 else 0x1A))
+            cornerRadius = dp(view.context, 6).toFloat()
+        }
+    }
+
+    /** The button that gives and takes one of the two networks to an app. */
+    fun showToggle(
+        button: ImageButton, palette: OpenManagerPalette, kind: NetworkKind, isAllowed: Boolean, isProtected: Boolean, label: String
+    ) {
+        val context = button.context
+        val isWifi = kind == NetworkKind.WIFI
+        val color = if (isAllowed) palette.accentColor else blockedColor(palette)
+        button.setImageResource(
+            when {
+                isWifi && isAllowed -> R.drawable.ic_net_wifi_24dp
+                isWifi -> R.drawable.ic_net_wifi_off_24dp
+                isAllowed -> R.drawable.ic_net_mobile_24dp
+                else -> R.drawable.ic_net_mobile_off_24dp
+            }
+        )
+        button.imageTintList = ColorStateList.valueOf(color)
+        button.background = box(
+            context, palette, ColorUtils.setAlphaComponent(color, if (isAllowed) 0x14 else 0x26),
+            if (isAllowed) palette.dividerLineColor else color, dp(context, 1).coerceAtLeast(1)
+        )
+        button.alpha = if (isProtected) 0.4f else 1f
+        val description = when {
+            isWifi && isAllowed -> R.string.om_fw_wifi_allowed
+            isWifi -> R.string.om_fw_wifi_blocked
+            isAllowed -> R.string.om_fw_mobile_allowed
+            else -> R.string.om_fw_mobile_blocked
+        }
+        button.contentDescription = "$label: ${context.getString(description)}"
+    }
+
+    fun stateName(hasWifi: Boolean, hasMobile: Boolean): Int = when {
+        hasWifi && hasMobile -> R.string.om_fw_state_allowed
+        hasWifi -> R.string.om_fw_state_wifi
+        hasMobile -> R.string.om_fw_state_mobile
+        else -> R.string.om_fw_state_blocked
+    }
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 

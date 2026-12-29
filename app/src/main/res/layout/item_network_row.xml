@@ -17,13 +17,31 @@
     android:paddingEnd="16dp"
     android:paddingBottom="6dp">
 
-    <ImageView
-        android:id="@+id/ivIcon"
+    <FrameLayout
         android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        tools:src="@drawable/file_apk_icon" />
+        android:layout_height="36dp">
+
+        <ImageView
+            android:id="@+id/ivIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            tools:src="@drawable/file_apk_icon" />
+
+        <TextView
+            android:id="@+id/tvFlag"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#FF000000"
+            android:textSize="24dp"
+            android:visibility="gone"
+            tools:ignore="SpUsage" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="0dp"

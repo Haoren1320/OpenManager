@@ -38,10 +38,12 @@ object FirewallEngine {
     private const val LIBRARY_NAME = "libomfw.so"
     private const val NO_ROOT_MS = 5 * 60_000L
     private const val APPLY_DELAY_MS = 250L
+    private const val SAVE_EVENTS_MS = 5000L
 
     enum class Backend { NONE, ROOT, VPN }
 
-    class Status(val backend: Backend, val isActive: Boolean, val hasKernelModule: Boolean)
+    /** [tellsBlocked]: without it, the phone blocks but does not say what. */
+    class Status(val backend: Backend, val isActive: Boolean, val hasKernelModule: Boolean, val tellsBlocked: Boolean = true)
 
     sealed class Result {
         class Done(val backend: Backend) : Result()
@@ -222,8 +224,52 @@ object FirewallEngine {
         if (!hasRoot()) return Status(Backend.VPN, false, false)
         val answer = engine(context, "status")
         val isActive = answer?.optBoolean("active") == true || Shell.cmd(FirewallScripts.check()).exec().isSuccess
-        return Status(Backend.ROOT, isActive, answer?.optBoolean("kmod_present") == true)
+        return Status(Backend.ROOT, isActive, answer?.optBoolean("kmod_present") == true, answer?.optBoolean("log") == true)
     }
+
+    // region Events
+
+    private val eventsLock = Any()
+    private var eventLog: FirewallEventLog? = null
+    private var isSavingEvents = false
+
+    private fun events(context: Context): FirewallEventLog = synchronized(eventsLock) {
+        eventLog ?: store(context).loadEvents().also { eventLog = it }
+    }
+
+    /** From the VPN, for each packet that it looked at. */
+    internal fun recordBlocked(context: Context, event: FirewallEvent) {
+        if (!events(context).add(event)) return
+        if (BuildConfig.DEBUG) Log.d(TAG, "event blocked uid=${event.uid} ${event.proto} ${event.remote} ${event.host}")
+        saveEventsSoon(context)
+    }
+
+    /** The last events, with those of the kernel and the connections of [sockets] that are new. */
+    fun recentEvents(context: Context, sockets: List<LiveSocket>?): FirewallEventLog {
+        val log = events(context)
+        var count = 0
+        if (state(context).enabled && hasRoot()) {
+            engine(context, "events --limit ${FirewallEventLog.CAPACITY}")?.let { count += log.addKernel(it) }
+        }
+        if (sockets != null) count += log.addOpen(sockets, System.currentTimeMillis())
+        if (count > 0) saveEventsSoon(context)
+        return log
+    }
+
+    /** Once for all the ones of a few seconds: they may come many at a time. */
+    private fun saveEventsSoon(context: Context) {
+        synchronized(eventsLock) {
+            if (isSavingEvents) return
+            isSavingEvents = true
+        }
+        val app = context.applicationContext
+        executor.schedule({
+            synchronized(eventsLock) { isSavingEvents = false }
+            runCatching { store(app).saveEvents(events(app)) }.onFailure { Log.w(TAG, "The events were not saved", it) }
+        }, SAVE_EVENTS_MS, TimeUnit.MILLISECONDS)
+    }
+
+    // endregion
 
     /** Null: this phone does not let the app see them (Android 10 and later without root). */
     fun sockets(context: Context): List<LiveSocket>? {

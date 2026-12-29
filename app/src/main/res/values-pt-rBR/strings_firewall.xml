@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">Conexões: %1$d. Apps: %2$d. Os apps que não estão bloqueados podem abrir outras.</string>
     <string name="om_net_close_blocked">Só os bloqueados</string>
     <string name="om_net_local_port">porta local %1$d</string>
+    <string name="om_net_section_activity">Atividade recente</string>
+    <string name="om_net_section_countries">Países mais contatados</string>
+    <string name="om_net_no_activity">Ainda não há nada</string>
+    <string name="om_net_no_block_log">O kernel deste celular bloqueia, mas não informa o quê: novas tentativas bloqueadas não aparecem</string>
+    <string name="om_net_show_all">Mostrar tudo (%1$d)</string>
+    <string name="om_net_show_less">Mostrar menos</string>
+    <string name="om_net_unknown_app">App desconhecido</string>
+    <string name="om_net_unknown_country">País desconhecido</string>
+    <string name="om_net_fw_off_question">A regra foi salva, mas não faz nada com o firewall desligado. Ligar agora?</string>
 </resources>

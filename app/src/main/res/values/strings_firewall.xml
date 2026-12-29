@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">Connections: %1$d. Apps: %2$d. The apps that are not blocked can open others.</string>
     <string name="om_net_close_blocked">Only the blocked ones</string>
     <string name="om_net_local_port">local port %1$d</string>
+    <string name="om_net_section_activity">Recent activity</string>
+    <string name="om_net_section_countries">Most contacted countries</string>
+    <string name="om_net_no_activity">Nothing here yet</string>
+    <string name="om_net_no_block_log">The kernel of this phone blocks, but it does not tell what: new blocked attempts are not listed</string>
+    <string name="om_net_show_all">Show all (%1$d)</string>
+    <string name="om_net_show_less">Show less</string>
+    <string name="om_net_unknown_app">Unknown app</string>
+    <string name="om_net_unknown_country">Unknown country</string>
+    <string name="om_net_fw_off_question">The rule is saved, but it does nothing while the firewall is off. Turn it on now?</string>
 </resources>

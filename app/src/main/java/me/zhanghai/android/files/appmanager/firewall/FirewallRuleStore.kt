@@ -10,10 +10,11 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-/** The rules and the readings of traffic, in two small files of the app. Blocking. */
+/** The rules, the readings of traffic and the last events, in three small files of the app. Blocking. */
 class FirewallRuleStore(private val folder: File) {
     private val rulesFile = File(folder, RULES_FILE)
     private val trafficFile = File(folder, TRAFFIC_FILE)
+    private val eventsFile = File(folder, EVENTS_FILE)
 
     /** A file that is missing or damaged is a firewall that is off, never a crash. */
     @Synchronized
@@ -30,6 +31,14 @@ class FirewallRuleStore(private val folder: File) {
     @Synchronized
     @Throws(IOException::class)
     fun saveTraffic(history: TrafficHistory) = write(trafficFile, history.toJson())
+
+    @Synchronized
+    fun loadEvents(): FirewallEventLog =
+        read(eventsFile)?.let { runCatching { FirewallEventLog.fromJson(it) }.getOrNull() } ?: FirewallEventLog()
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveEvents(log: FirewallEventLog) = write(eventsFile, log.toJson())
 
     private fun read(file: File): JSONObject? =
         runCatching { if (file.isFile) JSONObject(file.readText()) else null }.getOrNull()
@@ -52,5 +61,6 @@ class FirewallRuleStore(private val folder: File) {
     companion object {
         const val RULES_FILE = "om_firewall_rules.json"
         const val TRAFFIC_FILE = "om_firewall_traffic.json"
+        const val EVENTS_FILE = "om_firewall_events.json"
     }
 }

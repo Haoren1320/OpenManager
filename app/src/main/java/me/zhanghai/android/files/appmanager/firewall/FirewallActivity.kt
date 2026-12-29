@@ -15,7 +15,6 @@ import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.SearchView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -39,7 +38,6 @@ import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.ThemedFastScroller
 import me.zhanghai.android.files.ui.applyEdgeToEdgeInsets
 import me.zhanghai.android.files.ui.bindToLifecycle
-import me.zhanghai.android.files.ui.isUiAlive
 import java.io.File
 
 /** Which apps have network, on Wi-Fi and on mobile data. */
@@ -59,18 +57,14 @@ class FirewallActivity : AppActivity() {
     private val adapter = AppAdapter()
     private val selfUid = Process.myUid()
 
-    private var state = FirewallState()
-    private var status: FirewallEngine.Status? = null
+    private val changer = FirewallChanger(this) { show() }
+    private val state: FirewallState
+        get() = changer.state
     private var apps = emptyList<NetworkApp>()
     private var traffic = emptyMap<Int, Traffic>()
     private var filter = Filter.ALL
     private var query = ""
-    private var isApplying = false
     private var loadJob: Job? = null
-
-    private val vpnQuestion = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) apply() else turnOff(getString(R.string.om_fw_vpn_denied))
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,7 +81,7 @@ class FirewallActivity : AppActivity() {
         binding.recyclerView.applyEdgeToEdgeInsets(applyBottom = true, applyHorizontal = true, includeIme = true)
         applyPalette()
 
-        binding.switchMaster.setOnClickListener { setEnabled(binding.switchMaster.isChecked) }
+        binding.switchMaster.setOnClickListener { changer.setEnabled(binding.switchMaster.isChecked) }
         binding.rowMaster.setOnClickListener { binding.switchMaster.performClick() }
         binding.switchAllowlist.setOnClickListener { setAllowlist(binding.switchAllowlist.isChecked) }
         binding.rowAllowlist.setOnClickListener { binding.switchAllowlist.performClick() }
@@ -135,7 +129,7 @@ class FirewallActivity : AppActivity() {
                     FirewallEngine.state(context) to FirewallApps.load(context).byUid.values.sortedWith(ORDER)
                 }
             }.onSuccess { (newState, newApps) ->
-                state = newState
+                changer.state = newState
                 apps = newApps
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -144,9 +138,9 @@ class FirewallActivity : AppActivity() {
             binding.progressBar.isVisible = false
             show()
             val newStatus = withContext(Dispatchers.IO) { FirewallEngine.status(context) }
-            status = newStatus
+            changer.status = newStatus
             // It should be on and is not (Android ended it, or the phone was restarted without us).
-            if (state.enabled && !newStatus.isActive) apply()
+            if (state.enabled && !newStatus.isActive) changer.apply()
             show()
             traffic = withContext(Dispatchers.IO) {
                 runCatching { NetworkTraffic.load(context, TrafficHistory.DAY_MS).window.traffic }.getOrDefault(emptyMap())
@@ -162,7 +156,7 @@ class FirewallActivity : AppActivity() {
         binding.tvMasterTitle.setText(if (isOn) R.string.om_fw_on else R.string.om_fw_off)
         val chosen = state.chosenUids(selfUid).size
         binding.tvMasterStatus.text = when {
-            isApplying -> getString(R.string.om_fw_applying)
+            changer.isApplying -> getString(R.string.om_fw_applying)
             !isOn -> getString(R.string.om_fw_status_off)
             state.mode == FirewallMode.DENYLIST -> getString(R.string.om_fw_status_deny, chosen)
             else -> getString(R.string.om_fw_status_allow, chosen)
@@ -191,7 +185,7 @@ class FirewallActivity : AppActivity() {
     }
 
     private fun showBackend(isOn: Boolean) {
-        val status = status
+        val status = changer.status
         binding.tvBackend.isVisible = status != null
         if (status == null) return
         val name = if (status.backend == FirewallEngine.Backend.ROOT) getString(R.string.om_fw_backend_root) else "VPN"
@@ -219,85 +213,15 @@ class FirewallActivity : AppActivity() {
 
     // region Changes
 
-    private fun setEnabled(isEnabled: Boolean) {
-        FirewallEngine.retryRoot()
-        change(true) { it.copy(enabled = isEnabled) }
-    }
-
     private fun setAllowlist(isAllowlist: Boolean) =
-        change { it.copy(mode = if (isAllowlist) FirewallMode.ALLOWLIST else FirewallMode.DENYLIST) }
-
-    private fun toggle(row: Row, kind: NetworkKind) {
-        if (row.isProtected) {
-            toast(
-                if (row.app.uid == selfUid) getString(R.string.om_fw_protected_self)
-                else getString(R.string.om_fw_protected_system, getString(R.string.om_fw_essential))
-            )
-            return
-        }
-        change {
-            it.withAllowed(row.app.uid, row.app.packageName, listOf(kind), !it.isAllowed(row.app.uid, kind, selfUid))
-        }
-    }
-
-    /** Keeps the change, shows it at once and, with the firewall on, puts it in place. */
-    private fun change(isAlwaysApplied: Boolean = false, change: (FirewallState) -> FirewallState) {
-        lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { FirewallEngine.update(applicationContext, change) } }
-            saved.onSuccess { state = it }.onFailure { toast(getString(R.string.om_fw_save_failed)) }
-            if (saved.isSuccess && (state.enabled || isAlwaysApplied)) apply()
-            show()
-        }
-    }
-
-    private fun apply() {
-        isApplying = true
-        FirewallEngine.applySoon(applicationContext) { result ->
-            runOnUiThread { if (isUiAlive) onApplied(result) }
-        }
-    }
-
-    private fun onApplied(result: FirewallEngine.Result) {
-        isApplying = false
-        when (result) {
-            is FirewallEngine.Result.Done -> if (result.backend != FirewallEngine.Backend.NONE) {
-                status = FirewallEngine.Status(result.backend, true, status?.hasKernelModule == true)
-            }
-            is FirewallEngine.Result.NeedsVpnPermission -> askVpn(result)
-            is FirewallEngine.Result.Failed -> turnOff(getString(R.string.om_fw_failed, result.message))
-        }
-        show()
-    }
-
-    private fun askVpn(result: FirewallEngine.Result.NeedsVpnPermission) {
-        var isAccepted = false
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_fw_title)
-            .setMessage(R.string.om_fw_vpn_message)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                isAccepted = true
-                runCatching { vpnQuestion.launch(result.question) }
-                    .onFailure { turnOff(getString(R.string.om_fw_vpn_denied)) }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-            .bindToLifecycle(this)
-        dialog.setOnDismissListener { if (!isAccepted && isUiAlive) turnOff(getString(R.string.om_fw_vpn_denied)) }
-        dialog.show()
-    }
-
-    /** It cannot block: it must not look as if it did. */
-    private fun turnOff(reason: String) {
-        toast(reason)
-        change(true) { it.copy(enabled = false) }
-    }
+        changer.change { it.copy(mode = if (isAllowlist) FirewallMode.ALLOWLIST else FirewallMode.DENYLIST) }
 
     private fun confirmForAll(title: Int, kinds: List<NetworkKind>, isAllowed: Boolean) {
         val chosen = adapter.currentList.filter { !it.isProtected }.associate { it.app.uid to it.app.packageName }
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
             .setMessage(getString(R.string.om_fw_bulk_confirm, chosen.size))
-            .setPositiveButton(android.R.string.ok) { _, _ -> change { it.withAllowed(chosen, kinds, isAllowed) } }
+            .setPositiveButton(android.R.string.ok) { _, _ -> changer.change { it.withAllowed(chosen, kinds, isAllowed) } }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
             .bindToLifecycle(this)
@@ -306,13 +230,13 @@ class FirewallActivity : AppActivity() {
 
     private fun setEssential(isAlwaysAllowed: Boolean) {
         if (isAlwaysAllowed) {
-            change { it.copy(allowEssentialSystem = true) }
+            changer.change { it.copy(allowEssentialSystem = true) }
             return
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.om_fw_essential)
             .setMessage(R.string.om_fw_essential_warning)
-            .setPositiveButton(android.R.string.ok) { _, _ -> change { it.copy(allowEssentialSystem = false) } }
+            .setPositiveButton(android.R.string.ok) { _, _ -> changer.change { it.copy(allowEssentialSystem = false) } }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
             .bindToLifecycle(this)
@@ -373,7 +297,7 @@ class FirewallActivity : AppActivity() {
             R.id.action_allow_all -> confirmForAll(R.string.om_fw_allow_all, NetworkKind.entries, true)
             R.id.action_kill_blocked -> killBlocked()
             R.id.action_essential -> setEssential(!item.isChecked)
-            R.id.action_kill_on_block -> change { it.copy(killOnBlock = !it.killOnBlock) }
+            R.id.action_kill_on_block -> changer.change { it.copy(killOnBlock = !it.killOnBlock) }
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -412,43 +336,15 @@ class FirewallActivity : AppActivity() {
 
     private fun statusOf(row: Row): String {
         val allowed = getString(
-            when {
-                row.isProtected -> R.string.om_fw_state_protected
-                row.hasWifi && row.hasMobile -> R.string.om_fw_state_allowed
-                row.hasWifi -> R.string.om_fw_state_wifi
-                row.hasMobile -> R.string.om_fw_state_mobile
-                else -> R.string.om_fw_state_blocked
-            }
+            if (row.isProtected) R.string.om_fw_state_protected else FirewallUi.stateName(row.hasWifi, row.hasMobile)
         )
         val traffic = row.traffic ?: return allowed
         return "$allowed · ${formatBinaryFileSize(traffic.tx)} ↑ / ${formatBinaryFileSize(traffic.rx)} ↓"
     }
 
     private fun showToggle(button: ImageButton, row: Row, kind: NetworkKind, isAllowed: Boolean) {
-        val isWifi = kind == NetworkKind.WIFI
-        val color = if (isAllowed) palette.accentColor else FirewallUi.blockedColor(palette)
-        button.setImageResource(
-            when {
-                isWifi && isAllowed -> R.drawable.ic_net_wifi_24dp
-                isWifi -> R.drawable.ic_net_wifi_off_24dp
-                isAllowed -> R.drawable.ic_net_mobile_24dp
-                else -> R.drawable.ic_net_mobile_off_24dp
-            }
-        )
-        button.imageTintList = ColorStateList.valueOf(color)
-        button.background = FirewallUi.box(
-            this, palette, ColorUtils.setAlphaComponent(color, if (isAllowed) 0x14 else 0x26),
-            if (isAllowed) palette.dividerLineColor else color, FirewallUi.dp(this, 1).coerceAtLeast(1)
-        )
-        button.alpha = if (row.isProtected) 0.4f else 1f
-        val description = when {
-            isWifi && isAllowed -> R.string.om_fw_wifi_allowed
-            isWifi -> R.string.om_fw_wifi_blocked
-            isAllowed -> R.string.om_fw_mobile_allowed
-            else -> R.string.om_fw_mobile_blocked
-        }
-        button.contentDescription = "${row.app.label}: ${getString(description)}"
-        button.setOnClickListener { toggle(row, kind) }
+        FirewallUi.showToggle(button, palette, kind, isAllowed, row.isProtected, row.app.label)
+        button.setOnClickListener { changer.toggle(row.app.uid, row.app.packageName, kind) }
     }
 
     /**
