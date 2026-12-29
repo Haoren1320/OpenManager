@@ -15,8 +15,8 @@ shot() {
     timeout 40 adb shell screencap -p "/data/local/tmp/$1" && timeout 40 adb pull "/data/local/tmp/$1" "screenshots/$1" >/dev/null || true
 }
 open_firewall() { timeout 60 adb shell am start -W -S -n "$MAIN" --es SHOW_DEMO_DIALOG firewall "$@" >/dev/null; }
-# Android's own list of VPNs, with the UIDs that are in each one.
-vpn() { device dumpsys connectivity | grep -E 'NetworkAgentInfo.*VPN|VPN.*CONNECTED' | head -n 3; }
+# Android's own list of VPNs, with the UIDs that are in each one (exclude NOT_VPN on Wi-Fi/Cellular).
+vpn() { device dumpsys connectivity | grep -E 'NetworkAgentInfo.*(type: VPN|Transports: VPN)' | head -n 3; }
 
 mkdir -p screenshots
 device appops set $PKG GET_USAGE_STATS allow
