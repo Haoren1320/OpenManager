@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.storage
 
+import me.zhanghai.android.files.provider.webdav.client.Client as WebDavClient
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.removeFirst
 import me.zhanghai.android.files.util.valueCompat
@@ -19,6 +20,7 @@ object Storages {
                 this += storage
             }
             if (storage is WebDavServer) {
+                WebDavClient.forgetRedirect(storage.authority)
                 // Added again instead of edited: the first one was still used to sign in.
                 forEachIndexed { index, it ->
                     if (it is WebDavServer && it.authority == storage.authority) {

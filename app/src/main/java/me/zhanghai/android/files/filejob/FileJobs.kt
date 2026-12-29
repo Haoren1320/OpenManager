@@ -98,6 +98,7 @@ import me.zhanghai.android.files.provider.common.setOwner
 import me.zhanghai.android.files.provider.common.setSeLinuxContext
 import me.zhanghai.android.files.provider.common.toByteString
 import me.zhanghai.android.files.provider.common.toModeString
+import me.zhanghai.android.files.provider.document.isDocumentPath
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.libarchive.Archive
@@ -2085,6 +2086,16 @@ private fun FileJob.rename(path: Path, newPath: Path) {
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: IOException) {
+            if (path.isDocumentPath && e.hasUnsupportedOperationCause()) {
+                if (newPath.exists(LinkOption.NOFOLLOW_LINKS)) {
+                    throw FileAlreadyExistsException(newPath.toString())
+                }
+                val scanInfo = scan(listOf(path), R.plurals.file_job_move_scan_notification_title_format)
+                val transferInfo = TransferInfo(scanInfo, newPath.parent)
+                val actionAllInfo = ActionAllInfo()
+                renameDocumentByCopy(path, newPath, transferInfo, actionAllInfo)
+                return
+            }
             e.printStackTrace()
             if (e is UserActionRequiredException) {
                 val result = showUserAction(e)
@@ -2116,6 +2127,48 @@ private fun FileJob.rename(path: Path, newPath: Path) {
             }
         }
     } while (retry)
+}
+
+private fun Throwable.hasUnsupportedOperationCause(): Boolean =
+    generateSequence(this) { it.cause }.any { it is UnsupportedOperationException }
+
+@Throws(IOException::class)
+private fun FileJob.renameDocumentByCopy(
+    source: Path,
+    target: Path,
+    transferInfo: TransferInfo,
+    actionAllInfo: ActionAllInfo
+) {
+    Files.walkFileTree(source, object : SimpleFileVisitor<Path>() {
+        @Throws(IOException::class)
+        override fun preVisitDirectory(
+            directory: Path,
+            attributes: BasicFileAttributes
+        ): FileVisitResult {
+            val directoryInTarget = target.resolveForeign(source.relativize(directory))
+            val copied = copyForMove(directory, directoryInTarget, transferInfo, actionAllInfo)
+            throwIfInterrupted()
+            return if (copied) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
+        }
+
+        @Throws(IOException::class)
+        override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+            val fileInTarget = target.resolveForeign(source.relativize(file))
+            moveByCopy(file, fileInTarget, transferInfo, actionAllInfo)
+            throwIfInterrupted()
+            return FileVisitResult.CONTINUE
+        }
+
+        @Throws(IOException::class)
+        override fun postVisitDirectory(directory: Path, exception: IOException?): FileVisitResult {
+            if (exception != null) {
+                throw exception
+            }
+            directory.deleteIfExists()
+            throwIfInterrupted()
+            return FileVisitResult.CONTINUE
+        }
+    })
 }
 
 class RestoreFileSeLinuxContextJob(

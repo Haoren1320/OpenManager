@@ -53,13 +53,16 @@ class EditSftpServerViewModel : ViewModel() {
         }
     }
 
-    private val _connectState = MutableStateFlow<ActionState<SftpServer, Unit>>(ActionState.Ready())
+    data class ConnectRequest(val server: SftpServer, val testOnly: Boolean)
+
+    private val _connectState = MutableStateFlow<ActionState<ConnectRequest, Unit>>(ActionState.Ready())
     val connectState = _connectState.asStateFlow()
 
-    fun connect(server: SftpServer) {
+    fun connect(server: SftpServer, testOnly: Boolean = false) {
+        val request = ConnectRequest(server, testOnly)
         viewModelScope.launch {
             check(_connectState.value.isReady)
-            _connectState.value = ActionState.Running(server)
+            _connectState.value = ActionState.Running(request)
             _connectState.value = try {
                 runInterruptible(Dispatchers.IO) {
                     SftpServerAuthenticator.addTransientServer(server)
@@ -72,9 +75,9 @@ class EditSftpServerViewModel : ViewModel() {
                         SftpServerAuthenticator.removeTransientServer(server)
                     }
                 }
-                ActionState.Success(server, Unit)
+                ActionState.Success(request, Unit)
             } catch (e: Exception) {
-                ActionState.Error(server, e)
+                ActionState.Error(request, e)
             }
         }
     }

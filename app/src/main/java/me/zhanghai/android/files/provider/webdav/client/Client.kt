@@ -26,6 +26,7 @@ import at.bitfire.dav4jvm.property.webdav.CreationDate
 import at.bitfire.dav4jvm.property.webdav.GetContentLength
 import at.bitfire.dav4jvm.property.webdav.GetLastModified
 import at.bitfire.dav4jvm.property.webdav.ResourceType
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -52,12 +53,19 @@ import me.zhanghai.android.files.provider.webdav.toFileSystemException
 import me.zhanghai.android.files.util.localizedText
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Route
 
 // See also https://github.com/miquels/webdavfs/blob/master/fuse.go
 object Client {
+    private const val MAX_PROBE_REDIRECTS = 5
+    private val MIME_XML = "application/xml; charset=utf-8".toMediaType()
+    private const val PROPFIND_RESOURCETYPE_XML =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>"
+
     private val FILE_PROPERTIES = arrayOf(
         ResourceType.NAME,
         CreationDate.NAME,
@@ -103,10 +111,28 @@ object Client {
             redirects.getOrPut(authority) { ServerRedirect { SystemClock.elapsedRealtime() } }
         }
 
+    /** Clears any cached redirect mapping for [authority] (e.g. after editing or testing). */
+    fun forgetRedirect(authority: Authority) {
+        synchronized(redirects) {
+            redirects[authority]?.forget()
+        }
+    }
+
+    /** Returns `host` or `host:port` if [url] currently redirects to another origin, else null. */
+    fun redirectTargetAuthority(authority: Authority, url: HttpUrl): String? {
+        val resolved = getRedirect(authority).resolve(url)
+        if (resolved.scheme == url.scheme && resolved.host == url.host && resolved.port == url.port) {
+            return null
+        }
+        val defaultPort = HttpUrl.defaultPort(resolved.scheme)
+        return if (resolved.port != defaultPort) "${resolved.host}:${resolved.port}" else resolved.host
+    }
+
     /**
      * Runs [block] on the resource of [path], at the address the server redirects to if it is
-     * known. dav4jvm follows the redirects of the requests that only read; [isWrite] is for the
-     * others, that need to know the address before they are sent.
+     * known. dav4jvm follows the redirects of the requests that only read (except HTTPS -> HTTP);
+     * [isWrite] and trusted redirected servers resolve the target address beforehand so uploads
+     * and HTTPS -> HTTP redirects (e.g. Cloudflare -> home STUN/DDNS HTTP) work reliably.
      */
     @Throws(DavException::class, IOException::class)
     private fun <R> request(
@@ -118,17 +144,30 @@ object Client {
         val client = getClient(path.authority)
         val redirect = getRedirect(path.authority)
         val isTrusted = authenticator.getAuthentication(path.authority) is RedirectedAuthentication
-        if ((isWrite || (isTrusted && !isListing)) && !redirect.isKnown(path.url)) {
-            findRedirect(client, redirect, path)
+        if ((isWrite || isTrusted) && !redirect.isKnown(path.url)) {
+            findRedirect(client, redirect, path, allowHttpsToHttp = isTrusted)
         }
         val url = redirect.resolve(path.url)
         return try {
             runAt(client, redirect, path, url, isListing, block)
         } catch (e: IOException) {
-            // The server is no longer where it was: ask for its address again.
-            if (url == path.url || !e.isConnectFailure) throw e
+            // The server is no longer where it was (e.g. dynamic home port changed): re-resolve once.
+            if (url == path.url || (!e.isConnectFailure && isWrite)) throw e
             redirect.forget()
-            if (isWrite) findRedirect(client, redirect, path)
+            if (isWrite || isTrusted) {
+                findRedirect(client, redirect, path, allowHttpsToHttp = isTrusted)
+            }
+            runAt(client, redirect, path, redirect.resolve(path.url), isListing, block)
+        } catch (e: DavException) {
+            if (isWrite || url == path.url || e is UnauthorizedException || e is ForbiddenException ||
+                e is RedirectedSignInException
+            ) {
+                throw e
+            }
+            redirect.forget()
+            if (isTrusted) {
+                findRedirect(client, redirect, path, allowHttpsToHttp = true)
+            }
             runAt(client, redirect, path, redirect.resolve(path.url), isListing, block)
         }
     }
@@ -146,35 +185,73 @@ object Client {
         return result
     }
 
-    /** Asks for the folder of [path], only to see where the server sends the request to. */
-    @Throws(IOException::class)
-    private fun findRedirect(client: OkHttpClient, redirect: ServerRedirect, path: Path) {
-        val url = path.url.resolve("./") ?: path.url
-        val resource = DavResource(client, url)
-        try {
-            resource.propfind(0, ResourceType.NAME) { _, _ -> }
-        } catch (e: DavException) {
-            // The request that follows tells what is wrong, if anything.
+    /**
+     * Probes the folder of [path] to follow 3xx redirects (including HTTPS -> HTTP when the user
+     * explicitly enabled [RedirectedAuthentication]) and caches the target origin in [redirect].
+     */
+    @Throws(DavException::class, IOException::class)
+    private fun findRedirect(
+        client: OkHttpClient,
+        redirect: ServerRedirect,
+        path: Path,
+        allowHttpsToHttp: Boolean
+    ) {
+        val startUrl = path.url.resolve("./") ?: path.url
+        val finalUrl = probeRedirectTarget(client, startUrl, allowHttpsToHttp)
+        redirect.found(startUrl, finalUrl)
+    }
+
+    @Throws(DavException::class, IOException::class)
+    internal fun probeRedirectTarget(
+        client: OkHttpClient,
+        startUrl: HttpUrl,
+        allowHttpsToHttp: Boolean
+    ): HttpUrl {
+        var current = startUrl
+        for (attempt in 1..MAX_PROBE_REDIRECTS) {
+            val request = Request.Builder()
+                .url(current)
+                .method("PROPFIND", PROPFIND_RESOURCETYPE_XML.toRequestBody(MIME_XML))
+                .header("Depth", "0")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isRedirect) {
+                    return current
+                }
+                val locationHeader = response.header("Location") ?: return current
+                val target = current.resolve(locationHeader) ?: return current
+                if (current.isHttps && !target.isHttps && !allowHttpsToHttp) {
+                    throw RedirectedSignInException(
+                        localizedText(
+                            R.string.om_webdav_redirect_not_trusted_format,
+                            "The server redirects to %1\$s, which did not get the password.", target.host
+                        ),
+                        DavException("Received redirect from HTTPS to HTTP")
+                    )
+                }
+                current = target
+            }
         }
-        redirect.found(url, resource.location)
+        return current
     }
 
     private val IOException.isConnectFailure: Boolean
         get() = this is ConnectException || this is NoRouteToHostException ||
             this is UnknownHostException || this is SSLHandshakeException ||
-            this is SSLPeerUnverifiedException ||
-            // Not while waiting for an answer: the server may have done what was asked.
-            (this is SocketTimeoutException && message?.contains("connect") == true)
+            this is SSLPeerUnverifiedException || this is EOFException ||
+            this is SocketTimeoutException
 
-    /** Explains a refused sign-in at an address of another domain. */
+    /** Explains a refused sign-in or HTTPS -> HTTP downgrade at an address of another domain. */
     private fun DavException.withRedirect(path: Path, resource: DavResource): DavException {
         val host = resource.location.host
         val isOtherDomain =
             !UrlUtils.hostToDomain(host).equals(UrlUtils.hostToDomain(path.url.host), true)
-        return if (this is UnauthorizedException && isOtherDomain &&
-            authenticator.getAuthentication(path.authority).let {
-                it is PasswordAuthentication || it is AccessTokenAuthentication
-            }
+        val isHttpsDowngrade = message?.contains("HTTPS to HTTP", ignoreCase = true) == true
+        val isUntrustedAuth = authenticator.getAuthentication(path.authority).let {
+            it is PasswordAuthentication || it is AccessTokenAuthentication
+        }
+        return if ((this is UnauthorizedException && isOtherDomain && isUntrustedAuth) ||
+            (isHttpsDowngrade && isUntrustedAuth)
         ) {
             RedirectedSignInException(
                 localizedText(

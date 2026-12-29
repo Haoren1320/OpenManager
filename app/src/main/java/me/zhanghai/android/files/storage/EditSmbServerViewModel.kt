@@ -18,13 +18,16 @@ import me.zhanghai.android.files.util.isFinished
 import me.zhanghai.android.files.util.isReady
 
 class EditSmbServerViewModel : ViewModel() {
-    private val _connectState = MutableStateFlow<ActionState<SmbServer, Unit>>(ActionState.Ready())
+    data class ConnectRequest(val server: SmbServer, val testOnly: Boolean)
+
+    private val _connectState = MutableStateFlow<ActionState<ConnectRequest, Unit>>(ActionState.Ready())
     val connectState = _connectState.asStateFlow()
 
-    fun connect(server: SmbServer) {
+    fun connect(server: SmbServer, testOnly: Boolean = false) {
+        val request = ConnectRequest(server, testOnly)
         viewModelScope.launch {
             check(_connectState.value.isReady)
-            _connectState.value = ActionState.Running(server)
+            _connectState.value = ActionState.Running(request)
             _connectState.value = try {
                 runInterruptible(Dispatchers.IO) {
                     SmbServerAuthenticator.addTransientServer(server)
@@ -37,9 +40,9 @@ class EditSmbServerViewModel : ViewModel() {
                         SmbServerAuthenticator.removeTransientServer(server)
                     }
                 }
-                ActionState.Success(server, Unit)
+                ActionState.Success(request, Unit)
             } catch (e: Exception) {
-                ActionState.Error(server, e)
+                ActionState.Error(request, e)
             }
         }
     }

@@ -795,6 +795,9 @@
     <string name="om_webdav_redirect_sign_in">在服务器重定向到的地址登录</string>
     <string name="om_webdav_redirect_sign_in_summary">适用于会重定向到其他地址的域名，例如家庭服务器。该地址会收到你的用户名和密码。</string>
     <string name="om_webdav_redirect_not_trusted_format">服务器重定向到 %1$s，密码未发送给该地址。如需允许，请编辑此服务器并开启“在服务器重定向到的地址登录”。</string>
+    <string name="om_storage_test_connection">测试</string>
+    <string name="om_storage_test_connection_success">连接成功</string>
+    <string name="om_storage_test_connection_redirected_format">连接成功（→ %1$s）</string>
     <string name="om_archive_volume_missing_format">此压缩包缺少一个分卷：%1$s。所有分卷必须位于同一文件夹中。</string>
     <string name="om_sdb_title">Android 设置数据库</string>
     <string name="om_sdb_changed">已更改</string>

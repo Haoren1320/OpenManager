@@ -5,10 +5,16 @@
 
 package me.zhanghai.android.files.provider.webdav.client
 
+import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol as OkHttpProtocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class ServerRedirectTest {
@@ -65,5 +71,61 @@ class ServerRedirectTest {
         assertEquals("https://192.0.2.1:5001/a", resolve("https://example.com/a"))
         redirect.forget()
         assertFalse(redirect.isKnown("https://example.com/a".toHttpUrl()))
+    }
+
+    @Test
+    fun probeRedirectFollowsHttpsToHttpOnlyWhenTrusted() {
+        val fakeClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                val req = chain.request()
+                when (req.url.toString()) {
+                    "https://cf.example.com/dav/" -> Response.Builder()
+                        .request(req)
+                        .protocol(OkHttpProtocol.HTTP_1_1)
+                        .code(302)
+                        .message("Found")
+                        .header("Location", "http://198.51.100.9:52440/dav/")
+                        .body("".toResponseBody())
+                        .build()
+                    "http://198.51.100.9:52440/dav/" -> Response.Builder()
+                        .request(req)
+                        .protocol(OkHttpProtocol.HTTP_1_1)
+                        .code(207)
+                        .message("Multi-Status")
+                        .body("<multistatus/>".toResponseBody())
+                        .build()
+                    else -> throw AssertionError("Unexpected URL: ${req.url}")
+                }
+            }
+            .build()
+
+        val resolved = Client.probeRedirectTarget(
+            fakeClient, "https://cf.example.com/dav/".toHttpUrl(), allowHttpsToHttp = true
+        )
+        assertEquals("http://198.51.100.9:52440/dav/", resolved.toString())
+
+        try {
+            Client.probeRedirectTarget(
+                fakeClient, "https://cf.example.com/dav/".toHttpUrl(), allowHttpsToHttp = false
+            )
+            fail("Expected RedirectedSignInException on untrusted HTTPS -> HTTP redirect")
+        } catch (expected: RedirectedSignInException) {
+            assertTrue(expected.message.orEmpty().contains("198.51.100.9"))
+        }
+    }
+
+    @Test
+    fun errorLayoutSitsAboveSwipeRefreshLayoutAndArchiveTypesDoNotSqueezeInOneRow() {
+        val resDir = listOf(File("src/main/res"), File("app/src/main/res")).first { it.isDirectory }
+        val fileListInclude = resDir.resolve("layout/file_list_fragment_content_include.xml").readText()
+        val swipeIdx = fileListInclude.indexOf("android:id=\"@+id/swipeRefreshLayout\"")
+        val errorIdx = fileListInclude.indexOf("android:id=\"@+id/layoutError\"")
+        assertTrue("swipeRefreshLayout must exist", swipeIdx > 0)
+        assertTrue("layoutError must be declared after swipeRefreshLayout so error buttons stay clickable", errorIdx > swipeIdx)
+
+        val archiveDialog = resDir.resolve("layout/create_archive_dialog.xml").readText()
+        assertFalse("Archive format radio buttons must not squeeze 4 items with layout_weight", archiveDialog.contains("layout_weight=\"1\""))
+        assertTrue("Archive format radio buttons should enforce single-line labels", archiveDialog.contains("android:maxLines=\"1\""))
     }
 }

@@ -50,13 +50,16 @@ class TranslationExchangeTest {
     }
 
     @Test
-    fun mtdListsTheUntranslatedAndIsADictionary() {
+    fun mtdUsesMtManagerBlockFormatAndRoundTrips() {
         val mtd = export(Format.MTD)
-        assertTrue(mtd.contains("\nFiles=Archivos\n"))
-        assertTrue(mtd.contains("\nCancel=\n"))
-        assertTrue(mtd.contains("\n\\# not a comment=\n"))
+        assertTrue(mtd.startsWith("{\n  \"Files\"\n  \"Archivos\"\n}\n"))
+        assertTrue(mtd.contains("{\n  \"Cancel\"\n  \"\"\n}\n"))
+        assertTrue(mtd.contains("{\n  \"# not a comment\"\n  \"\"\n}\n"))
+        assertTrue(mtd.contains("{\n  \"One\\nTwo\\r\\n\\tThree \\\\n\"\n  \"Uno\\nDos\\r\\n\\tTres \\\\n\"\n}\n"))
 
-        val filled = mtd.replace("\nCancel=\n", "\nCancel=Cancelar\n").replace("a comment=\n", "a comment=# no\n")
+        val filled = mtd
+            .replace("{\n  \"Cancel\"\n  \"\"\n}", "{\n  \"Cancel\"\n  \"Cancelar\"\n}")
+            .replace("{\n  \"# not a comment\"\n  \"\"\n}", "{\n  \"# not a comment\"\n  \"# no\"\n}")
         val dictionary = ArscTranslationDictionary.parse(filled)
         val expected = entries.filter { it.isTranslated }.associate { it.source to it.translation } +
             mapOf("Cancel" to "Cancelar", "# not a comment" to "# no")
@@ -68,10 +71,29 @@ class TranslationExchangeTest {
     }
 
     @Test
+    fun mtdParsesRealMtManagerSampleWithCrlfAndEscapes() {
+        val sample = "{\r\n  \"\\n\\tviewportHeight: \"\r\n  \"ViewportHeight:\"\r\n}\r\n" +
+            "{\r\n  \"\\n\\tviewportWidth: \"\r\n  \"View < >\"\r\n}\r\n" +
+            "{\r\n  \"schedule: \\\"\"\r\n  \"时间表：\"\r\n}\r\n"
+        val parsed = TranslationExchange.parse(sample)
+        assertEquals(
+            listOf(
+                Entry("", "\n\tviewportHeight: ", "ViewportHeight:"),
+                Entry("", "\n\tviewportWidth: ", "View < >"),
+                Entry("", "schedule: \"", "时间表：")
+            ),
+            parsed
+        )
+        val dict = ArscTranslationDictionary.parse(sample)
+        assertEquals("ViewportHeight:", dict.bySource["\n\tviewportHeight: "])
+        assertEquals("时间表：", dict.bySource["schedule: \""])
+    }
+
+    @Test
     fun mtdKeepsTheTranslationOfARepeatedText() {
         val mtd = export(Format.MTD, listOf(Entry("a", "Open"), Entry("b", "Open", "Abrir"), Entry("c", "Open")))
-        assertEquals(1, Regex("(?m)^Open=").findAll(mtd).count())
-        assertTrue(mtd.contains("Open=Abrir"))
+        assertEquals(1, Regex("\"Open\"").findAll(mtd).count())
+        assertTrue(mtd.contains("{\n  \"Open\"\n  \"Abrir\"\n}"))
     }
 
     @Test

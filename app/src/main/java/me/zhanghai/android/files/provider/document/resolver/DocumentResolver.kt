@@ -175,6 +175,8 @@ object DocumentResolver {
     @Throws(ResolverException::class)
     fun create(path: Path, mimeType: String): Uri {
         val parentUri = getDocumentUri(path.requireParent())
+        pathDocumentIdCache -= path
+        directoryCursorCache -= path
         // The display name might have been changed so we cannot add the new URI to cache.
         return try {
             DocumentsContract.createDocument(
@@ -274,7 +276,21 @@ object DocumentResolver {
         val sourceParentPath = sourcePath.requireParent()
         val targetParentPath = targetPath.requireParent()
         if (sourceParentPath == targetParentPath) {
-            return rename(sourcePath, targetPath.displayName!!)
+            return try {
+                rename(sourcePath, targetPath.displayName!!)
+            } catch (e: ResolverException) {
+                if (e.cause is UnsupportedOperationException) {
+                    if (moveOnly) {
+                        throw e
+                    }
+                    // Some SAF providers (e.g. Termux DocumentsProvider) do not implement
+                    // renameDocument(). Fall back to copy-and-remove for regular files.
+                    if (getMimeType(sourcePath) != MimeType.DIRECTORY.value) {
+                        return moveByCopy(sourcePath, targetPath, intervalMillis, listener)
+                    }
+                }
+                throw e
+            }
         }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
             && sourcePath.hasSameAuthority(targetPath) && !sourcePath.isMoveUnsupported) {

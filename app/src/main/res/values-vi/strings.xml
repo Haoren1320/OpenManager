@@ -697,6 +697,9 @@
     <string name="om_webdav_redirect_sign_in">Đăng nhập tại địa chỉ máy chủ chuyển hướng đến</string>
     <string name="om_webdav_redirect_sign_in_summary">Dành cho tên miền chuyển hướng đến địa chỉ khác, chẳng hạn máy chủ tại nhà. Địa chỉ đó sẽ nhận tên người dùng và mật khẩu của bạn.</string>
     <string name="om_webdav_redirect_not_trusted_format">Máy chủ chuyển hướng đến %1$s và địa chỉ này chưa nhận được mật khẩu. Để cho phép, hãy sửa máy chủ này và bật “Đăng nhập tại địa chỉ máy chủ chuyển hướng đến”.</string>
+    <string name="om_storage_test_connection">Kiểm tra</string>
+    <string name="om_storage_test_connection_success">Kết nối thành công</string>
+    <string name="om_storage_test_connection_redirected_format">Kết nối thành công (→ %1$s)</string>
     <string name="om_archive_volume_missing_format">Thiếu một phần của tệp nén này: %1$s. Tất cả các phần phải nằm trong cùng một thư mục.</string>
     <string name="om_sdb_title">Cơ sở dữ liệu cài đặt Android</string>
     <string name="om_sdb_changed">Đã thay đổi</string>

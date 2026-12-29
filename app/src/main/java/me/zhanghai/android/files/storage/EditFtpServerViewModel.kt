@@ -19,15 +19,18 @@ import me.zhanghai.android.files.util.isReady
 import java.nio.charset.Charset
 
 class EditFtpServerViewModel : ViewModel() {
+    data class ConnectRequest(val server: FtpServer, val testOnly: Boolean)
+
     val charsets = Charset.availableCharsets().values.toList()
 
-    private val _connectState = MutableStateFlow<ActionState<FtpServer, Unit>>(ActionState.Ready())
+    private val _connectState = MutableStateFlow<ActionState<ConnectRequest, Unit>>(ActionState.Ready())
     val connectState = _connectState.asStateFlow()
 
-    fun connect(server: FtpServer) {
+    fun connect(server: FtpServer, testOnly: Boolean = false) {
+        val request = ConnectRequest(server, testOnly)
         viewModelScope.launch {
             check(_connectState.value.isReady)
-            _connectState.value = ActionState.Running(server)
+            _connectState.value = ActionState.Running(request)
             _connectState.value = try {
                 runInterruptible(Dispatchers.IO) {
                     FtpServerAuthenticator.addTransientServer(server)
@@ -40,9 +43,9 @@ class EditFtpServerViewModel : ViewModel() {
                         FtpServerAuthenticator.removeTransientServer(server)
                     }
                 }
-                ActionState.Success(server, Unit)
+                ActionState.Success(request, Unit)
             } catch (e: Exception) {
-                ActionState.Error(server, e)
+                ActionState.Error(request, e)
             }
         }
     }

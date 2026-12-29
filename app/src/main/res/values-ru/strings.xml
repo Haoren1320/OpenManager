@@ -889,6 +889,9 @@
     <string name="om_webdav_redirect_sign_in">Входить по адресу перенаправления</string>
     <string name="om_webdav_redirect_sign_in_summary">Для домена, который перенаправляет на другой адрес, например на домашний сервер. Этот адрес получит ваше имя пользователя и пароль.</string>
     <string name="om_webdav_redirect_not_trusted_format">Сервер перенаправляет на %1$s, и пароль туда не отправлен. Чтобы разрешить это, измените этот сервер и включите «Входить по адресу перенаправления».</string>
+    <string name="om_storage_test_connection">Тест</string>
+    <string name="om_storage_test_connection_success">Подключение успешно</string>
+    <string name="om_storage_test_connection_redirected_format">Подключение успешно (→ %1$s)</string>
     <string name="om_archive_volume_missing_format">Не хватает части архива: %1$s. Все его части должны лежать в одной папке.</string>
     <string name="om_sdb_title">База настроек Android</string>
     <string name="om_sdb_changed">Изменённые</string>

@@ -57,7 +57,7 @@ object TranslationExchange {
             Format.JSON -> toJson(entries, sourceLabel, targetLabel)
             Format.CSV -> toCsv(listOf(COLUMNS) + entries.map { listOf(it.key, it.source, it.translation, status(it)) })
             Format.TXT -> toBlocks(entries, sourceLabel, targetLabel)
-            Format.MTD -> toMtd(entries, sourceLabel, targetLabel)
+            Format.MTD -> toMtd(entries)
         }
 
     /** RFC 4180, with the mark that makes Excel read it as UTF-8. */
@@ -98,15 +98,31 @@ object TranslationExchange {
         }
     }
 
-    /** `source=translation`, so a text used by several keys is one line. */
-    private fun toMtd(entries: List<Entry>, sourceLabel: String, targetLabel: String): String {
+    /**
+     * MT Manager `.mtd` block format:
+     * ```
+     * {
+     *   "source"
+     *   "translation"
+     * }
+     * ```
+     * Deduplicated by source text (keeping a non-empty translation when a text appears multiple times).
+     */
+    private fun toMtd(entries: List<Entry>): String {
         val pairs = LinkedHashMap<String, String>()
         for (entry in entries) {
+            if (entry.source.isEmpty()) continue
             if (pairs[entry.source].isNullOrEmpty()) pairs[entry.source] = entry.translation
         }
-        return ArscTranslationDictionary.exportMtText(
-            pairs, DictionaryMode.SOURCE_TO_TARGET, sourceLabel, targetLabel, includeEmpty = true
-        )
+        return buildString(pairs.size * 48) {
+            for ((source, translation) in pairs) {
+                append("{\n  ")
+                append(JsonTranslation.encode(source))
+                append("\n  ")
+                append(JsonTranslation.encode(translation))
+                append("\n}\n")
+            }
+        }
     }
 
     // -----------------------------------------------------------------------------------------
@@ -124,14 +140,88 @@ object TranslationExchange {
         return trimmed.substringAfter('\n').substringBeforeLast("```")
     }
 
-    /** The rows of a JSON array, a CSV or a text of `key: / source: / translation:`; null for anything else. */
+    /** The rows of an MT Manager `.mtd` file, a JSON array, a CSV or a text of `key: / source: / translation:`; null for anything else. */
     fun parseTable(text: String): List<Entry>? {
         val start = text.trimStart()
         return when {
-            start.startsWith("{") || start.startsWith("[") -> parseJson(start)
+            start.startsWith("{") -> parseMtdBlocks(start) ?: parseJson(start)
+            start.startsWith("[") -> parseJson(start)
             isBlocks(text) -> parseBlocks(text)
             else -> parseCsv(text)
         }
+    }
+
+    /**
+     * Parses MT Manager `.mtd` brace-block pairs:
+     * ```
+     * {
+     *   "source string"
+     *   "translated string"
+     * }
+     * ```
+     * Returns `null` if the input is standard JSON (where a `:` follows the first quoted string)
+     * or does not match the block structure.
+     */
+    fun parseMtdBlocks(text: String): List<Entry>? {
+        val entries = ArrayList<Entry>()
+        val n = text.length
+        var i = 0
+        fun skipWs() {
+            while (i < n && text[i].isWhitespace()) i++
+        }
+        fun readQuotedString(): String? {
+            if (i >= n || text[i] != '"') return null
+            i++
+            val sb = StringBuilder()
+            while (i < n) {
+                val c = text[i++]
+                when (c) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (i >= n) return null
+                        when (val esc = text[i++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (i + 4 > n) return null
+                                val cp = text.substring(i, i + 4).toIntOrNull(16) ?: return null
+                                sb.append(cp.toChar())
+                                i += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(c)
+                }
+            }
+            return null
+        }
+
+        skipWs()
+        if (i >= n || text[i] != '{') return null
+        while (i < n) {
+            skipWs()
+            if (i >= n) break
+            if (text[i] != '{') return null
+            i++
+            skipWs()
+            val source = readQuotedString() ?: return null
+            skipWs()
+            // Standard JSON object has a colon after the key: let parseJson handle it.
+            if (i < n && text[i] == ':') return null
+            val translation = readQuotedString() ?: return null
+            skipWs()
+            if (i >= n || text[i] != '}') return null
+            i++
+            entries += Entry(key = "", source = source, translation = translation)
+        }
+        return entries.takeIf { it.isNotEmpty() }
     }
 
     private fun entryOf(field: (String) -> String?): Entry = Entry(

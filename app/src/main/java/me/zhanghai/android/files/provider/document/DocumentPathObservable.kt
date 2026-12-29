@@ -9,13 +9,15 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.provider.common.AbstractPathObservable
 import me.zhanghai.android.files.provider.content.resolver.ResolverException
 import me.zhanghai.android.files.provider.document.resolver.DocumentResolver
 
 internal class DocumentPathObservable(
-    path: DocumentPath,
+    private val watchedPath: DocumentPath,
     intervalMillis: Long
 ) : AbstractPathObservable(intervalMillis) {
     private val cursor: Cursor
@@ -30,21 +32,29 @@ internal class DocumentPathObservable(
 
     init {
         val uri = try {
-            path.observableUri
+            watchedPath.observableUri
         } catch (e: ResolverException) {
-            throw e.toFileSystemException(path.toString())
+            throw e.toFileSystemException(watchedPath.toString())
         }
         cursor = try {
             DocumentResolver.query(uri, emptyArray(), null)
         } catch (e: ResolverException) {
-            throw e.toFileSystemException(path.toString())
+            throw e.toFileSystemException(watchedPath.toString())
         }
         cursor.registerContentObserver(contentObserver)
+        activeObservables.add(this)
     }
 
     override fun onCloseLocked() {
+        activeObservables.remove(this)
         cursor.unregisterContentObserver(contentObserver)
         cursor.close()
+    }
+
+    private fun onLocalChange(changedPath: DocumentPath) {
+        if (watchedPath == changedPath || watchedPath == changedPath.parent) {
+            notifyObservers()
+        }
     }
 
     private val DocumentPath.observableUri: Uri
@@ -62,4 +72,20 @@ internal class DocumentPathObservable(
             }
             return DocumentResolver.getDocumentChildrenUri(this)
         }
+
+    companion object {
+        private val activeObservables: MutableSet<DocumentPathObservable> =
+            Collections.newSetFromMap(ConcurrentHashMap())
+
+        /**
+         * Many third-party SAF providers (such as Termux DocumentsProvider) do not call
+         * ContentResolver.notifyChange() on directory mutations. Notify in-process observers
+         * directly so file lists refresh immediately after copy/move/create/delete/rename.
+         */
+        fun notifyChanged(path: DocumentPath) {
+            for (observable in activeObservables) {
+                observable.onLocalChange(path)
+            }
+        }
+    }
 }

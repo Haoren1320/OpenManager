@@ -1554,6 +1554,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val isAndroidDataOrObbCurrent = isAndroidDataOrObb(currentPath) && !currentPath.isDocumentPath && !isDirectlyReadable(currentPath)
 
         // Show error layout for any inaccessible directory without files (includes back and home buttons)
+        binding.swipeRefreshLayout.isVisible = !isFailureWithoutFiles
         binding.layoutError.fadeToVisibilityUnsafe(isFailureWithoutFiles)
         val throwable = (stateful as? Failure)?.throwable
         if (throwable != null) {
@@ -1669,10 +1670,17 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                         // They say what happened themselves.
                         val explained = generateSequence(throwable as Throwable) { it.cause }
                             .firstOrNull { it is RedirectedSignInException || it is OmCloudException }
+                        val serverDetail = if (currentPath.sftpServerLabel == null) {
+                            cleanErrorMessage(throwable).takeIf { it.isNotBlank() }
+                        } else {
+                            null
+                        }
                         binding.errorText.text = if (explained != null) {
                             explained.message
                         } else if (isAccessDenied || isServerPermissionError(throwable)) {
                             getString(R.string.om_remote_files_error_denied)
+                        } else if (serverDetail != null) {
+                            serverDetail
                         } else {
                             getString(
                                 R.string.om_remote_files_error_lost,

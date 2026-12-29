@@ -8,12 +8,17 @@ package me.zhanghai.android.files.storage
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
 import com.hierynomus.sshj.common.KeyDecryptionFailedException
@@ -88,6 +93,28 @@ class EditSftpServerFragment : Fragment() {
                 }
             )
         }
+        activity.addMenuProvider(
+            object : MenuProvider {
+                override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+                    menu.add(0, MENU_TEST_CONNECTION, 0, R.string.om_storage_test_connection)
+                        .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                }
+
+                override fun onPrepareMenu(menu: Menu) {
+                    menu.findItem(MENU_TEST_CONNECTION)?.isEnabled = viewModel.connectState.value.isReady
+                }
+
+                override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+                    if (menuItem.itemId == MENU_TEST_CONNECTION) {
+                        testConnection()
+                        return true
+                    }
+                    return false
+                }
+            },
+            viewLifecycleOwner,
+            Lifecycle.State.RESUMED
+        )
 
         binding.hostEdit.hideTextInputLayoutErrorOnTextChange(binding.hostLayout)
         binding.hostEdit.doAfterTextChanged { updateNamePlaceholder() }
@@ -246,10 +273,20 @@ class EditSftpServerFragment : Fragment() {
             return
         }
         val server = getServerOrSetError() ?: return
-        viewModel.connect(server)
+        viewModel.connect(server, testOnly = false)
     }
 
-    private fun onConnectStateChanged(state: ActionState<SftpServer, Unit>) {
+    private fun testConnection() {
+        if (!viewModel.connectState.value.isReady) {
+            return
+        }
+        val server = getServerOrSetError() ?: return
+        viewModel.connect(server, testOnly = true)
+    }
+
+    private fun onConnectStateChanged(
+        state: ActionState<EditSftpServerViewModel.ConnectRequest, Unit>
+    ) {
         when (state) {
             is ActionState.Ready, is ActionState.Running -> {
                 val isConnecting = state is ActionState.Running
@@ -257,15 +294,22 @@ class EditSftpServerFragment : Fragment() {
                 binding.scrollView.fadeToVisibilityUnsafe(!isConnecting)
                 binding.saveOrConnectAndAddButton.isEnabled = !isConnecting
                 binding.removeOrAddButton.isEnabled = !isConnecting
+                requireActivity().invalidateOptionsMenu()
             }
             is ActionState.Success -> {
-                Storages.addOrReplace(state.argument)
-                finish()
+                val request = state.argument
+                if (request.testOnly) {
+                    showToast(R.string.om_storage_test_connection_success)
+                    viewModel.finishConnecting()
+                } else {
+                    Storages.addOrReplace(request.server)
+                    finish()
+                }
             }
             is ActionState.Error -> {
                 val throwable = state.throwable
                 throwable.printStackTrace()
-                showToast(throwable.toString())
+                showToast(throwable.message?.takeIf { it.isNotBlank() } ?: throwable.toString())
                 viewModel.finishConnecting()
             }
         }
@@ -368,5 +412,9 @@ class EditSftpServerFragment : Fragment() {
     private enum class AuthenticationType {
         PASSWORD,
         PUBLIC_KEY
+    }
+
+    companion object {
+        private const val MENU_TEST_CONNECTION = 1001
     }
 }

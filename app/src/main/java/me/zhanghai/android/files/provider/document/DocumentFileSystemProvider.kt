@@ -31,6 +31,7 @@ import java8.nio.file.attribute.FileAttributeView
 import java8.nio.file.spi.FileSystemProvider
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.provider.common.ByteStringPath
+import me.zhanghai.android.files.provider.common.DelegateOutputStream
 import me.zhanghai.android.files.provider.common.PathListDirectoryStream
 import me.zhanghai.android.files.provider.common.PathObservable
 import me.zhanghai.android.files.provider.common.PathObservableProvider
@@ -180,18 +181,21 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
                 } catch (e: ResolverException) {
                     throw e.toFileSystemException(file.toString())
                 }
-                return try {
+                val outputStream = try {
                     Resolver.openOutputStream(uri, mode)
                 } catch (e: ResolverException) {
                     throw e.toFileSystemException(uri.toString())
                 }
+                DocumentPathObservable.notifyChanged(file)
+                return NotifyDocumentChangedOutputStream(outputStream, file)
             }
         }
-        return try {
+        val outputStream = try {
             DocumentResolver.openOutputStream(file, mode)
         } catch (e: ResolverException) {
             throw e.toFileSystemException(file.toString())
         }
+        return NotifyDocumentChangedOutputStream(outputStream, file)
     }
 
     @Throws(IOException::class)
@@ -227,6 +231,7 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
                 } catch (e: ResolverException) {
                     throw e.toFileSystemException(uri.toString())
                 }
+                DocumentPathObservable.notifyChanged(file)
             }
         }
         if (pfd == null) {
@@ -279,6 +284,7 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         } catch (e: ResolverException) {
             throw e.toFileSystemException(directory.toString())
         }
+        DocumentPathObservable.notifyChanged(directory)
     }
 
     override fun createSymbolicLink(link: Path, target: Path, vararg attributes: FileAttribute<*>) {
@@ -304,6 +310,7 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         } catch (e: ResolverException) {
             throw e.toFileSystemException(path.toString())
         }
+        DocumentPathObservable.notifyChanged(path)
     }
 
     override fun readSymbolicLink(link: Path): Path {
@@ -317,6 +324,7 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         target as? DocumentPath ?: throw ProviderMismatchException(target.toString())
         val copyOptions = options.toCopyOptions()
         DocumentCopyMove.copy(source, target, copyOptions)
+        DocumentPathObservable.notifyChanged(target)
     }
 
     @Throws(IOException::class)
@@ -325,6 +333,8 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
         target as? DocumentPath ?: throw ProviderMismatchException(target.toString())
         val copyOptions = options.toCopyOptions()
         DocumentCopyMove.move(source, target, copyOptions)
+        DocumentPathObservable.notifyChanged(source)
+        DocumentPathObservable.notifyChanged(target)
     }
 
     override fun isSameFile(path: Path, path2: Path): Boolean {
@@ -448,5 +458,18 @@ object DocumentFileSystemProvider : FileSystemProvider(), PathObservableProvider
     ) {
         directory as? DocumentPath ?: throw ProviderMismatchException(directory.toString())
         WalkFileTreeSearchable.search(directory, query, intervalMillis, listener)
+    }
+
+    private class NotifyDocumentChangedOutputStream(
+        outputStream: OutputStream,
+        private val path: DocumentPath
+    ) : DelegateOutputStream(outputStream) {
+        override fun close() {
+            try {
+                super.close()
+            } finally {
+                DocumentPathObservable.notifyChanged(path)
+            }
+        }
     }
 }

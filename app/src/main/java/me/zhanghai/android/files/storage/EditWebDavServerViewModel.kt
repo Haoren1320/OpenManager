@@ -13,34 +13,43 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.provider.webdav.WebDavPath
+import me.zhanghai.android.files.provider.webdav.client.Client as WebDavClient
 import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.isFinished
 import me.zhanghai.android.files.util.isReady
 
 class EditWebDavServerViewModel : ViewModel() {
+    data class ConnectRequest(val server: WebDavServer, val testOnly: Boolean)
+
     private val _connectState =
-        MutableStateFlow<ActionState<WebDavServer, Unit>>(ActionState.Ready())
+        MutableStateFlow<ActionState<ConnectRequest, String?>>(ActionState.Ready())
     val connectState = _connectState.asStateFlow()
 
-    fun connect(server: WebDavServer) {
+    fun connect(server: WebDavServer, testOnly: Boolean = false) {
+        val request = ConnectRequest(server, testOnly)
         viewModelScope.launch {
             check(_connectState.value.isReady)
-            _connectState.value = ActionState.Running(server)
+            _connectState.value = ActionState.Running(request)
             _connectState.value = try {
-                runInterruptible(Dispatchers.IO) {
+                val redirectedTo = runInterruptible(Dispatchers.IO) {
+                    WebDavClient.forgetRedirect(server.authority)
                     WebDavServerAuthenticator.addTransientServer(server)
                     try {
                         val path = server.path
                         path.fileSystem.use {
                             path.newDirectoryStream().toList()
                         }
+                        (path as? WebDavPath)?.let {
+                            WebDavClient.redirectTargetAuthority(server.authority, it.url)
+                        }
                     } finally {
                         WebDavServerAuthenticator.removeTransientServer(server)
                     }
                 }
-                ActionState.Success(server, Unit)
+                ActionState.Success(request, redirectedTo)
             } catch (e: Exception) {
-                ActionState.Error(server, e)
+                ActionState.Error(request, e)
             }
         }
     }

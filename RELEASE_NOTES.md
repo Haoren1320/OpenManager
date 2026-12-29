@@ -1,3 +1,22 @@
+# OpenManager v3.8.32: Correcciones de WebDAV, Botones de Error, Almacenamiento Termux SAF, Diálogo de Comprimir y Formato `.mtd`
+
+### 🌐 WebDAV y Conexiones Remotas
+- **Redirecciones WebDAV más fiables (incluye HTTPS → HTTP):** al activar *«Iniciar sesión donde redirija el servidor»*, ahora sigue redirecciones 3xx incluso entre HTTPS y HTTP (ej. dominio Cloudflare → servidor doméstico con puerto dinámico), limpia la caché al editar o probar, y re-resuelve automáticamente si cambia el puerto o expira la conexión.
+- **Botón «Probar» en edición de servidores remotos:** WebDAV, FTP, SFTP y SMB ahora incluyen un botón **Probar** en la barra superior para verificar la conexión sin guardar ni salir (mostrando además el destino redirigido en WebDAV).
+- **Arreglados botones no clicables en la pantalla de error:** *Reintentar*, *Volver al Home* y *Atrás* quedaban debajo del `SwipeRefreshLayout` en z-order y no respondían al toque; ahora siempre están por encima y muestran el motivo real del error remoto.
+
+### 📂 Almacenamiento Termux / SAF (`DocumentsProvider`)
+- **Actualización automática al copiar, mover, crear, renombrar o borrar:** ahora notifica a los observadores internos de carpetas SAF que no emiten `notifyChange()` (como Termux), mostrando los archivos nuevos al instante sin refrescar manualmente.
+- **Renombrar sin error `Rename not supported`:** cuando un proveedor SAF como Termux no implementa `renameDocument()`, OpenManager recurre automáticamente a copia verificada + eliminación segura (tanto en archivos como en carpetas).
+
+### 🗜️ Diálogo «Crear archivo» (Comprimir)
+- **Sin textos cortados:** las opciones de formato (`.zip`, `.tar.xz`, `.7z`, `MDict`) ahora se distribuyen en una cuadrícula limpia de **2 columnas** con etiquetas de una sola línea que nunca se cortan ni se parten en pantallas estrechas o fuentes grandes.
+
+### 📝 Exportación e importación `.mtd` compatible con MT Manager
+- **Formato `.mtd` en bloques `{ "original" "traducción" }`:** al exportar a `.mtd` desde los modos de traducción (ARSC, DEX, XML/JSON) ahora genera el formato nativo de bloques con llaves de MT Manager, y el importador/diccionario reconoce tanto bloques `.mtd` como los formatos JSON, CSV, TXT y `origen=destino` existentes.
+
+---
+
 # OpenManager v3.8.31: Historial y Banderas en Firewall, Analizador Nativo `.so` + MCP 1.3, Modo Horizontal, MIDI y Gestos de Video
 
 ### 🛡️ Firewall y Estadísticas de Red mejoradas
