@@ -349,6 +349,7 @@
     <string name="settings_hub_turbo_title">Modo de alto desempenho (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Reduz a RAM ativa, remove animações e acelera todas as seções</string>
     <string name="settings_hub_turbo_subtitle_on">Caches mínimos · transições de 0 ms · só ícones vetoriais</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Miniaturas leves · caches mínimos · transições de 0 ms</string>
     <string name="settings_hub_status_standard">Padrão</string>
     <string name="settings_hub_status_smooth">⚡ Fluido</string>
     <string name="settings_hub_status_ultra">⚡ Ultrarrápido</string>

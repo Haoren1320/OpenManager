@@ -349,6 +349,7 @@
     <string name="settings_hub_turbo_title">Chế độ hiệu năng cao (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Giảm RAM đang dùng, bỏ hiệu ứng &amp; tăng tốc mọi mục</string>
     <string name="settings_hub_turbo_subtitle_on">Bộ nhớ đệm tối thiểu · chuyển cảnh 0 ms · chỉ biểu tượng vector</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Hình thu nhỏ nhẹ · bộ nhớ đệm tối thiểu · chuyển cảnh 0 ms</string>
     <string name="settings_hub_status_standard">Tiêu chuẩn</string>
     <string name="settings_hub_status_smooth">⚡ Mượt</string>
     <string name="settings_hub_status_ultra">⚡ Siêu nhanh</string>

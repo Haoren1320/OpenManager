@@ -349,6 +349,7 @@
     <string name="settings_hub_turbo_title">Режим высокой производительности (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Сжимает активную RAM, убирает анимации и ускоряет все разделы</string>
     <string name="settings_hub_turbo_subtitle_on">Минимум кэшей · переходы 0 мс · только векторные значки</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Лёгкие миниатюры · минимум кэшей · переходы 0 мс</string>
     <string name="settings_hub_status_standard">Стандарт</string>
     <string name="settings_hub_status_smooth">⚡ Плавно</string>
     <string name="settings_hub_status_ultra">⚡ Сверхбыстро</string>

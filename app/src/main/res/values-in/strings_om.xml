@@ -349,6 +349,7 @@
     <string name="settings_hub_turbo_title">Mode performa tinggi (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Pangkas RAM aktif, hapus animasi &amp; percepat semua bagian</string>
     <string name="settings_hub_turbo_subtitle_on">Cache minimal · transisi 0 md · hanya ikon vektor</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Thumbnail ringan · cache minimal · transisi 0 md</string>
     <string name="settings_hub_status_standard">Standar</string>
     <string name="settings_hub_status_smooth">⚡ Mulus</string>
     <string name="settings_hub_status_ultra">⚡ Sangat cepat</string>

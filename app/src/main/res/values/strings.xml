@@ -1185,6 +1185,7 @@
     <string name="settings_hub_turbo_title">High performance mode (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Trim active RAM, remove animations &amp; boost all sections</string>
     <string name="settings_hub_turbo_subtitle_on">Minimal caches · 0ms transitions · Vector icons only</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Light thumbnails · Minimal caches · 0ms transitions</string>
     <string name="settings_hub_status_standard">Standard</string>
     <string name="settings_hub_status_smooth">⚡ Smooth</string>
     <string name="settings_hub_status_ultra">⚡ Ultra Fast</string>

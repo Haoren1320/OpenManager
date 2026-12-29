@@ -350,6 +350,7 @@
     <string name="settings_hub_turbo_title">高性能模式 (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">削减运行内存、移除动画并加速所有界面</string>
     <string name="settings_hub_turbo_subtitle_on">最小缓存 · 0ms 过渡 · 仅矢量图标</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">轻量缩略图 · 最小缓存 · 0ms 过渡</string>
     <string name="settings_hub_status_standard">标准</string>
     <string name="settings_hub_status_smooth">⚡ 流畅</string>
     <string name="settings_hub_status_ultra">⚡ 极速</string>
