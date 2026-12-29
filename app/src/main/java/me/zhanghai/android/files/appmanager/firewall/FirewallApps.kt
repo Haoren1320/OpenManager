@@ -8,6 +8,7 @@ package me.zhanghai.android.files.appmanager.firewall
 import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.SystemClock
 
@@ -18,8 +19,24 @@ class NetworkApp(
     val label: String,
     val isSystem: Boolean,
     val packageCount: Int,
-    val version: Long
-)
+    val version: Long,
+    val sourceDir: String = "",
+    val dataDir: String = "",
+    val versionName: String = "",
+    /** The ones of [KEY_PERMISSIONS] that it has, not only asks for. */
+    val keyPermissions: List<String> = emptyList(),
+    val grantedPermissionCount: Int = 0,
+    val totalPermissionCount: Int = 0
+) {
+    companion object {
+        /** What tells the most about how an app uses the network and the phone, without "android.permission.". */
+        val KEY_PERMISSIONS = listOf(
+            "INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_NETWORK_STATE", "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "FOREGROUND_SERVICE", "RECEIVE_BOOT_COMPLETED",
+            "WAKE_LOCK", "QUERY_ALL_PACKAGES", "REQUEST_INSTALL_PACKAGES"
+        )
+    }
+}
 
 /** The installed apps that can use the network, by UID. */
 class FirewallApps private constructor(
@@ -50,13 +67,23 @@ class FirewallApps private constructor(
                 val (info, app) = own.firstOrNull { it.first.packageName == "android" }
                     ?: own.firstOrNull { own.size > 1 && manager.getLaunchIntentForPackage(it.first.packageName) != null }
                     ?: own.first()
+                val asked = info.requestedPermissions.orEmpty()
+                val granted = asked.filterIndexedTo(HashSet()) { i, _ ->
+                    (info.requestedPermissionsFlags?.getOrNull(i) ?: 0) and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0
+                }
                 NetworkApp(
                     uid = uid,
                     packageName = info.packageName,
                     label = runCatching { app.loadLabel(manager).toString() }.getOrDefault(info.packageName),
                     isSystem = app.flags and ApplicationInfo.FLAG_SYSTEM != 0,
                     packageCount = own.size,
-                    version = info.lastUpdateTime
+                    version = info.lastUpdateTime,
+                    sourceDir = app.sourceDir.orEmpty(),
+                    dataDir = app.dataDir.orEmpty(),
+                    versionName = info.versionName.orEmpty(),
+                    keyPermissions = NetworkApp.KEY_PERMISSIONS.filter { "android.permission.$it" in granted },
+                    grantedPermissionCount = granted.size,
+                    totalPermissionCount = asked.size
                 )
             }
             val apps = FirewallApps(

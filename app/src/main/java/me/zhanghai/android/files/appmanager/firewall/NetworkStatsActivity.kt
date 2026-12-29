@@ -19,6 +19,7 @@ import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -31,14 +32,15 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.app.clipboardManager
-import me.zhanghai.android.files.appmanager.running.RunningAppsActivity
 import me.zhanghai.android.files.appmanager.running.RunningAppsLoader
 import me.zhanghai.android.files.databinding.ActivityNetworkStatsBinding
 import me.zhanghai.android.files.databinding.ItemNetworkRowBinding
@@ -61,10 +63,10 @@ class NetworkStatsActivity : AppActivity() {
         data class Header(val title: Int) : Item()
         data class Hint(val text: Int, val isUsageAccess: Boolean = false) : Item()
 
-        /** With [uid] it is an app; without it, a country or an [address], with its [flag]. */
+        /** With [uid] it is an app; without it, a country or a [destination], with its [flag]. */
         data class Row(
             val key: String, val uid: Int?, val title: String, val value: String, val subtitle: String, val share: Int,
-            val flag: String? = null, val address: String? = null
+            val flag: String? = null, val destination: Destination? = null
         ) : Item()
 
         data class Filters(val chosen: FirewallEventFilter) : Item()
@@ -82,12 +84,25 @@ class NetworkStatsActivity : AppActivity() {
     private var period = Window.DAY
     private var apps = emptyMap<Int, NetworkApp>()
     private var report: NetworkTraffic.Report? = null
+    /** The one that [report] is of. */
+    private var reportPeriod = period
     /** Null: Android does not let them be seen. */
     private var sockets: List<LiveSocket>? = emptyList()
     private var hasSockets = false
-    private var trafficJob: Job? = null
-    private var trafficAt = -TRAFFIC_MS - 1
+    /** Null: the traffic has to be read again. */
+    private var trafficAt: Long? = null
     private var lastTouch = SystemClock.elapsedRealtime()
+    private val names = IpHostResolver.instance
+
+    /**
+     * Every reading is asked for here and done by a single loop, so there are never two at once. Only
+     * the last one waits, because one reading is enough for all that asked before it.
+     */
+    private val refreshes = Channel<Boolean>(Channel.CONFLATED)
+    /** The person asked, and it was not done yet: another one that comes later must not hide it. */
+    private var isForcePending = false
+    /** What the firewall says of itself has to be asked again. */
+    private var isStatusOld = true
 
     private var log: FirewallEventLog? = null
     private var eventFilter = FirewallEventFilter.ALL
@@ -135,16 +150,25 @@ class NetworkStatsActivity : AppActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // The screen of the firewall may have changed it meanwhile.
-                changer.status = null
-                while (true) {
-                    // Also what changed in Android's settings meanwhile.
-                    val isOld = SystemClock.elapsedRealtime() - trafficAt > TRAFFIC_MS
-                    val canAsk = report?.source != NetworkTraffic.Source.ANDROID && RunningAppsLoader.hasUsageAccess(applicationContext)
-                    if (isOld || canAsk) loadTraffic()
-                    loadSockets()
-                    // Like the list of processes: left alone it reads less and less.
-                    val idle = SystemClock.elapsedRealtime() - lastTouch
-                    delay(REFRESH_MS * RunningAppsActivity.autoRefreshSlowdown(idle))
+                isStatusOld = true
+                launch {
+                    names.version.drop(1).collect {
+                        show()
+                        // They come in groups.
+                        delay(NAMES_MS)
+                    }
+                }
+                var next: Job? = null
+                requestRefresh()
+                for (isForced in refreshes) {
+                    next?.cancel()
+                    refresh(isForced)
+                    next = launch {
+                        // Left alone it reads less.
+                        val isIdle = SystemClock.elapsedRealtime() - lastTouch > IDLE_MS
+                        delay(if (isIdle) IDLE_REFRESH_MS else REFRESH_MS)
+                        requestRefresh()
+                    }
                 }
             }
         }
@@ -174,9 +198,36 @@ class NetworkStatsActivity : AppActivity() {
         binding.tvSource.setTextColor(palette.textSecondary)
         binding.pbSummary.progressTintList = ColorStateList.valueOf(palette.accentColor)
         binding.progressBar.indeterminateTintList = ColorStateList.valueOf(palette.accentColor)
+        binding.pbRefreshing.setIndicatorColor(palette.accentColor)
+        binding.pbRefreshing.trackColor = palette.dividerLineColor
     }
 
     // region Loading
+
+    private fun requestRefresh(isForced: Boolean = false) {
+        isForcePending = isForcePending || isForced
+        refreshes.trySend(isForcePending)
+    }
+
+    /** Only from the loop of [refreshes]. */
+    private suspend fun refresh(isForced: Boolean) {
+        if (isForced) {
+            isForcePending = false
+            FirewallEngine.retryRoot()
+            FirewallApps.forget()
+            isStatusOld = true
+            binding.pbRefreshing.isInvisible = false
+        }
+        try {
+            val isOld = trafficAt?.let { SystemClock.elapsedRealtime() - it >= TRAFFIC_MS } ?: true
+            // Also what changed in Android's settings meanwhile.
+            val canAsk = report?.source != NetworkTraffic.Source.ANDROID && RunningAppsLoader.hasUsageAccess(applicationContext)
+            if (isForced || isOld || canAsk) loadTraffic()
+            loadSockets()
+        } finally {
+            binding.pbRefreshing.isInvisible = true
+        }
+    }
 
     private suspend fun loadSockets() {
         val context = applicationContext
@@ -184,12 +235,13 @@ class NetworkStatsActivity : AppActivity() {
             runCatching { FirewallApps.load(context).byUid }.getOrDefault(apps) to
                 runCatching { FirewallEngine.sockets(context) }.getOrNull()
         }
-        val mustAsk = changer.status == null && !changer.isApplying
+        val mustAsk = (changer.status == null || isStatusOld) && !changer.isApplying
+        if (mustAsk) isStatusOld = false
         val (newLog, newStatus) = withContext(Dispatchers.IO) {
             // So that it is at hand when the rows are drawn.
             IpCountryLookup.get(context)
             val isOn = FirewallEngine.state(context).enabled
-            runCatching { FirewallEngine.recentEvents(context, newSockets) }.getOrNull() to
+            runCatching { FirewallEngine.recentEvents(context, newSockets).also { names.learn(it.hosts()) } }.getOrNull() to
                 if (isOn && mustAsk) runCatching { FirewallEngine.status(context) }.getOrNull() else null
         }
         apps = newApps
@@ -197,24 +249,30 @@ class NetworkStatsActivity : AppActivity() {
         log = newLog ?: log
         // It is in memory by now, and it may have changed while the rest was read.
         changer.state = FirewallEngine.state(context)
-        if (newStatus != null) changer.status = newStatus
+        // If the rules changed while it was read, the next reading asks again.
+        if (newStatus != null && !isStatusOld) changer.status = newStatus
         hasSockets = true
         show()
         pendingUid?.let { showApp(it) }
         pendingUid = null
     }
 
-    private fun loadTraffic() {
-        trafficJob?.cancel()
-        trafficAt = SystemClock.elapsedRealtime()
+    private suspend fun loadTraffic() {
+        val context = applicationContext
         val asked = period
-        trafficJob = lifecycleScope.launch {
-            val context = applicationContext
-            val new = withContext(Dispatchers.IO) { runCatching { NetworkTraffic.load(context, asked.ms) }.getOrNull() }
-            if (new == null || asked != period) return@launch
-            report = new
-            show()
-        }
+        val new = withContext(Dispatchers.IO) { runCatching { NetworkTraffic.load(context, asked.ms) }.getOrNull() }
+        // Another time was chosen meanwhile, and its reading is already asked for.
+        if (asked != period) return
+        trafficAt = SystemClock.elapsedRealtime()
+        if (new == null) return
+        report = new
+        reportPeriod = asked
+        show()
+    }
+
+    private fun reloadTraffic() {
+        trafficAt = null
+        requestRefresh()
     }
 
     private fun giveUsageAccess() {
@@ -223,7 +281,7 @@ class NetworkStatsActivity : AppActivity() {
             val isGiven = Shell.isAppGrantedRoot() == true && withContext(Dispatchers.IO) {
                 Shell.cmd("cmd appops set $packageName GET_USAGE_STATS allow").exec().isSuccess
             }
-            if (isGiven) loadTraffic() else runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            if (isGiven) reloadTraffic() else runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         }
     }
 
@@ -235,7 +293,7 @@ class NetworkStatsActivity : AppActivity() {
         FirewallUi.showChips(binding.chips, palette, Window.entries.map { getString(it.label) }, period.ordinal) {
             period = Window.entries[it]
             showWindows()
-            loadTraffic()
+            reloadTraffic()
         }
     }
 
@@ -265,7 +323,7 @@ class NetworkStatsActivity : AppActivity() {
     }
 
     private fun show() {
-        sheet?.takeIf { it.isShowing }?.update(sockets, log)
+        sheet?.takeIf { it.isShowing }?.let { updateSheet(it) }
         showSummary()
         // Until both are known the list would jump under the finger.
         val report = report
@@ -279,6 +337,9 @@ class NetworkStatsActivity : AppActivity() {
         addTraffic(items, report)
         adapter.submitList(items)
     }
+
+    private fun updateSheet(sheet: NetworkAppSheet) =
+        sheet.update(sockets, log, report?.window?.traffic?.get(sheet.uid), getString(reportPeriod.label))
 
     private fun addConnections(items: MutableList<Item>) {
         val connections = NetworkStatsAggregator.connections(sockets.orEmpty())
@@ -305,6 +366,8 @@ class NetworkStatsActivity : AppActivity() {
         if (isSilent && eventFilter != FirewallEventFilter.ALLOWED) items += Item.Hint(R.string.om_net_no_block_log)
         val events = log?.events(eventFilter).orEmpty()
         if (events.isEmpty()) items += Item.Hint(R.string.om_net_no_activity)
+        val shown = if (R.string.om_net_section_activity in openParts) events else events.take(FEW)
+        names.request(shown.filter { it.host.isEmpty() }.map { it.address })
         val now = System.currentTimeMillis()
         addPart(items, R.string.om_net_section_activity, events) { Item.Event(EventRow.of(it, now), label(it.uid)) }
     }
@@ -334,12 +397,26 @@ class NetworkStatsActivity : AppActivity() {
         val destinations = NetworkStatsAggregator.topDestinations(sockets.orEmpty(), MAX_DESTINATIONS)
         if (destinations.isEmpty()) return
         items += Item.Header(R.string.om_net_section_destinations)
+        names.request(destinations.map { LiveSocket.plainAddress(it.address) })
         destinations.mapTo(items) {
+            val details = endpointDetails(this, hostOf(it), it.address, portOf(it), it.proto)
             Item.Row(
-                "d${it.address}", null, it.address, it.count.toString(), it.uids.joinToString(", ") { uid -> label(uid) },
-                share(it.count.toLong(), destinations.first().count.toLong()), IpCountryLookup.flag(countryOf(it.address)), it.address
+                "d${it.address}", null, titleOf(it), it.count.toString(),
+                listOf(details, it.uids.joinToString(", ") { uid -> label(uid) }).filter { line -> line.isNotEmpty() }.joinToString("\n"),
+                share(it.count.toLong(), destinations.first().count.toLong()), IpCountryLookup.flag(countryOf(it.address)), it
             )
         }
+    }
+
+    private fun hostOf(destination: Destination): String? = names.hostOf(LiveSocket.plainAddress(destination.address))
+
+    private fun portOf(destination: Destination): Int = destination.address.substringAfterLast(':').toIntOrNull() ?: 0
+
+    /** With its name if it is known, and if not only its address. */
+    private fun titleOf(destination: Destination): String {
+        val host = hostOf(destination) ?: return destination.address
+        val address = LiveSocket.plainAddress(destination.address)
+        return IpHostResolver.formatEndpoint(host, address, portOf(destination), destination.proto)
     }
 
     private fun addTraffic(items: MutableList<Item>, report: NetworkTraffic.Report) {
@@ -379,7 +456,7 @@ class NetworkStatsActivity : AppActivity() {
         sheet = NetworkAppSheet(
             this, palette, uid, apps[uid], label(uid), changer, onToggle = { toggle(uid, it) }, onKill = { kill(listOf(uid)) }
         ).also {
-            it.update(sockets, log)
+            updateSheet(it)
             it.show()
         }
     }
@@ -401,20 +478,46 @@ class NetworkStatsActivity : AppActivity() {
         sheet?.takeIf { it.isShowing }?.showRule()
         if (changer.isApplying) return
         // Whether it says what it blocks may be another now.
-        changer.status = null
-        lifecycleScope.launch { loadSockets() }
+        isStatusOld = true
+        requestRefresh()
     }
 
-    private fun showDestination(row: Item.Row) {
-        val address = row.address ?: return
-        val country = countryOf(address)
-        val place = if (country == IpCountryLookup.LAN) country else countryName(country)
+    private fun showDestination(destination: Destination) {
+        val title = titleOf(destination)
+        val message = "${aboutDestination(destination)}\n\n${appsOf(destination)}"
         MaterialAlertDialogBuilder(this)
-            .setTitle(address)
-            .setMessage("${row.flag} $place\n\n${row.subtitle}")
+            .setTitle(title)
+            .setMessage(message)
             .setPositiveButton(R.string.close, null)
-            .setNeutralButton(R.string.copy) { _, _ -> clipboardManager.copyText(address, this) }
+            .setNeutralButton(R.string.copy) { _, _ -> clipboardManager.copyText("$title\n$message", this) }
             .create().bindToLifecycle(this).show()
+    }
+
+    private fun aboutDestination(destination: Destination): String {
+        val host = hostOf(destination)
+        val service = NetworkStatsAggregator.service(portOf(destination), destination.proto)
+        val country = countryOf(destination.address)
+        val place = placeName(country) ?: getString(R.string.om_net_unknown_country)
+        return listOfNotNull(
+            host?.let { getString(R.string.om_net_info_host, it) },
+            IpHostResolver.provider(host)?.let { getString(R.string.om_net_info_provider, it) },
+            getString(R.string.om_net_info_address, destination.address),
+            getString(R.string.om_net_info_service, listOfNotNull(service, destination.proto.uppercase()).joinToString(" · ")),
+            getString(R.string.om_net_info_country, "${IpCountryLookup.flag(country)} $place")
+        ).joinToString("\n")
+    }
+
+    /** Who talks with it, and how its connections are now. */
+    private fun appsOf(destination: Destination): String {
+        val open = sockets.orEmpty().filter { it.isActive && it.destination == destination.address }.groupBy { it.uid }
+        return destination.uids.joinToString("\n\n") { uid ->
+            val own = open[uid].orEmpty()
+            val states = own.groupingBy { it.state }.eachCount().map { (state, count) -> "$state $count" }
+            listOf(
+                label(uid), listOfNotNull(apps[uid]?.packageName, "UID $uid").joinToString(" · "),
+                (listOf(getString(R.string.om_net_connections, own.size)) + states).joinToString(" · ")
+            ).joinToString("\n")
+        }
     }
 
     private fun confirmCloseAll() {
@@ -448,7 +551,7 @@ class NetworkStatsActivity : AppActivity() {
                     else -> getString(R.string.om_fw_kill_done, result.killed)
                 }
             )
-            loadSockets()
+            requestRefresh()
         }
     }
 
@@ -462,11 +565,7 @@ class NetworkStatsActivity : AppActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_refresh -> {
-                FirewallEngine.retryRoot()
-                loadTraffic()
-                lifecycleScope.launch { loadSockets() }
-            }
+            R.id.action_refresh -> requestRefresh(true)
             R.id.action_close_all -> confirmCloseAll()
             else -> return super.onOptionsItemSelected(item)
         }
@@ -564,9 +663,9 @@ class NetworkStatsActivity : AppActivity() {
         item.tvValue.text = row.value
         item.tvSubtitle.text = row.subtitle
         item.pbShare.progress = row.share
-        item.root.setOnClickListener { if (row.uid != null) showApp(row.uid) else showDestination(row) }
+        item.root.setOnClickListener { if (row.uid != null) showApp(row.uid) else row.destination?.let { showDestination(it) } }
         // There is nothing more to say of a country.
-        item.root.isClickable = row.uid != null || row.address != null
+        item.root.isClickable = row.uid != null || row.destination != null
     }
 
     private class FiltersHolder(val view: LinearLayout) : RecyclerView.ViewHolder(view)
@@ -581,8 +680,11 @@ class NetworkStatsActivity : AppActivity() {
         private const val STATE_WINDOW = "window"
         private const val STATE_FILTER = "filter"
         private const val STATE_UID = "uid"
-        private const val REFRESH_MS = 4000L
-        private const val TRAFFIC_MS = 60_000L
+        private const val REFRESH_MS = 3000L
+        private const val IDLE_REFRESH_MS = 6000L
+        private const val IDLE_MS = 2 * 60_000L
+        private const val TRAFFIC_MS = 15_000L
+        private const val NAMES_MS = 500L
         private const val MAX_APPS = 40
         private const val MAX_DESTINATIONS = 20
         private const val MAX_COUNTRIES = 12

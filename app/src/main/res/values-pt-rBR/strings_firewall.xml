@@ -83,5 +83,15 @@
     <string name="om_net_show_less">Mostrar menos</string>
     <string name="om_net_unknown_app">App desconhecido</string>
     <string name="om_net_unknown_country">País desconhecido</string>
+    <string name="om_net_info_host">Servidor: %1$s</string>
+    <string name="om_net_info_provider">Provedor: %1$s</string>
+    <string name="om_net_info_address">Endereço: %1$s</string>
+    <string name="om_net_info_service">Protocolo: %1$s</string>
+    <string name="om_net_info_country">País: %1$s</string>
+    <string name="om_net_info_version">Versão: %1$s</string>
+    <string name="om_net_info_apk">APK: %1$s</string>
+    <string name="om_net_info_data">Dados: %1$s</string>
+    <string name="om_net_info_traffic">Tráfego (%1$s): %2$s</string>
+    <string name="om_net_info_permissions">Permissões concedidas: %1$d de %2$d</string>
     <string name="om_net_fw_off_question">A regra foi salva, mas não faz nada com o firewall desligado. Ligar agora?</string>
 </resources>

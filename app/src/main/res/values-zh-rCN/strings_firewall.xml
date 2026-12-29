@@ -83,5 +83,15 @@
     <string name="om_net_show_less">收起</string>
     <string name="om_net_unknown_app">未知应用</string>
     <string name="om_net_unknown_country">未知国家/地区</string>
+    <string name="om_net_info_host">主机：%1$s</string>
+    <string name="om_net_info_provider">提供商：%1$s</string>
+    <string name="om_net_info_address">地址：%1$s</string>
+    <string name="om_net_info_service">协议：%1$s</string>
+    <string name="om_net_info_country">国家/地区：%1$s</string>
+    <string name="om_net_info_version">版本：%1$s</string>
+    <string name="om_net_info_apk">APK：%1$s</string>
+    <string name="om_net_info_data">数据：%1$s</string>
+    <string name="om_net_info_traffic">流量（%1$s）：%2$s</string>
+    <string name="om_net_info_permissions">已授予权限：%1$d/%2$d</string>
     <string name="om_net_fw_off_question">规则已保存，但防火墙关闭时不起作用。现在开启吗？</string>
 </resources>

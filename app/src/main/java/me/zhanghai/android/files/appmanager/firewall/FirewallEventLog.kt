@@ -18,9 +18,16 @@ data class FirewallEvent(
     val proto: String,
     val remote: String,
     val iface: String = "",
-    /** The name that it was looking for, when it is a question to a DNS server. */
+    /**
+     * The name that it was looking for, when it is a question to a DNS server. Otherwise the one of
+     * [remote], if the app said it: with the path too when it did not go encrypted.
+     */
     val host: String = ""
 ) {
+    /** [host] is what was asked, and not the name of [remote]. */
+    val isQuestion: Boolean
+        get() = host.isNotEmpty() && port == TunPacket.DNS_PORT
+
     val address: String
         get() = LiveSocket.plainAddress(remote)
 
@@ -119,6 +126,11 @@ class FirewallEventLog(private val capacity: Int = CAPACITY) {
     fun events(filter: FirewallEventFilter = FirewallEventFilter.ALL, uid: Int? = null): List<FirewallEvent> =
         events.asReversed().filter { filter.accepts(it) && (uid == null || it.uid == uid) }
 
+    /** The names that the apps used for each address. The newest one wins. */
+    @Synchronized
+    fun hosts(): Map<String, String> = events.filter { it.host.isNotEmpty() && !it.isQuestion }
+        .associate { it.address to it.host.substringBefore('/') }
+
     @Synchronized
     fun toJson(): JSONObject = JSONObject()
         .put("version", 1)
@@ -200,7 +212,10 @@ class TunPacket private constructor(
         const val TCP = 6
         const val UDP = 17
         const val ICMPV6 = 58
-        private const val DNS_PORT = 53
+        const val DNS_PORT = 53
+        private const val TLS_HANDSHAKE = 0x16
+        private const val MAX_PATH = 200
+        private val HTTP_METHODS = setOf("GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "PATCH", "CONNECT")
 
         /** Hop-by-hop, routing, fragment and destination options: they go before what is inside. */
         private val EXTENSIONS = setOf(0, 43, 44, 60)
@@ -252,8 +267,74 @@ class TunPacket private constructor(
                 if (hasPorts) short(buffer, body) else 0,
                 buffer.copyOfRange(addresses + size, addresses + 2 * size),
                 port,
-                if (protocol == UDP && port == DNS_PORT) dnsName(buffer, body + 8, length) else ""
+                when {
+                    !hasPorts -> ""
+                    protocol == TCP -> tcpName(buffer, body, length)
+                    port == DNS_PORT -> dnsName(buffer, body + 8, length)
+                    else -> ""
+                }
             )
+        }
+
+        /** [text] as a name of the network, or nothing if it cannot be one. */
+        internal fun hostName(text: String): String {
+            val name = text.removeSuffix(".").lowercase()
+            val isName = name.length in 1..253 && name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' || it == '.' }
+            return if (isName) name else ""
+        }
+
+        /** The name that goes in the first data of a connection, encrypted or not. */
+        private fun tcpName(buffer: ByteArray, body: Int, end: Int): String {
+            if (body + 20 > end) return ""
+            val start = body + (byte(buffer, body + 12) shr 4) * 4
+            if (start < body + 20 || start + 5 > end) return ""
+            return if (byte(buffer, start) == TLS_HANDSHAKE && byte(buffer, start + 1) == 3) tlsName(buffer, start, end)
+            else httpAddress(buffer, start, end)
+        }
+
+        /** The server name (SNI) of a ClientHello, which may go on in the next packet. */
+        private fun tlsName(buffer: ByteArray, start: Int, end: Int): String {
+            // The record (5), the kind and length of the message (4), the version (2) and the random number (32).
+            var at = start + 43
+            if (at >= end || byte(buffer, start + 5) != 1) return ""
+            // The session, the ciphers and the compression, each one with its length.
+            at += 1 + byte(buffer, at)
+            if (at + 2 > end) return ""
+            at += 2 + short(buffer, at)
+            if (at >= end) return ""
+            at += 1 + byte(buffer, at)
+            // The length of all the extensions.
+            at += 2
+            while (at + 4 <= end) {
+                val size = short(buffer, at + 2)
+                if (short(buffer, at) == 0) {
+                    // The length of the list (2), the kind of name (1) and its length (2).
+                    if (at + 9 > end || byte(buffer, at + 6) != 0) return ""
+                    val length = short(buffer, at + 7)
+                    if (length + 5 > size || at + 9 + length > end) return ""
+                    return hostName(String(buffer, at + 9, length, Charsets.ISO_8859_1))
+                }
+                at += 4 + size
+            }
+            return ""
+        }
+
+        /** "example.com/path" of a request of HTTP. */
+        private fun httpAddress(buffer: ByteArray, start: Int, end: Int): String {
+            if (byte(buffer, start).toChar() !in 'A'..'Z') return ""
+            val lines = String(buffer, start, end - start, Charsets.ISO_8859_1).split("\r\n")
+            val request = lines[0].split(' ')
+            if (request.size != 3 || request[0] !in HTTP_METHODS || !request[2].startsWith("HTTP/1.")) return ""
+            // The last line may be cut.
+            val header = lines.drop(1).dropLast(1).takeWhile { it.isNotEmpty() }
+                .firstOrNull { it.startsWith("Host:", ignoreCase = true) } ?: return ""
+            val host = hostName(header.substringAfter(':').trim().substringBefore(':'))
+            if (host.isEmpty()) return ""
+            // To a proxy the whole address is said.
+            val target = request[1].let { if (it.startsWith('/')) it else "/" + it.substringAfter("://", "").substringAfter('/', "") }
+            // What comes after "?" may be a password, and the events are kept in a file.
+            val path = target.substringBefore('?').substringBefore('#').take(MAX_PATH)
+            return if (path.length > 1 && path.all { it in '!'..'~' }) host + path else host
         }
 
         /** The name of the first question, or nothing if it is not one. */

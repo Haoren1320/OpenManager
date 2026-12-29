@@ -1,3 +1,18 @@
+# OpenManager v3.8.34: Cortafuegos (Wi-Fi permitido), Estadísticas de red con auto-recarga fluida, dominios/URLs, rutas y permisos
+
+### 🛡️ Cortafuegos
+- **Permitidas incluye apps solo con Wi-Fi:** activar solo Wi-Fi (o solo datos móviles) en una app ahora la muestra dentro del filtro **Permitidas** y con etiqueta verde (en lugar de roja), dejando **Bloqueadas** únicamente para las apps sin ninguna red activa.
+
+### 📊 Estadísticas de red mejoradas
+- **Recarga sin errores y auto-recarga fluida:** todas las actualizaciones (manuales, automáticas y tras cambiar reglas) pasan por un canal único serializado sin carreras ni procesos `su` superpuestos, con barra de progreso fina de `2dp` al recargar manualmente, refresco automático cada `3 s` (`6 s` tras 2 min inactivo, pausado en segundo plano) y actualización de tráfico cada `15 s`.
+- **Más información más allá de la IP:**
+  - Resolución asíncrona en caché (`IpHostResolver`) con **dominio/URL legible** (`https://...`, `QUIC`, `dot://`, rutas HTTP limpias sin parámetros sensibles) e identificación del **proveedor** (`Google`, `Cloudflare`, `Meta`, `AWS`, `CloudFront`, `Akamai`, `Fastly`, `Microsoft`, `Telegram`, `Apple`) en destinos, actividad y sockets.
+  - Extracción de **TLS SNI** y **ruta HTTP** en el parser de paquetes (`TunPacket`) además de consultas DNS.
+  - **Diálogo de destino ampliado:** muestra dominio/URL, proveedor, IP:puerto, protocolo/servicio, país con bandera y las apps activas con sus estados y sockets.
+  - **Ficha de app enriquecida (`NetworkAppSheet`):** muestra versión, **ruta del APK**, **carpeta de datos**, **tráfico en la ventana** y **permisos clave concedidos** (todo copiable con un toque).
+
+---
+
 # OpenManager v3.8.33: Tarjetas de diagnóstico CLI-kit en la terminal y Root automático en rutas protegidas
 
 ### 🖥️ Diagnóstico inteligente en la terminal (estilo `cli-kit`)

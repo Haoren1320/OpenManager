@@ -131,6 +131,15 @@
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
+        <!-- It keeps its place while hidden, so that the list does not move. -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/pbRefreshing"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:indeterminate="true"
+            android:visibility="invisible"
+            app:trackThickness="2dp" />
+
         <View
             android:id="@+id/headerDivider"
             android:layout_width="match_parent"

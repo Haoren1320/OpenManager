@@ -177,7 +177,8 @@ data class LiveSocket(
 
 class AppConnections(val uid: Int, val sockets: List<LiveSocket>)
 
-class Destination(val address: String, val count: Int, val uids: List<Int>)
+/** [address] is "ip:port", and [proto] the one of its first connection. */
+data class Destination(val address: String, val count: Int, val uids: List<Int>, val proto: String)
 
 /** The connections with one country, or with nobody knows where if [code] is null. */
 class CountryConnections(val code: String?, val count: Int, val destinations: Int)
@@ -268,7 +269,7 @@ object NetworkStatsAggregator {
 
     fun topDestinations(sockets: List<LiveSocket>, limit: Int): List<Destination> = sockets.filter { it.isActive }
         .groupBy { it.destination }
-        .map { (address, own) -> Destination(address, own.size, own.map { it.uid }.distinct().sorted()) }
+        .map { (address, own) -> Destination(address, own.size, own.map { it.uid }.distinct().sorted(), own.first().proto) }
         .sortedWith(compareByDescending<Destination> { it.count }.thenByDescending { it.uids.size }.thenBy { it.address })
         .take(limit)
 

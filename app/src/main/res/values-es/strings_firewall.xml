@@ -83,5 +83,15 @@
     <string name="om_net_show_less">Mostrar menos</string>
     <string name="om_net_unknown_app">App desconocida</string>
     <string name="om_net_unknown_country">País desconocido</string>
+    <string name="om_net_info_host">Servidor: %1$s</string>
+    <string name="om_net_info_provider">Proveedor: %1$s</string>
+    <string name="om_net_info_address">Dirección: %1$s</string>
+    <string name="om_net_info_service">Protocolo: %1$s</string>
+    <string name="om_net_info_country">País: %1$s</string>
+    <string name="om_net_info_version">Versión: %1$s</string>
+    <string name="om_net_info_apk">APK: %1$s</string>
+    <string name="om_net_info_data">Datos: %1$s</string>
+    <string name="om_net_info_traffic">Tráfico (%1$s): %2$s</string>
+    <string name="om_net_info_permissions">Permisos concedidos: %1$d de %2$d</string>
     <string name="om_net_fw_off_question">La regla está guardada, pero no hace nada con el cortafuegos apagado. ¿Encenderlo ahora?</string>
 </resources>

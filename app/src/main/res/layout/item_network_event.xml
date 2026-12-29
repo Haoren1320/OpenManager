@@ -101,5 +101,17 @@
                 android:textStyle="bold"
                 tools:text="TCP" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textSize="11sp"
+            android:visibility="gone"
+            tools:text="Google · 142.250.98.188:443 · United States · HTTPS"
+            tools:visibility="visible" />
     </LinearLayout>
 </LinearLayout>

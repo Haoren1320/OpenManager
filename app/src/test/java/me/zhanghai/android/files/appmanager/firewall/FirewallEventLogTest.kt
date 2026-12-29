@@ -232,6 +232,63 @@ class FirewallEventLogTest {
         for (length in 28 until whole.size - 5) assertEquals("", TunPacket.parse(whole, length)!!.host)
     }
 
+    /** With [options], in bytes, in the header. */
+    private fun tcp(port: Int, data: ByteArray, options: Int = 0): ByteArray =
+        ports(40000, port) + ByteArray(8) + bytes((20 + options) / 4 shl 4, 0x18) + ByteArray(6 + options) + data
+
+    private fun sized(data: ByteArray) = bytes(data.size shr 8, data.size) + data
+
+    private fun clientHello(name: String?): ByteArray {
+        val server = if (name == null) ByteArray(0) else bytes(0, 0) + sized(sized(bytes(0) + sized(name.toByteArray())))
+        // Another extension goes first.
+        val extensions = bytes(0, 0x17, 0, 2, 9, 9) + server
+        val body = bytes(3, 3) + ByteArray(32) + bytes(4, 1, 2, 3, 4) + sized(bytes(0x13, 1, 0x13, 2)) + bytes(1, 0) + sized(extensions)
+        return bytes(0x16, 3, 1) + sized(bytes(1, 0) + sized(body))
+    }
+
+    @Test
+    fun knowsTheNameThatGoesInTls() {
+        val google = bytes(142, 250, 98, 188)
+        assertEquals("www.example.com", parse(ipv4(6, google, tcp(443, clientHello("www.Example.com"))))!!.host)
+        assertEquals("example.com", parse(ipv6(6, "2606:4700:4700::1111", tcp(8443, clientHello("example.com"), options = 12)))!!.host)
+        assertEquals("", parse(ipv4(6, google, tcp(443, clientHello(null))))!!.host)
+        assertEquals("", parse(ipv4(6, google, tcp(443, clientHello("exa mple.com"))))!!.host)
+        // Over UDP it is something else.
+        assertEquals("", parse(ipv4(17, google, ports(1, 443) + ByteArray(4) + clientHello("example.com")))!!.host)
+        val whole = ipv4(6, google, tcp(443, clientHello("example.com")))
+        for (length in 20 until whole.size) assertEquals("", TunPacket.parse(whole, length)!!.host)
+    }
+
+    @Test
+    fun knowsTheAddressThatGoesInHttp() {
+        fun host(request: String, port: Int = 80) = parse(ipv4(6, bytes(1, 1, 1, 1), tcp(port, request.toByteArray())))!!.host
+        assertEquals("example.com/api/v1", host("GET /api/v1 HTTP/1.1\r\nAccept: */*\r\nHost: Example.com\r\n\r\n"))
+        assertEquals("example.com/a", host("POST /a HTTP/1.1\r\nhost:example.com:8080\r\n\r\nbody", 8080))
+        assertEquals("example.com", host("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        assertEquals("example.com/a", host("GET http://example.com/a HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        assertEquals("example.com", host("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"))
+        // It is kept in a file: what may be a secret is left out.
+        assertEquals("example.com/login", host("GET /login?token=123 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        // Without a name, with it in the body, cut in the middle of it, and something else.
+        assertEquals("", host("GET /a HTTP/1.1\r\nAccept: */*\r\n\r\n"))
+        assertEquals("", host("GET /a HTTP/1.1\r\n\r\nHost: example.com\r\n"))
+        assertEquals("", host("GET /a HTTP/1.1\r\nHost: exam"))
+        assertEquals("", host("GET /a HTTP/1.1"))
+        assertEquals("", host("SSH-2.0-OpenSSH_9.6\r\n"))
+    }
+
+    @Test
+    fun learnsTheNamesOfTheAddresses() {
+        val log = FirewallEventLog()
+        log.add(event(now, remote = "1.1.1.1:443", host = "old.example.com"))
+        log.add(event(now + 1, remote = "1.1.1.1:80", host = "example.com/api/v1"))
+        log.add(event(now + 2, remote = "[2606:4700:4700::1111]:443", host = "six.example.com"))
+        log.add(event(now + 3, remote = "9.9.9.9:443"))
+        // It is what was asked to that server, and not its name.
+        log.add(event(now + 4, remote = "8.8.8.8:53", host = "other.example.com"))
+        assertEquals(mapOf("1.1.1.1" to "example.com", "2606:4700:4700::1111" to "six.example.com"), log.hosts())
+    }
+
     @Test
     fun whatIsNotAPacketIsNotACrash() {
         assertNull(TunPacket.parse(ByteArray(0), 0))
@@ -246,6 +303,13 @@ class FirewallEventLogTest {
             packet[0] = (if (it % 2 == 0) 0x45 else 0x60).toByte()
             if (it % 5 == 0 && packet.size > 9) packet[if (it % 2 == 0) 9 else 6] = 17
             parse(packet)?.apply { "$proto $remote $host $hasOneDestination" }
+        }
+        // Any length may be a lie.
+        val hello = ipv4(6, bytes(1, 1, 1, 1), tcp(443, clientHello("example.com")))
+        repeat(20_000) {
+            val packet = hello.copyOf()
+            repeat(3) { packet[20 + random.nextInt(packet.size - 20)] = random.nextInt().toByte() }
+            parse(packet)
         }
     }
 

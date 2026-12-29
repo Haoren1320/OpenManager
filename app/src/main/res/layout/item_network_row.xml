@@ -85,7 +85,7 @@
             android:textSize="11.5sp"
             android:layout_marginTop="1dp"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="3"
             tools:text="▲ 12 MB  ▼ 130 MB" />
 
         <ProgressBar

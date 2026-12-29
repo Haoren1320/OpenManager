@@ -204,8 +204,9 @@ class FirewallActivity : AppActivity() {
 
     private fun matches(row: Row, filter: Filter): Boolean = when (filter) {
         Filter.ALL -> true
-        Filter.ALLOWED -> row.hasWifi && row.hasMobile
-        Filter.BLOCKED -> !row.hasWifi || !row.hasMobile
+        // One of the two is enough to have network.
+        Filter.ALLOWED -> row.hasWifi || row.hasMobile
+        Filter.BLOCKED -> !row.hasWifi && !row.hasMobile
         Filter.SYSTEM -> row.app.isSystem
     }
 
