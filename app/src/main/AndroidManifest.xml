@@ -559,6 +559,20 @@
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
+            android:name="me.zhanghai.android.files.appmanager.firewall.FirewallActivity"
+            android:exported="false"
+            android:label="@string/om_fw_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
+            android:name="me.zhanghai.android.files.appmanager.firewall.NetworkStatsActivity"
+            android:exported="false"
+            android:label="@string/om_net_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
             android:name="me.zhanghai.android.files.viewer.dex.DexEditorActivity"
             android:exported="false"
             android:label="@string/dex_editor_plus_title"
@@ -854,6 +868,25 @@
                 android:value="A plugin that the user installed and turned on, such as a server for the programs of their own computer, which they expect to keep going while the app is in the background until they stop it." />
         </service>
 
+        <!-- Firewall without root: only the blocked apps go into this VPN, which leads nowhere. -->
+        <service
+            android:name="me.zhanghai.android.files.appmanager.firewall.OmBlackholeVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:label="@string/om_fw_vpn_label"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <!-- Always on could be set to also block what is outside of the VPN: every other app. -->
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="false" />
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Firewall that the user turned on: it keeps the apps they chose without network, on Wi-Fi or mobile data, and has to follow the changes of network in the background until they turn it off." />
+        </service>
+
         <service
             android:name="me.zhanghai.android.files.filelist.ApktoolExecutionService"
             android:foregroundServiceType="specialUse"
@@ -954,6 +987,15 @@
 
         <receiver
             android:name="me.zhanghai.android.files.appmanager.running.BackgroundControl$BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="me.zhanghai.android.files.appmanager.firewall.FirewallEngine$BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

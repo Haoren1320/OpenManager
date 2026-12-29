@@ -218,6 +218,14 @@ capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.f
     "18_running_apps_manager.png" "Running Apps / Process Manager"
 measure_section_perf "Running Apps Manager"
 
+# 18b-18c. Firewall and network statistics, and what the firewall does to the phone
+capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG firewall" \
+    "18b_firewall.png" "Firewall"
+capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG network_stats" \
+    "18c_network_stats.png" "Network statistics"
+chmod +x tools/firewall-e2e.sh
+./tools/firewall-e2e.sh
+
 # 19. Text Editor Search & Replace Panel (MT Manager Style)
 capture_screen "adb shell am start -W -S -n com.y.om/me.zhanghai.android.files.filelist.FileListActivity --es SHOW_DEMO_DIALOG editor_search" \
     "19_text_editor_search_replace.png" "Text Editor Search & Replace Panel"

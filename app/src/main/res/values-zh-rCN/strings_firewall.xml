@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <string name="om_hub_running">运行中</string>
+    <string name="om_hub_stats">网络</string>
+    <string name="om_hub_kernel">内核</string>
+    <string name="om_hub_on">开启</string>
+    <string name="om_hub_off">关闭</string>
+    <string name="om_hub_live">监视中</string>
+    <string name="om_hub_kernel_unsupported">从内核监视应用需要 64 位手机</string>
+    <string name="om_hub_kernel_pick">要监视哪个应用？</string>
+    <string name="om_fw_title">防火墙</string>
+    <string name="om_fw_on">防火墙已开启</string>
+    <string name="om_fw_off">防火墙已关闭</string>
+    <string name="om_fw_applying">正在应用规则…</string>
+    <string name="om_fw_backend_root">内核 · Root</string>
+    <string name="om_fw_status_off">不拦截任何内容，后台也不运行任何程序</string>
+    <string name="om_fw_status_deny">已拦截的应用：%1$d</string>
+    <string name="om_fw_status_allow">已允许的应用：%1$d。其余应用无法联网</string>
+    <string name="om_fw_allowlist">除所选应用外全部拦截</string>
+    <string name="om_fw_allowlist_summary">只有您允许的应用可以联网</string>
+    <string name="om_fw_filter_allowed">已允许</string>
+    <string name="om_fw_filter_blocked">已拦截</string>
+    <string name="om_fw_state_allowed">已允许</string>
+    <string name="om_fw_state_blocked">已拦截</string>
+    <string name="om_fw_state_wifi">仅 Wi-Fi</string>
+    <string name="om_fw_state_mobile">仅移动数据</string>
+    <string name="om_fw_state_protected">始终允许</string>
+    <string name="om_fw_wifi_allowed">允许使用 Wi-Fi</string>
+    <string name="om_fw_wifi_blocked">已拦截 Wi-Fi</string>
+    <string name="om_fw_mobile_allowed">允许使用移动数据</string>
+    <string name="om_fw_mobile_blocked">已拦截移动数据</string>
+    <string name="om_fw_protected_self">OpenManager 不会被自己的防火墙拦截</string>
+    <string name="om_fw_protected_system">这是 Android 的服务。如需更改，请在菜单中关闭“%1$s”</string>
+    <string name="om_fw_block_wifi_all">全部拦截 Wi-Fi</string>
+    <string name="om_fw_block_mobile_all">全部拦截移动数据</string>
+    <string name="om_fw_allow_all">全部允许</string>
+    <string name="om_fw_bulk_confirm">列表中将更改的应用：%1$d</string>
+    <string name="om_fw_kill_blocked">关闭被拦截应用的连接</string>
+    <string name="om_fw_essential">始终允许 Android 服务</string>
+    <string name="om_fw_essential_warning">没有这些服务，手机可能无法解析网址、使用 Wi-Fi 通话、同步时间等基本功能。要关闭吗？</string>
+    <string name="om_fw_kill_on_block">拦截时关闭连接</string>
+    <string name="om_fw_vpn_message">没有 root 时，被拦截的应用会进入手机内部一个不通向任何地方的 VPN。其他应用不经过它，也不会向外发送任何内容。\n\nAndroid 只允许一个 VPN：您使用的其他 VPN 将断开连接。</string>
+    <string name="om_fw_vpn_denied">没有 root 或 VPN 权限就无法拦截：防火墙已关闭</string>
+    <string name="om_fw_failed">无法应用规则，防火墙已关闭：%1$s</string>
+    <string name="om_fw_save_failed">无法保存规则</string>
+    <string name="om_fw_kill_done">已关闭的连接：%1$d</string>
+    <string name="om_fw_kill_none">没有打开的连接</string>
+    <string name="om_fw_kill_failed">无法关闭连接。需要 root 和支持此功能的内核</string>
+    <string name="om_fw_vpn_label">OpenManager 防火墙</string>
+    <string name="om_fw_vpn_notification">当前无法联网的应用：%1$d</string>
+    <string name="om_fw_empty">这里没有应用</string>
+    <string name="om_net_title">网络统计</string>
+    <string name="om_net_hour">1 小时</string>
+    <string name="om_net_day">24 小时</string>
+    <string name="om_net_week">7 天</string>
+    <string name="om_net_total">总计：%1$s</string>
+    <string name="om_net_allowed">已允许：%1$s</string>
+    <string name="om_net_blocked">已拦截：%1$s</string>
+    <string name="om_net_connections">连接：%1$d</string>
+    <string name="om_net_section_connections">活动连接</string>
+    <string name="om_net_section_traffic">流量最多的应用</string>
+    <string name="om_net_section_destinations">最常用的目标</string>
+    <string name="om_net_destinations">目标：%1$d</string>
+    <string name="om_net_no_connections">没有活动连接</string>
+    <string name="om_net_no_traffic">此时段没有流量</string>
+    <string name="om_net_connections_root">Android 仅在有 root 时显示各应用的连接</string>
+    <string name="om_net_usage_access">点按此处授予使用情况访问权限，Android 便会提供每个应用的流量</string>
+    <string name="om_net_since">自 %1$s 起测量。%2$s</string>
+    <string name="om_net_close_app">关闭连接</string>
+    <string name="om_net_close_all">全部关闭</string>
+    <string name="om_net_close_all_message">连接：%1$d。应用：%2$d。未被拦截的应用可以重新建立连接。</string>
+    <string name="om_net_close_blocked">仅被拦截的</string>
+    <string name="om_net_local_port">本地端口 %1$d</string>
+</resources>

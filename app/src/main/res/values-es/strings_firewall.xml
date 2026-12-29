@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <string name="om_hub_running">En ejecución</string>
+    <string name="om_hub_stats">Red</string>
+    <string name="om_hub_kernel">Kernel</string>
+    <string name="om_hub_on">Activo</string>
+    <string name="om_hub_off">Apagado</string>
+    <string name="om_hub_live">Observando</string>
+    <string name="om_hub_kernel_unsupported">Observar apps desde el kernel necesita un teléfono de 64 bits</string>
+    <string name="om_hub_kernel_pick">¿Qué app quieres observar?</string>
+    <string name="om_fw_title">Cortafuegos</string>
+    <string name="om_fw_on">Cortafuegos activo</string>
+    <string name="om_fw_off">Cortafuegos apagado</string>
+    <string name="om_fw_applying">Aplicando las reglas…</string>
+    <string name="om_fw_backend_root">Kernel · Root</string>
+    <string name="om_fw_status_off">No se bloquea nada ni queda nada en segundo plano</string>
+    <string name="om_fw_status_deny">Apps bloqueadas: %1$d</string>
+    <string name="om_fw_status_allow">Apps permitidas: %1$d. Las demás no tienen red</string>
+    <string name="om_fw_allowlist">Bloquear todo menos lo elegido</string>
+    <string name="om_fw_allowlist_summary">Solo tienen red las apps que permitas</string>
+    <string name="om_fw_filter_allowed">Permitidas</string>
+    <string name="om_fw_filter_blocked">Bloqueadas</string>
+    <string name="om_fw_state_allowed">Permitida</string>
+    <string name="om_fw_state_blocked">Bloqueada</string>
+    <string name="om_fw_state_wifi">Solo Wi-Fi</string>
+    <string name="om_fw_state_mobile">Solo datos móviles</string>
+    <string name="om_fw_state_protected">Siempre permitida</string>
+    <string name="om_fw_wifi_allowed">Wi-Fi permitido</string>
+    <string name="om_fw_wifi_blocked">Wi-Fi bloqueado</string>
+    <string name="om_fw_mobile_allowed">Datos móviles permitidos</string>
+    <string name="om_fw_mobile_blocked">Datos móviles bloqueados</string>
+    <string name="om_fw_protected_self">OpenManager nunca se bloquea con su propio cortafuegos</string>
+    <string name="om_fw_protected_system">Es un servicio de Android. Para cambiarlo, desactiva «%1$s» en el menú</string>
+    <string name="om_fw_block_wifi_all">Bloquear Wi-Fi a todas</string>
+    <string name="om_fw_block_mobile_all">Bloquear datos móviles a todas</string>
+    <string name="om_fw_allow_all">Permitir todas</string>
+    <string name="om_fw_bulk_confirm">Apps de la lista que cambiarán: %1$d</string>
+    <string name="om_fw_kill_blocked">Cerrar conexiones de las bloqueadas</string>
+    <string name="om_fw_essential">Permitir siempre los servicios de Android</string>
+    <string name="om_fw_essential_warning">Sin ellos el teléfono puede perder los nombres de las webs, las llamadas por Wi-Fi, la hora y otras cosas básicas. ¿Desactivarlo?</string>
+    <string name="om_fw_kill_on_block">Cerrar conexiones al bloquear</string>
+    <string name="om_fw_vpn_message">Sin root, las apps bloqueadas se meten en una VPN dentro del teléfono que no lleva a ninguna parte. Las demás no pasan por ella y no se envía nada fuera.\n\nAndroid solo permite una VPN: si usas otra, se desconectará.</string>
+    <string name="om_fw_vpn_denied">Sin root ni el permiso de VPN no se puede bloquear nada: el cortafuegos queda apagado</string>
+    <string name="om_fw_failed">No se pudieron aplicar las reglas y el cortafuegos queda apagado: %1$s</string>
+    <string name="om_fw_save_failed">No se pudieron guardar las reglas</string>
+    <string name="om_fw_kill_done">Conexiones cerradas: %1$d</string>
+    <string name="om_fw_kill_none">No había conexiones abiertas</string>
+    <string name="om_fw_kill_failed">No se pudieron cerrar las conexiones. Hace falta root y un kernel que lo permita</string>
+    <string name="om_fw_vpn_label">Cortafuegos de OpenManager</string>
+    <string name="om_fw_vpn_notification">Apps sin red ahora: %1$d</string>
+    <string name="om_fw_empty">No hay apps aquí</string>
+    <string name="om_net_title">Estadísticas de red</string>
+    <string name="om_net_hour">1 h</string>
+    <string name="om_net_day">24 h</string>
+    <string name="om_net_week">7 d</string>
+    <string name="om_net_total">Total: %1$s</string>
+    <string name="om_net_allowed">Permitido: %1$s</string>
+    <string name="om_net_blocked">Bloqueado: %1$s</string>
+    <string name="om_net_connections">Conexiones: %1$d</string>
+    <string name="om_net_section_connections">Conexiones activas</string>
+    <string name="om_net_section_traffic">Apps con más tráfico</string>
+    <string name="om_net_section_destinations">Destinos más usados</string>
+    <string name="om_net_destinations">Destinos: %1$d</string>
+    <string name="om_net_no_connections">No hay conexiones activas</string>
+    <string name="om_net_no_traffic">Sin tráfico en este tiempo</string>
+    <string name="om_net_connections_root">Android solo deja ver las conexiones de las apps con root</string>
+    <string name="om_net_usage_access">Toca aquí para dar acceso de uso: así Android dice el tráfico de cada app</string>
+    <string name="om_net_since">Medido desde %1$s. %2$s</string>
+    <string name="om_net_close_app">Cerrar conexiones</string>
+    <string name="om_net_close_all">Cerrar todas</string>
+    <string name="om_net_close_all_message">Conexiones: %1$d. Apps: %2$d. Las apps que no estén bloqueadas pueden abrir otras.</string>
+    <string name="om_net_close_blocked">Solo las bloqueadas</string>
+    <string name="om_net_local_port">puerto local %1$d</string>
+</resources>

@@ -191,7 +191,8 @@ private fun createNotificationChannels() {
                 me.zhanghai.android.files.extensions.pluginQuestionNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.update.updateDownloadNotificationTemplate.channelTemplate,
                 me.zhanghai.android.files.linux.toolInstallNotificationTemplate.channelTemplate,
-                me.zhanghai.android.files.vault.vaultImportNotificationTemplate.channelTemplate
+                me.zhanghai.android.files.vault.vaultImportNotificationTemplate.channelTemplate,
+                me.zhanghai.android.files.appmanager.firewall.firewallNotificationTemplate.channelTemplate
             ).map { it.create(application) }
         )
     }

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <string name="om_hub_running">Запущено</string>
+    <string name="om_hub_stats">Сеть</string>
+    <string name="om_hub_kernel">Ядро</string>
+    <string name="om_hub_on">Вкл</string>
+    <string name="om_hub_off">Выкл</string>
+    <string name="om_hub_live">Слежение</string>
+    <string name="om_hub_kernel_unsupported">Для слежения за приложениями из ядра нужен 64-битный телефон</string>
+    <string name="om_hub_kernel_pick">За каким приложением следить?</string>
+    <string name="om_fw_title">Брандмауэр</string>
+    <string name="om_fw_on">Брандмауэр включён</string>
+    <string name="om_fw_off">Брандмауэр выключен</string>
+    <string name="om_fw_applying">Применение правил…</string>
+    <string name="om_fw_backend_root">Ядро · Root</string>
+    <string name="om_fw_status_off">Ничего не блокируется и ничего не работает в фоне</string>
+    <string name="om_fw_status_deny">Заблокировано приложений: %1$d</string>
+    <string name="om_fw_status_allow">Разрешено приложений: %1$d. У остальных нет сети</string>
+    <string name="om_fw_allowlist">Блокировать всё, кроме выбранного</string>
+    <string name="om_fw_allowlist_summary">Сеть есть только у разрешённых приложений</string>
+    <string name="om_fw_filter_allowed">Разрешённые</string>
+    <string name="om_fw_filter_blocked">Заблокированные</string>
+    <string name="om_fw_state_allowed">Разрешено</string>
+    <string name="om_fw_state_blocked">Заблокировано</string>
+    <string name="om_fw_state_wifi">Только Wi-Fi</string>
+    <string name="om_fw_state_mobile">Только мобильная сеть</string>
+    <string name="om_fw_state_protected">Всегда разрешено</string>
+    <string name="om_fw_wifi_allowed">Wi-Fi разрешён</string>
+    <string name="om_fw_wifi_blocked">Wi-Fi заблокирован</string>
+    <string name="om_fw_mobile_allowed">Мобильная сеть разрешена</string>
+    <string name="om_fw_mobile_blocked">Мобильная сеть заблокирована</string>
+    <string name="om_fw_protected_self">OpenManager никогда не блокируется собственным брандмауэром</string>
+    <string name="om_fw_protected_system">Это служба Android. Чтобы изменить, отключите «%1$s» в меню</string>
+    <string name="om_fw_block_wifi_all">Заблокировать Wi-Fi всем</string>
+    <string name="om_fw_block_mobile_all">Заблокировать мобильную сеть всем</string>
+    <string name="om_fw_allow_all">Разрешить всем</string>
+    <string name="om_fw_bulk_confirm">Приложений из списка будет изменено: %1$d</string>
+    <string name="om_fw_kill_blocked">Закрыть соединения заблокированных</string>
+    <string name="om_fw_essential">Всегда разрешать службы Android</string>
+    <string name="om_fw_essential_warning">Без них телефон может потерять имена сайтов, звонки по Wi-Fi, время и другие основные функции. Отключить?</string>
+    <string name="om_fw_kill_on_block">Закрывать соединения при блокировке</string>
+    <string name="om_fw_vpn_message">Без root заблокированные приложения помещаются в VPN внутри телефона, который никуда не ведёт. Остальные через него не проходят, и наружу ничего не отправляется.\n\nAndroid допускает только один VPN: другой, если вы его используете, отключится.</string>
+    <string name="om_fw_vpn_denied">Без root или разрешения на VPN блокировка невозможна: брандмауэр выключен</string>
+    <string name="om_fw_failed">Не удалось применить правила, брандмауэр выключен: %1$s</string>
+    <string name="om_fw_save_failed">Не удалось сохранить правила</string>
+    <string name="om_fw_kill_done">Закрыто соединений: %1$d</string>
+    <string name="om_fw_kill_none">Открытых соединений не было</string>
+    <string name="om_fw_kill_failed">Не удалось закрыть соединения. Нужны root и ядро, которое это допускает</string>
+    <string name="om_fw_vpn_label">Брандмауэр OpenManager</string>
+    <string name="om_fw_vpn_notification">Приложений без сети сейчас: %1$d</string>
+    <string name="om_fw_empty">Здесь нет приложений</string>
+    <string name="om_net_title">Статистика сети</string>
+    <string name="om_net_hour">1 ч</string>
+    <string name="om_net_day">24 ч</string>
+    <string name="om_net_week">7 д</string>
+    <string name="om_net_total">Всего: %1$s</string>
+    <string name="om_net_allowed">Разрешено: %1$s</string>
+    <string name="om_net_blocked">Заблокировано: %1$s</string>
+    <string name="om_net_connections">Соединений: %1$d</string>
+    <string name="om_net_section_connections">Активные соединения</string>
+    <string name="om_net_section_traffic">Приложения с наибольшим трафиком</string>
+    <string name="om_net_section_destinations">Самые частые адреса</string>
+    <string name="om_net_destinations">Адресов: %1$d</string>
+    <string name="om_net_no_connections">Нет активных соединений</string>
+    <string name="om_net_no_traffic">За это время трафика нет</string>
+    <string name="om_net_connections_root">Android показывает соединения приложений только с root</string>
+    <string name="om_net_usage_access">Нажмите, чтобы дать доступ к статистике использования: тогда Android покажет трафик каждого приложения</string>
+    <string name="om_net_since">Измеряется с %1$s. %2$s</string>
+    <string name="om_net_close_app">Закрыть соединения</string>
+    <string name="om_net_close_all">Закрыть все</string>
+    <string name="om_net_close_all_message">Соединений: %1$d. Приложений: %2$d. Незаблокированные приложения могут открыть новые.</string>
+    <string name="om_net_close_blocked">Только заблокированные</string>
+    <string name="om_net_local_port">локальный порт %1$d</string>
+</resources>

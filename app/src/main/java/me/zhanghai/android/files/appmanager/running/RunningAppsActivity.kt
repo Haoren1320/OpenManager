@@ -48,6 +48,13 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.appmanager.InstalledAppsActivity
 import me.zhanghai.android.files.appmanager.NativeAppIconLoader
+import me.zhanghai.android.files.appmanager.firewall.FirewallActivity
+import me.zhanghai.android.files.appmanager.firewall.FirewallEngine
+import me.zhanghai.android.files.appmanager.firewall.FirewallUi
+import me.zhanghai.android.files.appmanager.firewall.NetworkStatsActivity
+import me.zhanghai.android.files.appmanager.firewall.NetworkTraffic
+import me.zhanghai.android.files.appmanager.watch.AppWatch
+import me.zhanghai.android.files.appmanager.watch.AppWatchActivity
 import me.zhanghai.android.files.databinding.ActivityRunningAppsBinding
 import me.zhanghai.android.files.databinding.DialogProcessDetailsBinding
 import me.zhanghai.android.files.filelist.FileListActivity
@@ -212,8 +219,95 @@ class RunningAppsActivity : AppActivity() {
             if (palette.isDark && !palette.isAmoled) 0xFF121212.toInt() else palette.onAccentColor
         )
 
+        setupHub(palette, tabAccent)
+
         if (::adapter.isInitialized) {
             adapter.palette = palette
+        }
+    }
+
+    private fun setupHub(palette: OpenManagerPalette, accent: Int) {
+        FirewallUi.showTile(
+            binding.tileRunning, palette, accent, R.drawable.ic_running_apps_white_24dp, R.string.om_hub_running, true
+        ) { binding.recyclerView.smoothScrollToPosition(0) }
+        FirewallUi.showTile(
+            binding.tileFirewall, palette, accent, R.drawable.shield_icon_white_24dp, R.string.om_fw_title, false
+        ) { startActivity(Intent(this, FirewallActivity::class.java)) }
+        FirewallUi.showTile(
+            binding.tileStats, palette, accent, R.drawable.ic_net_stats_24dp, R.string.om_hub_stats, false
+        ) { startActivity(Intent(this, NetworkStatsActivity::class.java)) }
+        FirewallUi.showTile(
+            binding.tileKernel, palette, accent, R.drawable.ic_watch_activity, R.string.om_hub_kernel, false
+        ) { openAppWatch() }
+        updateHub()
+    }
+
+    /** The small numbers of the hub: nothing here asks for root or runs a program. */
+    private fun updateHub() {
+        val palette = currentPalette ?: return
+        val count = RunningAppsLoader.lastCounts?.takeIf { RunningAppsLoader.hasElevatedAccess() }?.total ?: allProcesses.size
+        FirewallUi.showBadge(binding.tileRunning, if (count > 0) "$count" else "—", palette.textSecondary)
+        FirewallUi.showBadge(
+            binding.tileStats, formatBinaryFileSize(NetworkTraffic.totalBytes(), short = true), palette.textSecondary
+        )
+        lifecycleScope.launch {
+            val (state, isWatching) = withContext(Dispatchers.IO) {
+                FirewallEngine.state(applicationContext) to (watchedPackage() != null)
+            }
+            val text = getString(if (state.enabled) R.string.om_hub_on else R.string.om_hub_off)
+            FirewallUi.showBadge(
+                binding.tileFirewall,
+                if (state.enabled) "● $text · ${state.chosenUids(android.os.Process.myUid()).size}" else "○ $text",
+                if (state.enabled) palette.accentColor else palette.textSecondary
+            )
+            FirewallUi.showBadge(
+                binding.tileKernel, if (isWatching) "● ${getString(R.string.om_hub_live)}" else "eBPF",
+                if (isWatching) palette.accentColor else palette.textSecondary
+            )
+        }
+    }
+
+    /** The app that is being watched now. One that ended by itself is forgotten after its time. */
+    private fun watchedPackage(): String? = AppWatch.session(applicationContext)
+        ?.takeIf { System.currentTimeMillis() - it.startedAt < AppWatch.MAX_MINUTES * 60_000L }?.packageName
+
+    /** That screen follows one app: the one that is being watched, or the one that is chosen here. */
+    private fun openAppWatch() {
+        if (!AppWatch.isSupported(this)) {
+            Toast.makeText(this, R.string.om_hub_kernel_unsupported, Toast.LENGTH_LONG).show()
+            return
+        }
+        val running = allProcesses.filter { it.isApp }.mapNotNull { it.packageName }.toSet()
+        lifecycleScope.launch {
+            val (watched, choices) = withContext(Dispatchers.IO) {
+                val session = watchedPackage()
+                session to if (session != null) emptyList<Pair<String, String>>() else {
+                    val launchable = packageManager
+                        .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                        .mapNotNull { it.activityInfo?.applicationInfo }
+                    launchable.distinctBy { it.packageName }.filter { it.packageName != packageName }
+                        .map { it.packageName to packageManager.getApplicationLabel(it).toString() }
+                        .sortedWith(
+                            compareBy<Pair<String, String>> { it.first !in running }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.second }
+                        )
+                }
+            }
+            if (!isUiAlive) return@launch
+            if (watched != null) {
+                startActivity(AppWatchActivity.createIntent(this@RunningAppsActivity, watched))
+                return@launch
+            }
+            // The ones that are running come first, with a dot.
+            val labels = choices.map { (name, label) -> if (name in running) "● $label" else label }
+            MaterialAlertDialogBuilder(this@RunningAppsActivity)
+                .setTitle(R.string.om_hub_kernel_pick)
+                .setItems(labels.toTypedArray()) { _, which ->
+                    startActivity(AppWatchActivity.createIntent(this@RunningAppsActivity, choices[which].first))
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+                .bindToLifecycle(this@RunningAppsActivity)
+                .show()
         }
     }
 
@@ -223,6 +317,7 @@ class RunningAppsActivity : AppActivity() {
         val usageNow = RunningAppsLoader.hasUsageAccess(this)
         val usageChanged = lastUsageAccessGranted != null && lastUsageAccessGranted != usageNow
         updateElevationUi()
+        updateHub()
         if (usageChanged) {
             loadProcesses()
         }
@@ -525,6 +620,7 @@ class RunningAppsActivity : AppActivity() {
                     allProcesses.addAll(list)
 
                     updateCounters()
+                    updateHub()
                     bindSelfUsage()
                     bindHeat(heat)
                     if (isAutoRefresh && (isUserScrolling || adapter.isPopupMenuOpen)) {
