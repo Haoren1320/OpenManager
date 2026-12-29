@@ -306,7 +306,16 @@ mod tests {
                     let now = status().unwrap();
                     assert!(now.active);
                     assert_eq!((now.backend, now.mode, now.rules), (Some(backend), mode, applied.rules));
-                    assert!(applied.logs || !now.logs);
+                    // The kernel of a computer has the log: if it refuses our line, it is badly
+                    // written, and in the phones nobody would notice because the rules go without it.
+                    let has_log = backend == Backend::Iptables && text.contains('[');
+                    assert_eq!(now.logs, has_log, "{text}");
+                    if has_log {
+                        assert!(applied.logs);
+                        for family in FAMILIES {
+                            assert!(read(family).unwrap().logs, "{text}");
+                        }
+                    }
                 }
             }
         }
