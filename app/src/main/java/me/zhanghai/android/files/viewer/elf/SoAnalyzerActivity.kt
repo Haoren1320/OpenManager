@@ -164,10 +164,10 @@ class SoAnalyzerActivity : AppActivity() {
             else -> state.info.valueOrNull?.let { "${it.arch} · ${it.bits}-bit" }
         }
         binding.tabLayout.isVisible = isList
-        binding.searchBar.isVisible = isList && state.tab != SoTab.STRUCTURE
         binding.detailBar.isVisible = !isList
 
         val loaded: Loaded<Any>? = if (isList) state.current else state.detail
+        binding.searchBar.isVisible = isList && state.tab != SoTab.STRUCTURE && loaded is Loaded.Ready
         binding.working.isVisible = loaded is Loaded.Loading
         binding.message.isVisible = loaded is Loaded.Failed
         binding.retry.isVisible = loaded is Loaded.Failed
@@ -251,7 +251,11 @@ class SoAnalyzerActivity : AppActivity() {
         is SoFunctions -> value.functions.filter { source.found != null || it.name.contains(source.query, true) || it.address.contains(source.query, true) }
             .map { Row(it.name, it.address, formatBinaryFileSize(it.size), Goal.Function(it.address, it.name)) }
         is SoStrings -> value.strings.filter { source.found != null || it.text.contains(source.query, true) }
-            .map { Row(it.text, "${it.address}  ${it.section}".trim(), "", if (it.address.isEmpty()) null else Goal.Text(it.address, it.text)) }
+            .map {
+                // Some have thousands of letters, and the row shows three lines.
+                val text = it.text.take(MAX_ROW)
+                Row(text, "${it.address}  ${it.section}".trim(), "", if (it.address.isEmpty()) null else Goal.Text(it.address, text))
+            }
         else -> emptyList()
     }
 
@@ -420,6 +424,7 @@ class SoAnalyzerActivity : AppActivity() {
     companion object {
         /** A longer text makes the screen slow. */
         private const val MAX_SHOWN = 120_000
+        private const val MAX_ROW = 500
 
         /** Opens [path], or helps to get what is missing: the plugin, or its program. */
         fun start(activity: AppCompatActivity, path: Path) {
