@@ -32,6 +32,7 @@ MOVED = {
     '=== Create archive: compression levels': 1,
     '=== MDict dictionaries': 1,
     '=== Split archives': 1,
+    '=== Images in an archive': 1,
     # Part 3 ran into its time limit in the monkey with it (3.1.2).
     '=== Native folder walk': 2,
     '=== Apktool: decompile': 2,

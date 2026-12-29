@@ -13,7 +13,6 @@ import java8.nio.file.Paths
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.compat.DocumentsContractCompat
 import me.zhanghai.android.files.storage.createOrLog
-import java.io.Serializable
 import java.net.URI
 
 private const val EXTRA_PATH_URI = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI"
@@ -64,15 +63,11 @@ private fun Uri.toPathOrNull(): Path? =
 private const val EXTRA_PATH_URI_LIST = "${BuildConfig.APPLICATION_ID}.extra.PATH_URI_LIST"
 
 var Intent.extraPathList: List<Path>
-    get() {
-        @Suppress("UNCHECKED_CAST")
-        val extraPathUris = (getSerializableExtra(EXTRA_PATH_URI_LIST) as List<URI>?)
-            ?.takeIfNotEmpty()
-        extraPathUris?.let { return it.map { uri -> Paths.get(uri) } }
-        return listOfNotNull(extraPath)
-    }
+    get() =
+        getByteArrayExtra(EXTRA_PATH_URI_LIST)?.let { UriListCodec.decode(it) }?.takeIfNotEmpty()
+            ?.map { Paths.get(URI.create(it)) }
+            ?: listOfNotNull(extraPath)
     set(value) {
         // We cannot put Path into intent here, otherwise we will crash other apps unmarshalling it.
-        val pathUris = value.map { it.toUri() }
-        putExtra(EXTRA_PATH_URI_LIST, pathUris as Serializable)
+        putExtra(EXTRA_PATH_URI_LIST, UriListCodec.encode(value.map { it.toUri().toString() }))
     }

@@ -10605,6 +10605,13 @@ else
     fail "split archives: $(grep '^FAIL' "$OUT/split/split.txt" | tr '\n' ';')"
 fi
 
+log "=== Images in an archive: swiped through in the viewer (灰调蓝, TG #1265) ==="
+if bash tools/archive-images-e2e.sh "$OUT/archive-images"; then
+    pass "images in a ZIP, a solid 7z and RAR, a .tar.gz and an encrypted ZIP: see archive-images/images.txt"
+else
+    fail "images in an archive: $(grep '^FAIL' "$OUT/archive-images/images.txt" | tr '\n' ';')"
+fi
+
 log "=== MDict dictionaries: .mdx/.mdd unpacked and packed by om-extract (song shougen, 3.1.1) ==="
 # Fixtures made by the reference writemdict.py: UTF-16 with an encrypted keyword index, GBK 1.2,
 # and an .mdd whose keys include "\..\..\evil.txt".

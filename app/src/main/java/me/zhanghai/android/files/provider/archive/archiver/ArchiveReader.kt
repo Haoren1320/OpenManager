@@ -515,6 +515,20 @@ object ArchiveReader {
         }
     }
 
+    /** The archive open at its first entry, for a [ForwardEntryReader]. */
+    @Throws(IOException::class)
+    internal fun openForward(file: Path, passwords: List<String>): ForwardEntryReader.Source {
+        val charset = archiveFileNameCharset
+        val (archive, closeable) = openArchive(sourceOf(file), passwords)
+        return object : ForwardEntryReader.Source {
+            override fun next(): String? = archive.readEntry(charset)?.name
+
+            override fun data(): InputStream = archive.newDataInputStream()
+
+            override fun close() = closeable.close()
+        }
+    }
+
     /** The entries as the archive has them, in its order. */
     @Throws(IOException::class)
     fun listEntries(file: Path, passwords: List<String>): List<ReadArchive.Entry> =

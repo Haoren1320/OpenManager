@@ -18,7 +18,9 @@ import java8.nio.file.PathMatcher
 import java8.nio.file.WatchService
 import java8.nio.file.attribute.UserPrincipalLookupService
 import java8.nio.file.spi.FileSystemProvider
+import me.zhanghai.android.files.coil.ArchiveThumbnailPolicy
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
+import me.zhanghai.android.files.provider.archive.archiver.ForwardEntryReader
 import me.zhanghai.android.files.provider.archive.archiver.ReadArchive
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringBuilder
@@ -87,6 +89,15 @@ internal class ArchiveFileSystem(
         } ?: throw NoSuchFileException(file.toString())
         return ArchiveExceptionInputStream(inputStream, file)
     }
+
+    /** For an archive that is unpacked in order; null when its entries are reached directly. */
+    @Throws(IOException::class)
+    fun newForwardReader(): ForwardEntryReader? =
+        if (ArchiveThumbnailPolicy.canSkipEntries(getReadableFile())) {
+            null
+        } else {
+            ForwardEntryReader { ArchiveReader.openForward(getReadableFile(), passwordsSnapshot()) }
+        }
 
     @Throws(IOException::class)
     fun getDirectoryChildren(directory: Path): List<Path> {

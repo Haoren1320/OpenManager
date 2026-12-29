@@ -22,6 +22,10 @@ class ArchivePasswordRequiredException(
 ) :
     UserActionRequiredException(file.toString(), null, reason) {
 
+    /** What was being read: the archive that wants the password is its [archiveFile]. */
+    val path: Path
+        get() = file
+
     fun getMessage(context: Context): String =
         ArchivePasswordDialogFragment.getMessage(file.archiveFile, context)
 

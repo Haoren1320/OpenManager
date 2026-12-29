@@ -25,6 +25,7 @@ import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.coil.fadeIn
@@ -33,6 +34,9 @@ import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.provider.archive.ArchivePageCache
+import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredException
+import me.zhanghai.android.files.provider.archive.archivePasswords
 import me.zhanghai.android.files.provider.common.AndroidFileTypeDetector
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.readAttributes
@@ -46,8 +50,12 @@ import kotlin.math.max
 
 class ImageViewerAdapter(
     private val lifecycleOwner: LifecycleOwner,
+    private val archivePages: ArchivePageCache,
+    private val onPasswordRequired: (isTapped: Boolean) -> Unit,
     private val listener: (View) -> Unit
 ) : SimpleAdapter<Path, ImageViewerAdapter.ViewHolder>() {
+    private val passwordFailures = HashMap<Path, PasswordFailure>()
+
     override val hasStableIds: Boolean
         get() = true
 
@@ -61,7 +69,48 @@ class ImageViewerAdapter(
         val binding = holder.binding
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
+        // A tap on an error tries again.
+        binding.errorText.setOnClickListener {
+            if (path in passwordFailures) {
+                onPasswordRequired(true)
+            } else {
+                loadImage(holder, binding, path)
+            }
+        }
+        holder.path = path
         loadImage(holder, binding, path)
+    }
+
+    /** Pages passed by in a fast swipe do not hold up the one it ends at. */
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        super.onViewDetachedFromWindow(holder)
+
+        if (holder.loadJob?.isActive == true) {
+            holder.loadJob?.cancel()
+            holder.isLoadPending = true
+        }
+    }
+
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+
+        val path = holder.path
+        if (holder.isLoadPending && path != null) {
+            loadImage(holder, holder.binding, path)
+        }
+    }
+
+    /** Set while the page of [path] shows that its archive wants a password. */
+    fun getPasswordFailure(path: Path): PasswordFailure? = passwordFailures[path]
+
+    /** Loads again the pages that wanted a password. */
+    fun retryPasswordFailures() {
+        val failures = passwordFailures.toMap()
+        passwordFailures.clear()
+        for ((path, failure) in failures) {
+            val holder = failure.holder
+            if (holder.path == path) loadImage(holder, holder.binding, path)
+        }
     }
 
     override fun onViewRecycled(holder: ViewHolder) {
@@ -69,6 +118,8 @@ class ImageViewerAdapter(
 
         holder.loadJob?.cancel()
         holder.loadJob = null
+        holder.isLoadPending = false
+        holder.path = null
         val binding = holder.binding
         binding.image.dispose()
         binding.largeImage.recycle()
@@ -76,21 +127,34 @@ class ImageViewerAdapter(
 
     private fun loadImage(holder: ViewHolder, binding: ImageViewerItemBinding, path: Path) {
         holder.loadJob?.cancel()
+        holder.isLoadPending = false
+        passwordFailures -= path
         binding.progress.fadeInUnsafe(true)
         binding.errorText.fadeOutUnsafe()
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
         holder.loadJob = lifecycleOwner.lifecycleScope.launch {
             val imageInfo = try {
-                withContext(Dispatchers.IO) { path.loadImageInfo() }
+                // From here on an image in an archive is a file as any other.
+                val readablePath = archivePages.getReadablePath(path)
+                withContext(Dispatchers.IO) { readablePath.loadImageInfo() }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // An archive may ask for more memory than there is.
+                if (e !is Exception && e !is OutOfMemoryError) throw e
+                // The page may already be another one's.
+                ensureActive()
                 e.printStackTrace()
                 showError(binding, e)
+                if (e is ArchivePasswordRequiredException) {
+                    passwordFailures[path] =
+                        PasswordFailure(e.path, e.path.archivePasswords.size, holder)
+                    onPasswordRequired(false)
+                }
                 return@launch
             }
-            loadImageWithInfo(binding, path, imageInfo)
+            loadImageWithInfo(binding, imageInfo.path, imageInfo)
         }
     }
 
@@ -131,7 +195,7 @@ class ImageViewerAdapter(
             false
         }
         return ImageInfo(
-            attributes, bitmapOptions.outWidth, bitmapOptions.outHeight, actualMimeType, rotation,
+            this, attributes, bitmapOptions.outWidth, bitmapOptions.outHeight, actualMimeType, rotation,
             transparent
         )
     }
@@ -236,7 +300,11 @@ class ImageViewerAdapter(
 
     private fun showError(binding: ImageViewerItemBinding, throwable: Throwable) {
         binding.progress.fadeOutUnsafe()
-        binding.errorText.text = throwable.toString()
+        binding.errorText.text = if (throwable is ArchivePasswordRequiredException) {
+            throwable.getMessage(binding.root.context)
+        } else {
+            throwable.toString()
+        }
         binding.errorText.fadeInUnsafe(true)
         binding.image.isVisible = false
         binding.largeImage.isVisible = false
@@ -247,10 +315,27 @@ class ImageViewerAdapter(
     }
 
     class ViewHolder(val binding: ImageViewerItemBinding) : RecyclerView.ViewHolder(binding.root) {
+        var path: Path? = null
+
         var loadJob: Job? = null
+
+        /** Its load was cancelled when it left the screen. */
+        var isLoadPending = false
+    }
+
+    /** [path] could not be read with the [passwordCount] passwords known for its archive. */
+    class PasswordFailure(
+        val path: Path,
+        private val passwordCount: Int,
+        internal val holder: ViewHolder
+    ) {
+        val hasNewPassword: Boolean
+            get() = path.archivePasswords.size > passwordCount
     }
 
     private class ImageInfo(
+        /** Where it was read from, see [ArchivePageCache]. */
+        val path: Path,
         val attributes: BasicFileAttributes,
         val width: Int,
         val height: Int,

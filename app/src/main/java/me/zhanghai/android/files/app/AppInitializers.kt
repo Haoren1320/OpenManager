@@ -213,6 +213,7 @@ private fun initializeTerminalBinTools() {
         } catch (_: Throwable) {}
         try {
             me.zhanghai.android.files.provider.archive.NestedArchiveCache.deleteOldCopies()
+            me.zhanghai.android.files.provider.archive.ArchivePageCache.deleteOldCopies(application)
         } catch (_: Throwable) {}
         ExitReasonLogger.logNewExits(application)
     }
