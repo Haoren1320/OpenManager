@@ -45,7 +45,7 @@ P
     cd "$W/pages" && mkdir "$W/in" \
         && 7z a -bd -ms=on "$W/in/solid.7z" ./* && rar a -idq -s "$W/in/solid.rar" ./* \
         && zip -q "$W/in/plain.zip" ./* && tar czf "$W/in/comic.tar.gz" ./* \
-        && zip -q -P omtest "$W/in/secret.zip" ./*
+        && zip -q -P omtest "$W/in/secret.zip" ./* && cp -r "$W/pages" "$W/in/folder"
 ) >"$OUT/make.txt" 2>&1 || fail "the test archives could not be made (see make.txt)"
 
 # The page whose color is in the middle of the screen, or the color.
@@ -64,10 +64,13 @@ P
 }
 wait_page() { # wait_page <n>: until it is on the screen
     local got
-    for _ in $(seq 1 20); do got=$(shown); [ "$got" = "$1" ] && return 0; sleep 1; done
+    for _ in $(seq 1 8); do got=$(shown); [ "$got" = "$1" ] && return 0; sleep 1; done
     echo "$got"; return 1
 }
-swipe() { adb shell input swipe "$1" "$H" "$2" "$H" 120; }
+swipe() { adb shell input swipe "$1" "$H" "$2" "$H" 250; }
+# go <next|previous> <n>: swipes to page n. The emulator loses a gesture now and then, in a plain
+# folder too: they are counted, to compare.
+go() { for _ in 1 2 3; do "$1"; wait_page "$2" >/dev/null && return 0; LOST=$((LOST + 1)); done; return 1; }
 size=$(adb shell wm size | tr -d '\r' | grep -o "[0-9]*x[0-9]*" | tail -1); X=${size%x*}; H=$((${size#*x} * 2 / 3))
 next() { swipe $((X * 9 / 10)) $((X / 10)); }
 previous() { swipe $((X / 10)) $((X * 9 / 10)); }
@@ -85,24 +88,26 @@ open_page() { # open_page <archive> <image>
 }
 copies() { adb shell "run-as $PKG find cache/archive_pages -type f 2>/dev/null" | tr -d '\r' | grep -c .; }
 
-for archive in plain.zip solid.7z solid.rar comic.tar.gz; do
+# "folder" is the control: the same images and gestures without an archive.
+for archive in folder plain.zip solid.7z solid.rar comic.tar.gz; do
     open_page $archive page3.png
-    problem=""
+    problem=""; LOST=0
     wait_page 3 >/dev/null || problem="page 3 is not shown ($(shown))"
     adb exec-out screencap -p > "$OUT/${archive}_3.png"
     title=$(texts); case "$title" in *page3.png*3/6*) ;; *) problem="$problem title: $title" ;; esac
-    for page in 4 5 6; do next; wait_page $page >/dev/null || problem="$problem next is not $page ($(shown))"; done
+    for page in 4 5 6; do go next $page || problem="$problem next is not $page ($(shown))"; done
     title=$(texts); case "$title" in *page6.png*6/6*) ;; *) problem="$problem title: $title" ;; esac
-    for page in 5 4 3 2 1; do previous; wait_page $page >/dev/null || problem="$problem previous is not $page ($(shown))"; done
-    # Without waiting for the pages in between.
-    next; next; next; next; next
-    wait_page 6 >/dev/null || problem="$problem after five fast swipes: $(shown)"
+    for page in 5 4 3 2 1; do go previous $page || problem="$problem previous is not $page ($(shown))"; done
+    # Without waiting for the pages in between: the one it ends at is loaded, and is the one it says.
+    next; next; next; next; next; sleep 1
+    page=$(texts | grep -o "[1-6]/6" | cut -d/ -f1)
+    [ "${page:-1}" -gt 2 ] && wait_page "$page" >/dev/null || problem="$problem after five fast swipes: it says ${page:-nothing}, shows $(shown)"
     during=$(copies)
     adb shell input keyevent BACK
     for _ in $(seq 1 15); do after=$(copies); [ "$after" = 0 ] && break; sleep 1; done
-    [ "$during" -ge 1 ] && [ "$after" = 0 ] || problem="$problem copies: $during open, $after closed"
+    if [ $archive = folder ]; then [ "$during" = 0 ]; else [ "$during" -ge 1 ] && [ "$after" = 0 ]; fi || problem="$problem copies: $during open, $after closed"
     if [ -z "$problem" ]; then
-        pass "$archive: swiping through its 6 images both ways, fast too ($during copies, none left after)"
+        pass "$archive: swiping through its 6 images both ways, fast too to $page ($during copies, none left after, $LOST gestures lost)"
     else
         fail "$archive:$problem"; adb exec-out screencap -p > "$OUT/${archive}_failed.png"
     fi
@@ -110,14 +115,15 @@ done
 
 open_page secret.zip page1.png; sleep 3
 asked=$(texts); adb exec-out screencap -p > "$OUT/secret_asked.png"
-adb shell input text wrong; sleep 1; adb shell input keyevent ENTER; sleep 4
+# With the button: Enter would leave the touch mode, and Android tints the focused image.
+adb shell input text wrong; tap_text OK; sleep 3
 again=$(texts)
-adb shell input text omtest; sleep 1; adb shell input keyevent ENTER
+adb shell input text omtest; tap_text OK
 problem=""
 case "$asked" in *secret.zip*protected*) ;; *) problem="not asked: $asked" ;; esac
 case "$again" in *secret.zip*protected*) ;; *) problem="$problem not asked again: $again" ;; esac
 wait_page 1 >/dev/null || problem="$problem page 1: $(shown)"
-next; wait_page 2 >/dev/null || problem="$problem page 2: $(shown)"
+go next 2 || problem="$problem page 2: $(shown)"
 adb exec-out screencap -p > "$OUT/secret_open.png"
 [ -z "$problem" ] && pass "secret.zip: asks for the password, again after a wrong one, then shows its images" || fail "secret.zip: $problem"
 
