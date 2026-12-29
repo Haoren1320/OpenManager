@@ -99,6 +99,35 @@ class NetworkStatsAggregatorTest {
     }
 
     @Test
+    fun ranksTheCountries() {
+        val countries = mapOf("1.1.1.1" to "AU", "8.8.8.8" to "US", "8.8.4.4" to "US", "192.168.1.1" to IpCountryLookup.LAN)
+        val sockets = listOf(
+            socket(1, "8.8.8.8:443"), socket(2, "8.8.8.8:443"), socket(2, "8.8.4.4:443"), socket(1, "1.1.1.1:443"),
+            socket(1, "9.9.9.9:443"), socket(2, "9.9.9.9:80"), socket(1, "192.168.1.1:53"), socket(1, "0.0.0.0:0", state = "LISTEN")
+        )
+        val top = NetworkStatsAggregator.topCountries(sockets, 10) { countries[it] }
+        // The ones that are not known go last, however many they are.
+        assertEquals(listOf("US", "AU", null), top.map { it.code })
+        assertEquals(listOf(3, 1, 2), top.map { it.count })
+        assertEquals(listOf(2, 1, 2), top.map { it.destinations })
+        assertEquals(listOf("US"), NetworkStatsAggregator.topCountries(sockets, 1) { countries[it] }.map { it.code })
+    }
+
+    @Test
+    fun namesThePortsAndTheApps() {
+        assertEquals("HTTPS", NetworkStatsAggregator.service(443, "tcp6"))
+        assertEquals("HTTPS (QUIC)", NetworkStatsAggregator.service(443, "udp"))
+        assertEquals("DNS", NetworkStatsAggregator.service(53, "udp"))
+        assertEquals("Google FCM", NetworkStatsAggregator.service(5228, "tcp"))
+        assertNull(NetworkStatsAggregator.service(40312, "tcp"))
+        assertEquals("u0_a147", NetworkStatsAggregator.uidName(10147))
+        assertEquals("u10_a73", NetworkStatsAggregator.uidName(1010073))
+        assertEquals("u0_i5", NetworkStatsAggregator.uidName(90005))
+        assertEquals("1000", NetworkStatsAggregator.uidName(1000))
+        assertEquals("0", NetworkStatsAggregator.uidName(0))
+    }
+
+    @Test
     fun ranksTheTraffic() {
         val traffic = mapOf(1 to Traffic(10, 5), 2 to Traffic(0, 0), 3 to Traffic(1, 100), 4 to Traffic(15, 0))
         assertEquals(listOf(3, 1, 4), NetworkStatsAggregator.topTraffic(traffic, 10).map { it.first })

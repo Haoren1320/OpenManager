@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">Koneksi: %1$d. Aplikasi: %2$d. Aplikasi yang tidak diblokir dapat membuka yang lain.</string>
     <string name="om_net_close_blocked">Hanya yang diblokir</string>
     <string name="om_net_local_port">port lokal %1$d</string>
+    <string name="om_net_section_activity">Aktivitas terbaru</string>
+    <string name="om_net_section_countries">Negara yang paling sering dihubungi</string>
+    <string name="om_net_no_activity">Belum ada apa-apa</string>
+    <string name="om_net_no_block_log">Kernel ponsel ini memblokir, tetapi tidak memberi tahu apa yang diblokir: upaya baru yang diblokir tidak ditampilkan</string>
+    <string name="om_net_show_all">Tampilkan semua (%1$d)</string>
+    <string name="om_net_show_less">Tampilkan lebih sedikit</string>
+    <string name="om_net_unknown_app">Aplikasi tidak dikenal</string>
+    <string name="om_net_unknown_country">Negara tidak dikenal</string>
+    <string name="om_net_fw_off_question">Aturan sudah disimpan, tetapi tidak berpengaruh selama firewall mati. Nyalakan sekarang?</string>
 </resources>

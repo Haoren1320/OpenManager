@@ -179,6 +179,9 @@ class AppConnections(val uid: Int, val sockets: List<LiveSocket>)
 
 class Destination(val address: String, val count: Int, val uids: List<Int>)
 
+/** The connections with one country, or with nobody knows where if [code] is null. */
+class CountryConnections(val code: String?, val count: Int, val destinations: Int)
+
 /** Reads what the engine and Android answer, and puts it together for the screen. No Android here. */
 object NetworkStatsAggregator {
     /** The answer of the engine, or null if it is not one that went well. */
@@ -232,6 +235,10 @@ object NetworkStatsAggregator {
         "$text:${port.toInt(16)}"
     }.getOrNull()
 
+    /** The 4 or 16 bytes of an address, as text. */
+    fun addressText(address: ByteArray): String =
+        address.map { it.toInt() and 0xFF }.let { if (it.size == 4) it.joinToString(".") else ipv6(it) }
+
     private fun ipv6(bytes: List<Int>): String {
         if (bytes.take(10).all { it == 0 } && bytes[10] == 0xff && bytes[11] == 0xff) {
             return "::ffff:" + bytes.drop(12).joinToString(".")
@@ -264,6 +271,39 @@ object NetworkStatsAggregator {
         .map { (address, own) -> Destination(address, own.size, own.map { it.uid }.distinct().sorted()) }
         .sortedWith(compareByDescending<Destination> { it.count }.thenByDescending { it.uids.size }.thenBy { it.address })
         .take(limit)
+
+    /** The same network is not a country, and the unknown ones go last. */
+    fun topCountries(sockets: List<LiveSocket>, limit: Int, countryOf: (String) -> String?): List<CountryConnections> =
+        sockets.filter { it.isActive }
+            .groupBy { countryOf(it.remoteAddress) }
+            .filterKeys { it != IpCountryLookup.LAN }
+            .map { (code, own) -> CountryConnections(code, own.size, own.distinctBy { it.destination }.size) }
+            .sortedWith(compareBy<CountryConnections> { it.code == null }.thenByDescending { it.count }.thenBy { it.code })
+            .take(limit)
+
+    /** What a port is usually for. Null: nothing that is known. */
+    fun service(port: Int, proto: String): String? = when (port) {
+        443 -> if (proto.startsWith("udp")) "HTTPS (QUIC)" else "HTTPS"
+        5228, 5229, 5230 -> "Google FCM"
+        else -> SERVICES[port]
+    }
+
+    private val SERVICES = mapOf(
+        20 to "FTP", 21 to "FTP", 22 to "SSH", 23 to "Telnet", 25 to "SMTP", 53 to "DNS", 80 to "HTTP", 110 to "POP3",
+        123 to "NTP", 143 to "IMAP", 445 to "SMB", 465 to "SMTPS", 587 to "SMTP", 853 to "DoT", 993 to "IMAPS",
+        995 to "POP3S", 1194 to "OpenVPN", 1883 to "MQTT", 3389 to "RDP", 3478 to "STUN", 5222 to "XMPP", 5223 to "XMPP",
+        5353 to "mDNS", 8080 to "HTTP", 8443 to "HTTPS", 8883 to "MQTT", 51820 to "WireGuard"
+    )
+
+    /** "u0_a147" as Android writes them: the user of the phone and the number of the app. */
+    fun uidName(uid: Int): String {
+        val user = uid / 100000
+        return when (val app = uid % 100000) {
+            in 10000..19999 -> "u${user}_a${app - 10000}"
+            in 90000..99999 -> "u${user}_i${app - 90000}"
+            else -> if (user == 0) "$app" else "u${user}_$app"
+        }
+    }
 
     fun topTraffic(traffic: Map<Int, Traffic>, limit: Int): List<Pair<Int, Traffic>> = traffic.toList()
         .filter { it.second.total > 0 }

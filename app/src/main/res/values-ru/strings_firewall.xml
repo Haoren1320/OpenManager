@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">Соединений: %1$d. Приложений: %2$d. Незаблокированные приложения могут открыть новые.</string>
     <string name="om_net_close_blocked">Только заблокированные</string>
     <string name="om_net_local_port">локальный порт %1$d</string>
+    <string name="om_net_section_activity">Недавняя активность</string>
+    <string name="om_net_section_countries">Самые частые страны</string>
+    <string name="om_net_no_activity">Пока ничего нет</string>
+    <string name="om_net_no_block_log">Ядро этого телефона блокирует, но не сообщает, что именно: новые заблокированные попытки не показываются</string>
+    <string name="om_net_show_all">Показать все (%1$d)</string>
+    <string name="om_net_show_less">Свернуть</string>
+    <string name="om_net_unknown_app">Неизвестное приложение</string>
+    <string name="om_net_unknown_country">Неизвестная страна</string>
+    <string name="om_net_fw_off_question">Правило сохранено, но не действует, пока брандмауэр выключен. Включить сейчас?</string>
 </resources>

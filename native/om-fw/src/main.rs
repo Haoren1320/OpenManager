@@ -5,11 +5,13 @@
 //!   om-fw plan    [--backend iptables|nft]   (the same policy; shows the rules, runs nothing)
 //!   om-fw clear
 //!   om-fw sockets [--uid N] [--include-loopback]
+//!   om-fw events  [--limit N]                (what was blocked lately, from the log of the kernel)
 //!   om-fw kill    [--uid N]                  (or {"uids":[N,...]} through stdin)
 //!   om-fw kill    --all-established-except '{"uids":[N,...]}'
 //!
 //! Every answer is one JSON object with "ok"; when it is false, "error" says why and the exit code
-//! is 1. "rules" counts the ones in our chains, IPv4 and IPv6 together.
+//! is 1. "rules" counts the ones in our chains, IPv4 and IPv6 together, without those that only
+//! write down what is blocked; "log" tells whether there are any of these.
 //!
 //! It only uses what Linux promises to keep: netfilter through the tools of the system, and
 //! NETLINK_SOCK_DIAG. It writes no kernel memory and loads no module; of /dev/om_mem it only tells
@@ -20,6 +22,7 @@
 
 extern crate alloc;
 
+mod events;
 mod exec;
 mod firewall;
 mod json;
@@ -41,9 +44,12 @@ use rules::{Current, Family};
 
 const KMOD_DEVICE: &str = "/dev/om_mem";
 const MAX_INPUT: usize = 1024 * 1024;
+const EVENTS: usize = 200;
+const MAX_EVENTS: usize = 1000;
 const USAGE: &str = "om-fw status | clear
 om-fw apply|plan [--backend iptables|nft] < policy.json
 om-fw sockets [--uid N] [--include-loopback]
+om-fw events [--limit N]
 om-fw kill --uid N | --all-established-except JSON | < {\"uids\":[N]}
 ";
 
@@ -71,6 +77,7 @@ fn run(args: &[&str]) -> i32 {
         ["apply", rest @ ..] => backend(rest).and_then(cmd_apply),
         ["plan", rest @ ..] => backend(rest).and_then(cmd_plan),
         ["sockets", rest @ ..] => cmd_sockets(rest),
+        ["events", rest @ ..] => cmd_events(rest),
         ["kill", rest @ ..] => cmd_kill(rest),
         _ => Err(Failure::Usage),
     };
@@ -125,6 +132,7 @@ fn cmd_status() -> Answer {
         ("backend", Value::text(now.backend.map_or("none", Backend::name))),
         ("mode", Value::text(now.mode.name())),
         ("rules", Value::count(now.rules)),
+        ("log", Value::Bool(now.logs)),
         ("kmod_present", kmod_present()),
     ])
 }
@@ -137,6 +145,7 @@ fn cmd_apply(backend: Backend) -> Answer {
         ("backend", Value::text(applied.backend.name())),
         ("mode", Value::text(policy.mode.name())),
         ("rules", Value::count(applied.rules)),
+        ("log", Value::Bool(applied.logs)),
         ("ipv6", Value::Bool(applied.ipv6)),
         ("warnings", Value::texts(&applied.warnings)),
     ])
@@ -148,8 +157,8 @@ fn cmd_plan(backend: Backend) -> Answer {
 
 /// The scripts for a phone where nothing of ours is yet.
 fn plan(policy: &Policy, backend: Backend) -> Answer {
-    let (v4, v4_rules) = rules::apply_script(policy, Family::V4, &Current::default());
-    let (v6, v6_rules) = rules::apply_script(policy, Family::V6, &Current::default());
+    let (v4, v4_rules) = rules::apply_script(policy, Family::V4, &Current::default(), true);
+    let (v6, v6_rules) = rules::apply_script(policy, Family::V6, &Current::default(), true);
     let (nft, nft_rules) = rules::nft_script(policy);
     let rules = if backend == Backend::Nft { nft_rules } else { v4_rules + v6_rules };
     Ok(vec![
@@ -196,6 +205,26 @@ fn cmd_sockets(mut rest: &[&str]) -> Answer {
         ("backend", Value::text(backend)),
         ("kmod_present", kmod_present()),
         ("sockets", Value::List(list.iter().map(|s| s.to_json()).collect())),
+    ])
+}
+
+/// The oldest one first. "at" is the clock of the kernel, in microseconds: with "boot" it names an
+/// event for ever, while "time" moves a little from one reading to the next.
+fn cmd_events(rest: &[&str]) -> Answer {
+    let limit = match rest {
+        [] => EVENTS,
+        ["--limit", n] => match n.parse() {
+            Ok(n) if (1..=MAX_EVENTS).contains(&n) => n,
+            _ => return Err(format!("--limit goes from 1 to {MAX_EVENTS}").into()),
+        },
+        _ => return Err(Failure::Usage),
+    };
+    need_root()?;
+    let list = events::read(limit)?;
+    let started = sys::wall_clock() - sys::now();
+    Ok(vec![
+        ("boot", Value::Text(events::boot())),
+        ("events", Value::List(list.iter().map(|e| e.to_json(started)).collect())),
     ])
 }
 
@@ -283,11 +312,14 @@ mod tests {
 
     #[test]
     fn arguments_that_make_no_sense_do_nothing() {
-        for args in [&[][..], &["aply"], &["status", "x"], &["clear", "--all"], &["apply", "--backend"], &["sockets", "x"]] {
+        for args in [&[][..], &["aply"], &["status", "x"], &["clear", "--all"], &["apply", "--backend"], &["sockets", "x"], &["events", "x"]] {
             assert_eq!(run(args), 2, "{args:?}");
         }
         assert!(matches!(cmd_kill(&["--uid"]), Err(Failure::Usage)));
         assert_eq!(run(&["sockets", "--uid", "x"]), 1);
+        for limit in ["0", "-1", "1001", "x"] {
+            assert_eq!(run(&["events", "--limit", limit]), 1, "{limit}");
+        }
     }
 
     #[test]

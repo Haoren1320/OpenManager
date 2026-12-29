@@ -33,6 +33,8 @@ import me.zhanghai.android.files.app.NotificationIds
 import me.zhanghai.android.files.util.NotificationChannelTemplate
 import me.zhanghai.android.files.util.NotificationTemplate
 import java.io.FileDescriptor
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicLong
 
 val firewallNotificationTemplate = NotificationTemplate(
@@ -50,8 +52,9 @@ val firewallNotificationTemplate = NotificationTemplate(
 
 /**
  * The firewall without root: a VPN that leads nowhere, where only the blocked apps are put. What
- * they send is read and thrown away. The other apps do not go through here at all, so they keep
- * all their speed. With nothing to block in the network of now, there is no VPN.
+ * they send is thrown away, and only to whom it was goes to the list of recent activity. The other
+ * apps do not go through here at all, so they keep all their speed. With nothing to block in the
+ * network of now, there is no VPN.
  */
 class OmBlackholeVpnService : VpnService() {
     private lateinit var thread: HandlerThread
@@ -131,10 +134,11 @@ class OmBlackholeVpnService : VpnService() {
             shutdown()
             return
         }
-        val blocked = try {
+        val (blocked, uids) = try {
             val apps = FirewallApps.load(this)
             val state = FirewallEngine.update(this) { it.reconciled(apps.uidOfPackage) }
-            FirewallVpnPolicy.blockedPackages(state, apps.packages, kind, packageName, Process.myUid())
+            val packages = FirewallVpnPolicy.blockedPackages(state, apps.packages, kind, packageName, Process.myUid())
+            packages to packages.mapNotNullTo(HashSet()) { apps.uidOfPackage[it] }
         } catch (e: Exception) {
             // It goes on with the ones of before: letting them out would be worse.
             Log.w(TAG, "The apps could not be read", e)
@@ -145,7 +149,7 @@ class OmBlackholeVpnService : VpnService() {
             tunnel = null
             if (blocked.isNotEmpty()) {
                 // The new one replaces the old one: the apps are never let out in between.
-                tunnel = runCatching { establish(blocked) }.onFailure { Log.w(TAG, "No VPN", it) }.getOrNull()
+                tunnel = runCatching { establish(blocked, uids) }.onFailure { Log.w(TAG, "No VPN", it) }.getOrNull()
                 if (tunnel == null) {
                     old?.close()
                     FirewallEngine.onVpnRevoked(this)
@@ -159,7 +163,37 @@ class OmBlackholeVpnService : VpnService() {
         runCatching { NotificationManagerCompat.from(this).notify(NotificationIds.FIREWALL, notification(blocked.size)) }
     }
 
-    private fun establish(packages: Set<String>): Tunnel? {
+    /** Writes down who wanted to talk with whom. In the thread of the tunnel, one packet at a time. */
+    private inner class Watcher(private val uids: Set<Int>) {
+        private val attempts = BlockedAttempts()
+
+        fun onPacket(buffer: ByteArray, length: Int) {
+            val now = System.currentTimeMillis()
+            if (!attempts.mayLook(now)) return
+            val packet = TunPacket.parse(buffer, length)?.takeIf { it.hasOneDestination } ?: return
+            if (!attempts.isNew(packet, now)) return
+            val event = FirewallEvent(now, ownerOf(packet), true, packet.proto, packet.remote, "tun", packet.host)
+            FirewallEngine.recordBlocked(this@OmBlackholeVpnService, event)
+        }
+
+        /** Android tells it since version 10. Before, only with one app blocked is there no doubt. */
+        private fun ownerOf(packet: TunPacket): Int {
+            uids.singleOrNull()?.let { return it }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || packet.sourcePort == 0) return FirewallEvent.NO_UID
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val uid = runCatching {
+                manager.getConnectionOwnerUid(
+                    packet.protocol,
+                    InetSocketAddress(InetAddress.getByAddress(packet.source), packet.sourcePort),
+                    InetSocketAddress(InetAddress.getByAddress(packet.destination), packet.destinationPort)
+                )
+            }.getOrDefault(FirewallEvent.NO_UID)
+            // Android itself asks for the names in the place of the apps.
+            return if (uid in uids) uid else FirewallEvent.NO_UID
+        }
+    }
+
+    private fun establish(packages: Set<String>, uids: Set<Int>): Tunnel? {
         val builder = Builder()
             .setSession(getString(R.string.om_fw_vpn_label))
             .setMtu(MTU)
@@ -175,7 +209,7 @@ class OmBlackholeVpnService : VpnService() {
         // Without any app in the list it would be for all of them.
         val added = packages.count { runCatching { builder.addAllowedApplication(it) }.isSuccess }
         if (added == 0) return null
-        return Tunnel(builder.establish() ?: return null, packages).also { it.start() }
+        return Tunnel(builder.establish() ?: return null, packages, Watcher(uids)::onPacket).also { it.start() }
     }
 
     private fun notification(count: Int) = firewallNotificationTemplate.createBuilder(this)
@@ -218,7 +252,11 @@ class OmBlackholeVpnService : VpnService() {
     }
 
     /** Reads what comes in and forgets it. It sleeps while nothing comes. */
-    private class Tunnel(private val descriptor: ParcelFileDescriptor, val packages: Set<String>) {
+    private class Tunnel(
+        private val descriptor: ParcelFileDescriptor,
+        val packages: Set<String>,
+        private val onPacket: (ByteArray, Int) -> Unit
+    ) {
         // Closing one end wakes up the thread, which is the one that closes the VPN.
         private val pipe: Array<FileDescriptor> = Os.pipe()
 
@@ -251,6 +289,8 @@ class OmBlackholeVpnService : VpnService() {
                         }
                         if (length <= 0) break
                         dropped.addAndGet(length.toLong())
+                        // Whatever is inside, the VPN goes on: without it the apps would get out.
+                        runCatching { onPacket(buffer, length) }.onFailure { Log.w(TAG, "A packet was not read", it) }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "The VPN ended", e)

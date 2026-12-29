@@ -61,6 +61,18 @@ class FirewallRuleStoreTest {
         assertEquals(FirewallState(), store.load())
         File(folder.root, FirewallRuleStore.TRAFFIC_FILE).writeText("{\"snapshots\":[{\"t\":1}]}")
         assertTrue(store.loadTraffic().snapshots.isEmpty())
+        File(folder.root, FirewallRuleStore.EVENTS_FILE).writeText("{\"events\":[{\"ti")
+        assertTrue(store.loadEvents().events().isEmpty())
+    }
+
+    @Test
+    fun theLastEventsAreKeptApartFromTheRules() {
+        val store = FirewallRuleStore(folder.root)
+        store.save(FirewallState(enabled = true))
+        val event = FirewallEvent(1_700_000_000_000, game, true, "udp", "1.1.1.1:443", "wlan0")
+        store.saveEvents(FirewallEventLog().apply { add(event) })
+        assertEquals(listOf(event), FirewallRuleStore(folder.root).loadEvents().events())
+        assertTrue(store.load().enabled)
     }
 
     @Test

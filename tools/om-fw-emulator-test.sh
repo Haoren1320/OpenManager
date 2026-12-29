@@ -45,6 +45,13 @@ expect status "$(om_fw status)" '"active":true,"backend":"iptables","mode":"deny
 must_not $APP "a blocked UID has none"
 must $OTHER "another one keeps it"
 must 0 "so does root"
+# Not every kernel can write down what it refuses, and then the rules go without it.
+if [[ $(om_fw status) == *'"log":true'* ]]; then
+    expect events "$(om_fw events --limit 50)" "\"uid\":$APP,\"action\":\"blocked\",\"proto\":\"tcp\",\"remote\":\"10.0.2.2:$PORT\""
+else
+    echo "NOTE this kernel does not say what it blocks"
+    expect events "$(om_fw events)" '{"ok":true,'
+fi
 
 apply "{\"mode\":\"allowlist\",\"wifi_allowed\":[$APP],\"mobile_allowed\":[$APP]}"
 expect status "$(om_fw status)" '"active":true,"backend":"iptables","mode":"allowlist","rules":8'

@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">连接：%1$d。应用：%2$d。未被拦截的应用可以重新建立连接。</string>
     <string name="om_net_close_blocked">仅被拦截的</string>
     <string name="om_net_local_port">本地端口 %1$d</string>
+    <string name="om_net_section_activity">最近活动</string>
+    <string name="om_net_section_countries">连接最多的国家/地区</string>
+    <string name="om_net_no_activity">暂无内容</string>
+    <string name="om_net_no_block_log">此手机的内核会拦截，但不说明拦截了什么：新的拦截记录不会显示</string>
+    <string name="om_net_show_all">全部显示（%1$d）</string>
+    <string name="om_net_show_less">收起</string>
+    <string name="om_net_unknown_app">未知应用</string>
+    <string name="om_net_unknown_country">未知国家/地区</string>
+    <string name="om_net_fw_off_question">规则已保存，但防火墙关闭时不起作用。现在开启吗？</string>
 </resources>

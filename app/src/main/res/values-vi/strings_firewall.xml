@@ -75,4 +75,13 @@
     <string name="om_net_close_all_message">Kết nối: %1$d. Ứng dụng: %2$d. Ứng dụng không bị chặn có thể mở kết nối khác.</string>
     <string name="om_net_close_blocked">Chỉ ứng dụng bị chặn</string>
     <string name="om_net_local_port">cổng cục bộ %1$d</string>
+    <string name="om_net_section_activity">Hoạt động gần đây</string>
+    <string name="om_net_section_countries">Quốc gia được kết nối nhiều nhất</string>
+    <string name="om_net_no_activity">Chưa có gì</string>
+    <string name="om_net_no_block_log">Kernel của điện thoại này có chặn nhưng không cho biết đã chặn gì: các lần bị chặn mới không được liệt kê</string>
+    <string name="om_net_show_all">Hiện tất cả (%1$d)</string>
+    <string name="om_net_show_less">Thu gọn</string>
+    <string name="om_net_unknown_app">Ứng dụng không xác định</string>
+    <string name="om_net_unknown_country">Quốc gia không xác định</string>
+    <string name="om_net_fw_off_question">Quy tắc đã được lưu nhưng không có tác dụng khi tường lửa đang tắt. Bật ngay bây giờ?</string>
 </resources>

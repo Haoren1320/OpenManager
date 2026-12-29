@@ -13,6 +13,11 @@ use core::fmt::Write;
 
 pub const NFT_TABLE: &str = "om_fw";
 
+/// How the lines of what is blocked start in the log of the kernel.
+pub const LOG_PREFIX: &str = "OMFW_BLK ";
+/// An app that insists must not fill the log of the kernel.
+const LOG_LIMIT: &str = "-m limit --limit 15/sec --limit-burst 30";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Family {
     V4,
@@ -62,7 +67,7 @@ impl Family {
 }
 
 /// The rules of the chain, in order. Loopback goes first, before any UID is looked at.
-fn chain_rules(policy: &Policy, family: Family) -> Vec<String> {
+fn verdict_rules(policy: &Policy, family: Family) -> Vec<String> {
     let mut rules = vec!["-o lo -j RETURN".to_string()];
     let verdict = match policy.mode {
         Mode::Denylist => family.reject(),
@@ -90,12 +95,32 @@ fn chain_rules(policy: &Policy, family: Family) -> Vec<String> {
     rules
 }
 
+/// The same rules, and with `logs` one more before each refusal that writes it down. That one only
+/// tells: what is blocked is the same with and without it.
+fn chain_rules(policy: &Policy, family: Family, logs: bool) -> Vec<String> {
+    let mut rules = Vec::new();
+    for rule in verdict_rules(policy, family) {
+        if let (true, Some((matches, _))) = (logs, rule.split_once(" -j REJECT")) {
+            rules.push(format!("{matches} {LOG_LIMIT} -j LOG --log-prefix \"{LOG_PREFIX}\" --log-uid"));
+        }
+        rules.push(rule);
+    }
+    rules
+}
+
+fn is_log(rule: &str) -> bool {
+    rule.contains(" -j LOG ")
+}
+
 /// What the kernel has now of ours, from iptables-save.
 #[derive(Debug, Default, PartialEq)]
 pub struct Current {
     pub exists: bool,
+    /// Without the ones that only write down.
     pub rules: usize,
     pub allowlist: bool,
+    /// What is blocked is written in the log of the kernel.
+    pub logs: bool,
     /// The rules of other chains that jump to ours, as iptables-save writes them.
     jumps: Vec<String>,
     /// Ours is the first thing in OUTPUT.
@@ -116,7 +141,9 @@ impl Current {
                 continue;
             };
             let words: Vec<&str> = rest.split(' ').collect();
-            if words[0] == chain {
+            if words[0] == chain && is_log(line) {
+                now.logs = true;
+            } else if words[0] == chain {
                 now.rules += 1;
                 now.allowlist |= is_allowlist_end(&words);
             } else if words.windows(2).any(|w| matches!(w[0], "-j" | "-g") && w[1] == chain) {
@@ -152,10 +179,11 @@ fn is_allowlist_end(words: &[&str]) -> bool {
 }
 
 /// For iptables-restore --noflush. The kernel changes the whole table at the COMMIT or not at all,
-/// so there is no moment without rules or with half of them. Returns the script and its rules.
-pub fn apply_script(policy: &Policy, family: Family, now: &Current) -> (String, usize) {
+/// so there is no moment without rules or with half of them. Returns the script and its rules,
+/// without counting the ones that `logs` adds.
+pub fn apply_script(policy: &Policy, family: Family, now: &Current, logs: bool) -> (String, usize) {
     let chain = family.chain();
-    let rules = chain_rules(policy, family);
+    let rules = chain_rules(policy, family, logs);
     // ":CHAIN" creates it, or empties it if it exists.
     let mut script = format!("*filter\n:{chain} - [0:0]\n");
     for rule in &rules {
@@ -166,7 +194,7 @@ pub fn apply_script(policy: &Policy, family: Family, now: &Current) -> (String, 
         let _ = writeln!(script, "-I OUTPUT 1 -j {chain}");
     }
     script.push_str("COMMIT\n");
-    (script, rules.len())
+    (script, rules.iter().filter(|rule| !is_log(rule)).count())
 }
 
 /// Takes out the jumps, empties the chain and deletes it, all at once.
@@ -248,7 +276,51 @@ mod tests {
     }
 
     fn script(text: &str, family: Family) -> String {
-        apply_script(&policy(text), family, &Current::default()).0
+        apply_script(&policy(text), family, &Current::default(), false).0
+    }
+
+    #[test]
+    fn what_is_refused_is_written_down_just_before() {
+        let text = r#"{"mode":"denylist","wifi_blocked":[10147,10150],"mobile_blocked":[10147]}"#;
+        let (script, rules) = apply_script(&policy(text), Family::V6, &Current::default(), true);
+        let log = "-m limit --limit 15/sec --limit-burst 30 -j LOG --log-prefix \"OMFW_BLK \" --log-uid";
+        assert_eq!(
+            script,
+            format!(
+                "*filter\n\
+                 :OM_FW_V6_OUT - [0:0]\n\
+                 -A OM_FW_V6_OUT -o lo -j RETURN\n\
+                 -A OM_FW_V6_OUT -m owner --uid-owner 10147 {log}\n\
+                 -A OM_FW_V6_OUT -m owner --uid-owner 10147 -j REJECT --reject-with icmp6-port-unreachable\n\
+                 -A OM_FW_V6_OUT -o wlan+ -m owner --uid-owner 10150 {log}\n\
+                 -A OM_FW_V6_OUT -o wlan+ -m owner --uid-owner 10150 -j REJECT --reject-with icmp6-port-unreachable\n\
+                 -I OUTPUT 1 -j OM_FW_V6_OUT\n\
+                 COMMIT\n"
+            )
+        );
+        // The count is of what blocks or allows: the same as without the log.
+        assert_eq!(rules, 3);
+        let now = Current::read(&script.replace("-I OUTPUT 1", "-A OUTPUT"), Family::V6);
+        assert!(now.logs && now.active() && !now.allowlist);
+        assert_eq!(now.rules, 3);
+    }
+
+    #[test]
+    fn without_the_log_only_the_log_is_missing() {
+        for text in [
+            r#"{"mode":"denylist","wifi_blocked":[10147,10150],"mobile_blocked":[10147]}"#,
+            r#"{"mode":"allowlist","wifi_allowed":[10180],"mobile_allowed":[10180]}"#,
+        ] {
+            for family in [Family::V4, Family::V6] {
+                let (with, count) = apply_script(&policy(text), family, &Current::default(), true);
+                let (without, same) = apply_script(&policy(text), family, &Current::default(), false);
+                assert_eq!(count, same);
+                assert!(!without.contains("LOG") && !without.contains("limit"));
+                assert_eq!(with.matches("-j LOG").count(), without.matches("-j REJECT").count());
+                let rest: String = with.lines().filter(|l| !is_log(l)).map(|l| format!("{l}\n")).collect();
+                assert_eq!(rest, without);
+            }
+        }
     }
 
     #[test]
@@ -302,7 +374,7 @@ mod tests {
     #[test]
     fn only_the_browser_is_four_rules() {
         let text = r#"{"mode":"allowlist","allow_essential":true,"wifi_allowed":[10180],"mobile_allowed":[10180]}"#;
-        let (script, rules) = apply_script(&policy(text), Family::V4, &Current::default());
+        let (script, rules) = apply_script(&policy(text), Family::V4, &Current::default(), false);
         assert_eq!(rules, 4);
         assert_eq!(
             script,
@@ -327,7 +399,8 @@ mod tests {
 
     /// What the kernel would do with a packet, following the rules one by one.
     fn passes(rules: &[String], iface: &str, uid: u32) -> bool {
-        for rule in rules {
+        // One that writes down is not a verdict: the packet goes on.
+        for rule in rules.iter().filter(|rule| !is_log(rule)) {
             let words: Vec<&str> = rule.split(' ').collect();
             let after = |flag: &str| words.iter().position(|w| *w == flag).map(|i| words[i + 1]);
             let iface_ok = after("-o").is_none_or(|p| match p.strip_suffix('+') {
@@ -352,8 +425,8 @@ mod tests {
         for mode in ["denylist", "allowlist"] {
             for essential in [true, false] {
                 let p = policy(&format!("{{\"mode\":\"{mode}\",\"allow_essential\":{essential},{lists}}}"));
-                for family in [Family::V4, Family::V6] {
-                    let rules = chain_rules(&p, family);
+                for (family, logs) in [(Family::V4, false), (Family::V6, false), (Family::V4, true), (Family::V6, true)] {
+                    let rules = chain_rules(&p, family, logs);
                     for uid in [0, 1000, 1029, 1051, 1052, 9999, 10000, 10123, 10147, 10150, 10160, 99999, 1010147, LAST_UID] {
                         for iface in ["lo", "wlan0", "wlan1", "rmnet_data0", "ccmni0", "wwan0", "pdp0", "tun0", "eth0"] {
                             let passes = passes(&rules, iface, uid);
@@ -364,7 +437,7 @@ mod tests {
                         }
                     }
                 }
-                let rules = chain_rules(&p, Family::V4);
+                let rules = chain_rules(&p, Family::V4, true);
                 for uid in [0, 10147, 10150, 10160, 10170] {
                     for iface in ["v4-wlan0", "v4-rmnet_data0"] {
                         assert_eq!(passes(&rules, iface, uid), !p.blocks(uid, Some(iface)), "{mode} {uid} {iface}");
@@ -379,7 +452,7 @@ mod tests {
         let p = policy(r#"{"mode":"denylist","wifi_blocked":[10147],"mobile_blocked":[10148]}"#);
         for family in [Family::V4, Family::V6] {
             let chain = family.chain();
-            for line in apply_script(&p, family, &Current::default()).0.lines() {
+            for line in apply_script(&p, family, &Current::default(), true).0.lines() {
                 assert!(
                     line == "*filter"
                         || line == "COMMIT"
@@ -419,7 +492,7 @@ mod tests {
     #[test]
     fn a_jump_in_its_place_is_not_touched() {
         let p = policy(r#"{"mode":"denylist"}"#);
-        let (script, _) = apply_script(&p, Family::V4, &Current::read(SAVED, Family::V4));
+        let (script, _) = apply_script(&p, Family::V4, &Current::read(SAVED, Family::V4), true);
         assert!(!script.contains("OUTPUT"), "{script}");
     }
 
@@ -427,10 +500,10 @@ mod tests {
     fn a_jump_out_of_place_or_repeated_ends_up_once_and_first() {
         let p = policy(r#"{"mode":"denylist"}"#);
         let save = ":OM_FW_OUT - [0:0]\n-A OUTPUT -j oem_out\n-A OUTPUT -j OM_FW_OUT\n-A OUTPUT -j OM_FW_OUT\n";
-        let (script, _) = apply_script(&p, Family::V4, &Current::read(save, Family::V4));
+        let (script, _) = apply_script(&p, Family::V4, &Current::read(save, Family::V4), true);
         assert!(script.ends_with("-D OUTPUT -j OM_FW_OUT\n-D OUTPUT -j OM_FW_OUT\n-I OUTPUT 1 -j OM_FW_OUT\nCOMMIT\n"));
         let twice = ":OM_FW_OUT - [0:0]\n-A OUTPUT -j OM_FW_OUT\n-A OUTPUT -j OM_FW_OUT\n";
-        let (script, _) = apply_script(&p, Family::V4, &Current::read(twice, Family::V4));
+        let (script, _) = apply_script(&p, Family::V4, &Current::read(twice, Family::V4), true);
         assert_eq!(script.matches("-D OUTPUT").count(), 2);
     }
 

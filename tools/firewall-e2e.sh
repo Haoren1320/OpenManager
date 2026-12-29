@@ -33,6 +33,28 @@ sleep 2
 shot 18d_firewall_on.png
 device logcat -d -s OMFirewall | tail -n 12
 
+echo ">>> What the VPN stops goes to the recent activity"
+BLOCKED_UID=$(device su 0 cat /data/data/$PKG/files/om_fw_demo.sh | grep -oE 'uid-owner [0-9]+ -j \$1' | head -n1 | grep -oE '[0-9]{5,}')
+if [ -z "$BLOCKED_UID" ]; then
+    fail "no app of the emulator could be chosen"
+else
+    device "su $BLOCKED_UID,$BLOCKED_UID,3003 toybox nc -w 3 1.1.1.1 443 </dev/null"
+    # It is also kept in a file a few seconds later, and shown from there after a restart of the app.
+    sleep 7
+    if device logcat -d -s OMFirewall | grep -q "event blocked .* tcp 1.1.1.1:443"; then pass "the attempt is written down"
+    else fail "the attempt is not written down"; device logcat -d -s OMFirewall | tail -n 20; fi
+    if device su 0 cat /data/data/$PKG/no_backup/om_firewall_events.json | grep -q '1.1.1.1:443'; then pass "the attempt is kept"
+    else fail "the attempt is not kept"; fi
+    SCREEN=$PKG/me.zhanghai.android.files.appmanager.firewall.NetworkStatsActivity
+    device su 0 am start -W -n "$SCREEN" >/dev/null; sleep 5
+    shot 18d1_network_activity.png
+    device su 0 am start -W -S -n "$SCREEN" --ei DEMO_NET_UID "$BLOCKED_UID" >/dev/null; sleep 6
+    shot 18d2_network_app_sheet.png
+    timeout 40 adb shell uiautomator dump /data/local/tmp/net.xml >/dev/null 2>&1
+    if device cat /data/local/tmp/net.xml | grep -q "$PKG:id/btnWifi"; then pass "the sheet of the app is open"
+    else fail "the sheet of the app is not open"; fi
+fi
+
 timeout 60 adb shell am start -W -S -n $MAIN --es SHOW_DEMO_DIALOG network_stats >/dev/null; sleep 4
 shot 18e_network_stats_access.png
 timeout 60 adb shell am start -W -S -n $MAIN --es SHOW_DEMO_DIALOG running_apps >/dev/null; sleep 4

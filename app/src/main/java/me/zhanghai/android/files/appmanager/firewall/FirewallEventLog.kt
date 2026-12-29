@@ -1,0 +1,313 @@
+/*
+ * Copyright (c) 2026 OpenManager
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.appmanager.firewall
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+
+/** Something that an app did in the network, or tried to do. [remote] is "ip:port", with port 0 if there is none. */
+data class FirewallEvent(
+    val time: Long,
+    /** [NO_UID] when it cannot be known. */
+    val uid: Int,
+    val isBlocked: Boolean,
+    val proto: String,
+    val remote: String,
+    val iface: String = "",
+    /** The name that it was looking for, when it is a question to a DNS server. */
+    val host: String = ""
+) {
+    val address: String
+        get() = LiveSocket.plainAddress(remote)
+
+    val port: Int
+        get() = remote.substringAfterLast(':').toIntOrNull() ?: 0
+
+    /** As it is shown. */
+    val destination: String
+        get() = if (port == 0) address else remote
+
+    internal fun isRepeated(other: FirewallEvent): Boolean =
+        uid == other.uid && isBlocked == other.isBlocked && remote == other.remote && proto == other.proto && host == other.host
+
+    companion object {
+        const val NO_UID = -1
+    }
+}
+
+enum class FirewallEventFilter {
+    ALL, BLOCKED, ALLOWED;
+
+    fun accepts(event: FirewallEvent): Boolean = when (this) {
+        ALL -> true
+        BLOCKED -> event.isBlocked
+        ALLOWED -> !event.isBlocked
+    }
+}
+
+/** The last [capacity] events, whoever tells them: the kernel, the VPN or the list of open connections. */
+class FirewallEventLog(private val capacity: Int = CAPACITY) {
+    // The oldest one first.
+    private val events = ArrayList<FirewallEvent>()
+
+    /** The connections that were open the last time. Null: nobody looked since the app started. */
+    private var open: Set<String>? = null
+
+    // Up to where the log of the kernel was read, in its own clock, and in which start of the phone.
+    private var boot = ""
+    private var kernelAt = -1L
+
+    /** False: it was already there, or it is older than all the ones that fit. */
+    @Synchronized
+    fun add(event: FirewallEvent): Boolean {
+        if (events.any { it.isRepeated(event) && abs(it.time - event.time) < REPEAT_MS }) return false
+        val index = events.indexOfLast { it.time <= event.time } + 1
+        if (events.size >= capacity) {
+            if (index == 0) return false
+            events.add(index, event)
+            events.removeAt(0)
+        } else {
+            events.add(index, event)
+        }
+        return true
+    }
+
+    /**
+     * What `om-fw events` answers. It tells the same ones again each time, so only those after the
+     * last one count. Returns how many are new.
+     */
+    @Synchronized
+    fun addKernel(answer: JSONObject): Int {
+        if (!answer.optBoolean("ok")) return 0
+        val array = answer.optJSONArray("events") ?: return 0
+        val newBoot = answer.optString("boot")
+        if (newBoot != boot) {
+            boot = newBoot
+            kernelAt = -1
+        }
+        val before = kernelAt
+        var count = 0
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val at = item.optLong("at", Long.MAX_VALUE)
+            if (at <= before) continue
+            if (at != Long.MAX_VALUE) kernelAt = maxOf(kernelAt, at)
+            parse(item)?.let { if (add(it)) count++ }
+        }
+        return count
+    }
+
+    /** The connections that were not there the last time are allowed ones. Returns how many are new. */
+    @Synchronized
+    fun addOpen(sockets: List<LiveSocket>, now: Long): Int {
+        val current = sockets.filter { it.isActive && (it.state == "ESTABLISHED") }
+            .map { FirewallEvent(now, it.uid, false, it.proto.removeSuffix("6"), it.destination) }
+            .associateBy { key(it) }
+        val before = open ?: events.filter { !it.isBlocked }.mapTo(HashSet()) { key(it) }
+        open = current.keys
+        return current.count { (key, event) -> key !in before && add(event) }
+    }
+
+    private fun key(event: FirewallEvent) = "${event.uid} ${event.proto} ${event.remote}"
+
+    /** The newest ones first. */
+    @Synchronized
+    fun events(filter: FirewallEventFilter = FirewallEventFilter.ALL, uid: Int? = null): List<FirewallEvent> =
+        events.asReversed().filter { filter.accepts(it) && (uid == null || it.uid == uid) }
+
+    @Synchronized
+    fun toJson(): JSONObject = JSONObject()
+        .put("version", 1)
+        .put("boot", boot)
+        .put("kernel_at", kernelAt)
+        .put("events", JSONArray().also { array ->
+            for (event in events) {
+                array.put(
+                    JSONObject().put("time", event.time).put("uid", event.uid)
+                        .put("action", if (event.isBlocked) BLOCKED else ALLOWED).put("proto", event.proto)
+                        .put("remote", event.remote).put("iface", event.iface).put("host", event.host)
+                )
+            }
+        })
+
+    companion object {
+        const val CAPACITY = 200
+
+        /** An app that insists is one event, not a hundred. */
+        const val REPEAT_MS = 2000L
+        private const val BLOCKED = "blocked"
+        private const val ALLOWED = "allowed"
+
+        fun fromJson(json: JSONObject): FirewallEventLog = FirewallEventLog().apply {
+            boot = json.optString("boot")
+            kernelAt = json.optLong("kernel_at", -1)
+            val array = json.optJSONArray("events") ?: return@apply
+            for (i in 0 until array.length()) array.optJSONObject(i)?.let { parse(it) }?.let { add(it) }
+        }
+
+        private fun parse(json: JSONObject): FirewallEvent? {
+            val action = json.optString("action")
+            val event = FirewallEvent(
+                time = json.optLong("time"),
+                uid = json.optInt("uid", FirewallEvent.NO_UID),
+                isBlocked = action == BLOCKED,
+                proto = json.optString("proto"),
+                remote = json.optString("remote"),
+                iface = json.optString("iface"),
+                host = json.optString("host")
+            )
+            val isWhole = (action == BLOCKED || action == ALLOWED) && event.time > 0 && event.proto.isNotEmpty() &&
+                IpCountryLookup.parse(event.address) != null
+            return event.takeIf { isWhole }
+        }
+    }
+}
+
+/** What matters of a packet that an app sends: to whom. */
+class TunPacket private constructor(
+    val protocol: Int,
+    val source: ByteArray,
+    val sourcePort: Int,
+    val destination: ByteArray,
+    val destinationPort: Int,
+    /** See [FirewallEvent.host]. */
+    val host: String
+) {
+    val proto: String
+        get() = when (protocol) {
+            TCP -> "tcp"
+            UDP -> "udp"
+            ICMP, ICMPV6 -> "icmp"
+            else -> "ip"
+        }
+
+    val remote: String
+        get() = NetworkStatsAggregator.addressText(destination).let { if (':' in it) "[$it]" else it } + ":$destinationPort"
+
+    /** To one computer, and not to every one around, as Android itself does when a network starts. */
+    val hasOneDestination: Boolean
+        get() {
+            val first = destination[0].toInt() and 0xFF
+            return if (destination.size == 4) first in 1..223 else first != 0xFF
+        }
+
+    companion object {
+        const val ICMP = 1
+        const val TCP = 6
+        const val UDP = 17
+        const val ICMPV6 = 58
+        private const val DNS_PORT = 53
+
+        /** Hop-by-hop, routing, fragment and destination options: they go before what is inside. */
+        private val EXTENSIONS = setOf(0, 43, 44, 60)
+
+        /** Null: it is not a whole packet of IPv4 or IPv6. */
+        fun parse(buffer: ByteArray, length: Int): TunPacket? {
+            if (length < 1 || length > buffer.size) return null
+            return when (buffer[0].toInt() shr 4 and 0xF) {
+                4 -> parseIpv4(buffer, length)
+                6 -> parseIpv6(buffer, length)
+                else -> null
+            }
+        }
+
+        private fun byte(buffer: ByteArray, at: Int) = buffer[at].toInt() and 0xFF
+
+        private fun short(buffer: ByteArray, at: Int) = byte(buffer, at) shl 8 or byte(buffer, at + 1)
+
+        private fun parseIpv4(buffer: ByteArray, length: Int): TunPacket? {
+            val header = (byte(buffer, 0) and 0xF) * 4
+            if (header < 20 || length < header) return null
+            val isFirst = short(buffer, 6) and 0x1FFF == 0
+            return create(byte(buffer, 9), buffer, 12, 4, header, length, isFirst)
+        }
+
+        private fun parseIpv6(buffer: ByteArray, length: Int): TunPacket? {
+            if (length < 40) return null
+            var next = byte(buffer, 6)
+            var at = 40
+            var isFirst = true
+            while (next in EXTENSIONS && at + 8 <= length) {
+                val size = if (next == 44) 8 else (byte(buffer, at + 1) + 1) * 8
+                if (next == 44) isFirst = short(buffer, at + 2) shr 3 == 0
+                next = byte(buffer, at)
+                at += size
+            }
+            return create(next, buffer, 8, 16, at, length, isFirst)
+        }
+
+        /** The two addresses are together at [addresses], and what is inside starts at [body]. */
+        private fun create(
+            protocol: Int, buffer: ByteArray, addresses: Int, size: Int, body: Int, length: Int, isFirst: Boolean
+        ): TunPacket {
+            val hasPorts = isFirst && (protocol == TCP || protocol == UDP) && body + 4 <= length
+            val port = if (hasPorts) short(buffer, body + 2) else 0
+            return TunPacket(
+                protocol,
+                buffer.copyOfRange(addresses, addresses + size),
+                if (hasPorts) short(buffer, body) else 0,
+                buffer.copyOfRange(addresses + size, addresses + 2 * size),
+                port,
+                if (protocol == UDP && port == DNS_PORT) dnsName(buffer, body + 8, length) else ""
+            )
+        }
+
+        /** The name of the first question, or nothing if it is not one. */
+        private fun dnsName(buffer: ByteArray, start: Int, end: Int): String {
+            // The first bit of the flags is of the answers.
+            if (start + 12 > end || byte(buffer, start + 2) and 0x80 != 0 || short(buffer, start + 4) == 0) return ""
+            val name = StringBuilder()
+            var at = start + 12
+            while (at < end) {
+                val size = byte(buffer, at)
+                if (size == 0) return name.toString()
+                if (size > 63 || at + 1 + size > end || name.length + size > 253) return ""
+                if (name.isNotEmpty()) name.append('.')
+                for (i in at + 1..at + size) {
+                    val char = byte(buffer, i).toChar()
+                    if (char !in 'a'..'z' && char !in 'A'..'Z' && char !in '0'..'9' && char != '-' && char != '_') return ""
+                    name.append(char.lowercaseChar())
+                }
+                at += 1 + size
+            }
+            return ""
+        }
+    }
+}
+
+/** Chooses which packets of the VPN are worth a look: an app without network insists a lot. For one thread. */
+class BlockedAttempts {
+    private val seen = object : LinkedHashMap<String, Long>() {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Long>): Boolean = size > MAX_SEEN
+    }
+    private var second = 0L
+    private var count = 0
+
+    /** Before reading the packet: with too many in this second, the rest are only thrown away. */
+    fun mayLook(now: Long): Boolean {
+        if (now / 1000 != second) {
+            second = now / 1000
+            count = 0
+        }
+        return ++count <= MAX_PER_SECOND
+    }
+
+    /** The first one, or the first in a while, of the same connection. */
+    fun isNew(packet: TunPacket, now: Long): Boolean {
+        val key = "${packet.protocol} ${packet.sourcePort} ${packet.remote} ${packet.host}"
+        val last = seen[key]
+        if (last != null && abs(now - last) < FirewallEventLog.REPEAT_MS) return false
+        seen.remove(key)
+        seen[key] = now
+        return true
+    }
+
+    companion object {
+        const val MAX_PER_SECOND = 100
+        const val MAX_SEEN = 128
+    }
+}
