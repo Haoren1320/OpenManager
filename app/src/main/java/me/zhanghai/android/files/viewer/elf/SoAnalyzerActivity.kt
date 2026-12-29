@@ -182,7 +182,7 @@ class SoAnalyzerActivity : AppActivity() {
             showEmpty()
         } else {
             binding.rvList.isVisible = false
-            showDetail(target!!, state.detail.valueOrNull)
+            showDetail(target, state.detail.valueOrNull)
         }
     }
 
@@ -226,7 +226,7 @@ class SoAnalyzerActivity : AppActivity() {
             if (old?.tab != source.tab) {
                 binding.rvList.scrollToPosition(0)
                 positions[source.tab]?.let { binding.rvList.layoutManager?.onRestoreInstanceState(it) }
-            } else if (old?.query != source.query) binding.rvList.scrollToPosition(0)
+            } else if (old.query != source.query) binding.rvList.scrollToPosition(0)
             val total = when (val value = found ?: source.all) {
                 is SoFunctions -> value.total
                 is SoStrings -> value.total

@@ -76,7 +76,7 @@ class McpSoToolsTest {
         )
         for ((name, arguments) in expected) {
             val schema = schemas.getValue(name)
-            assertEquals(name, arguments, schema.getJSONObject("properties").keySet())
+            assertEquals(name, arguments, schema.getJSONObject("properties").keys().asSequence().toSet())
             assertEquals(name, arguments.filter { it == "path" || it == "target" }, list(schema.getJSONArray("required")))
             assertFalse(schema.getBoolean("additionalProperties"))
         }
