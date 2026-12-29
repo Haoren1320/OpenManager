@@ -19,4 +19,5 @@ object NotificationIds {
     const val TOOL_INSTALL_ENDED = 11
     const val PLUGIN_SERVICE = 12
     const val PLUGIN_QUESTION = 13
+    const val FIREWALL = 14
 }

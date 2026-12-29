@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <string name="om_hub_running">Berjalan</string>
+    <string name="om_hub_stats">Jaringan</string>
+    <string name="om_hub_kernel">Kernel</string>
+    <string name="om_hub_on">Aktif</string>
+    <string name="om_hub_off">Mati</string>
+    <string name="om_hub_live">Memantau</string>
+    <string name="om_hub_kernel_unsupported">Memantau aplikasi dari kernel memerlukan ponsel 64-bit</string>
+    <string name="om_hub_kernel_pick">Aplikasi mana yang ingin dipantau?</string>
+    <string name="om_fw_title">Firewall</string>
+    <string name="om_fw_on">Firewall aktif</string>
+    <string name="om_fw_off">Firewall mati</string>
+    <string name="om_fw_applying">Menerapkan aturan…</string>
+    <string name="om_fw_backend_root">Kernel · Root</string>
+    <string name="om_fw_status_off">Tidak ada yang diblokir dan tidak ada yang berjalan di latar belakang</string>
+    <string name="om_fw_status_deny">Aplikasi diblokir: %1$d</string>
+    <string name="om_fw_status_allow">Aplikasi diizinkan: %1$d. Yang lain tanpa jaringan</string>
+    <string name="om_fw_allowlist">Blokir semua kecuali yang dipilih</string>
+    <string name="om_fw_allowlist_summary">Hanya aplikasi yang Anda izinkan memiliki jaringan</string>
+    <string name="om_fw_filter_allowed">Diizinkan</string>
+    <string name="om_fw_filter_blocked">Diblokir</string>
+    <string name="om_fw_state_allowed">Diizinkan</string>
+    <string name="om_fw_state_blocked">Diblokir</string>
+    <string name="om_fw_state_wifi">Hanya Wi-Fi</string>
+    <string name="om_fw_state_mobile">Hanya data seluler</string>
+    <string name="om_fw_state_protected">Selalu diizinkan</string>
+    <string name="om_fw_wifi_allowed">Wi-Fi diizinkan</string>
+    <string name="om_fw_wifi_blocked">Wi-Fi diblokir</string>
+    <string name="om_fw_mobile_allowed">Data seluler diizinkan</string>
+    <string name="om_fw_mobile_blocked">Data seluler diblokir</string>
+    <string name="om_fw_protected_self">OpenManager tidak pernah diblokir oleh firewall-nya sendiri</string>
+    <string name="om_fw_protected_system">Ini layanan Android. Untuk mengubahnya, matikan “%1$s” di menu</string>
+    <string name="om_fw_block_wifi_all">Blokir Wi-Fi untuk semua</string>
+    <string name="om_fw_block_mobile_all">Blokir data seluler untuk semua</string>
+    <string name="om_fw_allow_all">Izinkan semua</string>
+    <string name="om_fw_bulk_confirm">Aplikasi dalam daftar yang akan berubah: %1$d</string>
+    <string name="om_fw_kill_blocked">Tutup koneksi yang diblokir</string>
+    <string name="om_fw_essential">Selalu izinkan layanan Android</string>
+    <string name="om_fw_essential_warning">Tanpa layanan ini ponsel dapat kehilangan nama situs web, panggilan Wi-Fi, waktu, dan hal dasar lainnya. Matikan?</string>
+    <string name="om_fw_kill_on_block">Tutup koneksi saat memblokir</string>
+    <string name="om_fw_vpn_message">Tanpa root, aplikasi yang diblokir dimasukkan ke VPN di dalam ponsel yang tidak menuju ke mana pun. Aplikasi lain tidak melewatinya dan tidak ada yang dikirim ke luar.\n\nAndroid hanya mengizinkan satu VPN: VPN lain yang Anda gunakan akan terputus.</string>
+    <string name="om_fw_vpn_denied">Tanpa root atau izin VPN tidak ada yang bisa diblokir: firewall dimatikan</string>
+    <string name="om_fw_failed">Aturan tidak dapat diterapkan, jadi firewall dimatikan: %1$s</string>
+    <string name="om_fw_save_failed">Aturan tidak dapat disimpan</string>
+    <string name="om_fw_kill_done">Koneksi ditutup: %1$d</string>
+    <string name="om_fw_kill_none">Tidak ada koneksi yang terbuka</string>
+    <string name="om_fw_kill_failed">Koneksi tidak dapat ditutup. Perlu root dan kernel yang mengizinkannya</string>
+    <string name="om_fw_vpn_label">Firewall OpenManager</string>
+    <string name="om_fw_vpn_notification">Aplikasi tanpa jaringan sekarang: %1$d</string>
+    <string name="om_fw_empty">Tidak ada aplikasi di sini</string>
+    <string name="om_net_title">Statistik jaringan</string>
+    <string name="om_net_hour">1 j</string>
+    <string name="om_net_day">24 j</string>
+    <string name="om_net_week">7 h</string>
+    <string name="om_net_total">Total: %1$s</string>
+    <string name="om_net_allowed">Diizinkan: %1$s</string>
+    <string name="om_net_blocked">Diblokir: %1$s</string>
+    <string name="om_net_connections">Koneksi: %1$d</string>
+    <string name="om_net_section_connections">Koneksi aktif</string>
+    <string name="om_net_section_traffic">Aplikasi dengan lalu lintas terbanyak</string>
+    <string name="om_net_section_destinations">Tujuan paling sering</string>
+    <string name="om_net_destinations">Tujuan: %1$d</string>
+    <string name="om_net_no_connections">Tidak ada koneksi aktif</string>
+    <string name="om_net_no_traffic">Tidak ada lalu lintas dalam waktu ini</string>
+    <string name="om_net_connections_root">Android hanya menampilkan koneksi aplikasi dengan root</string>
+    <string name="om_net_usage_access">Ketuk di sini untuk memberi akses penggunaan: Android akan memberi tahu lalu lintas tiap aplikasi</string>
+    <string name="om_net_since">Diukur sejak %1$s. %2$s</string>
+    <string name="om_net_close_app">Tutup koneksi</string>
+    <string name="om_net_close_all">Tutup semua</string>
+    <string name="om_net_close_all_message">Koneksi: %1$d. Aplikasi: %2$d. Aplikasi yang tidak diblokir dapat membuka yang lain.</string>
+    <string name="om_net_close_blocked">Hanya yang diblokir</string>
+    <string name="om_net_local_port">port lokal %1$d</string>
+</resources>

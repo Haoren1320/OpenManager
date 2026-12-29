@@ -1,0 +1,155 @@
+/*
+ * Copyright (c) 2026 OpenManager
+ * All Rights Reserved.
+ */
+
+package me.zhanghai.android.files.appmanager.firewall
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.view.Menu
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
+import androidx.appcompat.widget.Toolbar
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.R
+import me.zhanghai.android.files.appmanager.NativeAppIconLoader
+import me.zhanghai.android.files.databinding.ItemHubTileBinding
+import me.zhanghai.android.files.linux.OmToolUi
+import me.zhanghai.android.files.theme.custom.OpenManagerPalette
+
+/** What the firewall, the statistics and the hub draw in the same way, always from the palette. */
+internal object FirewallUi {
+    /** The one color that the palette does not have: what is blocked. */
+    fun blockedColor(palette: OpenManagerPalette): Int =
+        if (palette.isDark) 0xFFFF5252.toInt() else 0xFFC62828.toInt()
+
+    fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+    /** A rounded box that answers to the finger. */
+    fun box(context: Context, palette: OpenManagerPalette, fill: Int, stroke: Int, strokeWidth: Int = 1): Drawable {
+        val radius = dp(context, 12).toFloat()
+        val shape = GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius
+            setStroke(strokeWidth, stroke)
+        }
+        val mask = GradientDrawable().apply {
+            setColor(-1)
+            cornerRadius = radius
+        }
+        return RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.textPrimary, 0x28)), shape, mask)
+    }
+
+    fun applyBars(activity: AppCompatActivity, palette: OpenManagerPalette, root: View, appBar: View, toolbar: Toolbar) {
+        val window = activity.window
+        @Suppress("DEPRECATION")
+        window.statusBarColor = palette.appBarBg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = palette.screenBg
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = palette.isLightStatusBar
+            isAppearanceLightNavigationBars = palette.isLightStatusBar
+        }
+        root.setBackgroundColor(palette.screenBg)
+        appBar.setBackgroundColor(palette.appBarBg)
+        toolbar.setTitleTextColor(palette.textPrimary)
+        toolbar.navigationIcon?.mutate()?.setTint(palette.iconTint)
+        toolbar.overflowIcon?.mutate()?.setTint(palette.iconTint)
+        tintMenu(toolbar.menu, palette)
+    }
+
+    fun tintMenu(menu: Menu, palette: OpenManagerPalette) {
+        for (i in 0 until menu.size()) menu.getItem(i).icon?.mutate()?.setTint(palette.iconTint)
+    }
+
+    fun tintSwitch(view: SwitchCompat, palette: OpenManagerPalette) {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        view.thumbTintList = ColorStateList(states, intArrayOf(palette.accentColor, palette.textSecondary))
+        view.trackTintList = ColorStateList(
+            states,
+            intArrayOf(ColorUtils.setAlphaComponent(palette.accentColor, 0x66), ColorUtils.setAlphaComponent(palette.textSecondary, 0x55))
+        )
+    }
+
+    /** The row of filters: only one is chosen. */
+    fun showChips(container: LinearLayout, palette: OpenManagerPalette, labels: List<String>, chosen: Int, onChosen: (Int) -> Unit) {
+        val context = container.context
+        container.removeAllViews()
+        labels.forEachIndexed { i, label ->
+            val pill = OmToolUi.pill(context, palette, label, i == chosen) { if (i != chosen) onChosen(i) }
+            pill.isSelected = i == chosen
+            container.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (i > 0) marginStart = dp(context, 8)
+            })
+        }
+    }
+
+    /** Shows the icon of [app] in [view], and returns the work that brings it if it was not at hand. */
+    fun showIcon(scope: CoroutineScope, view: ImageView, app: NetworkApp?): Job? {
+        view.imageTintList = null
+        view.tag = app?.packageName
+        val cached = app?.let { NativeAppIconLoader.getCached(it.packageName) }
+        if (cached != null) {
+            view.setImageDrawable(cached)
+            return null
+        }
+        view.setImageResource(R.drawable.file_apk_icon)
+        if (app == null) return null
+        val context = view.context.applicationContext
+        return scope.launch {
+            val icon = withContext(Dispatchers.IO) { NativeAppIconLoader.loadIcon(context, app.packageName, app.version) }
+            if (icon != null && view.tag == app.packageName) view.setImageDrawable(icon)
+        }
+    }
+
+    /** One square of the hub. */
+    fun showTile(
+        tile: ItemHubTileBinding,
+        palette: OpenManagerPalette,
+        accent: Int,
+        icon: Int,
+        label: Int,
+        isSelected: Boolean,
+        onClick: () -> Unit
+    ) {
+        val context = tile.root.context
+        val color = if (isSelected) accent else palette.iconTint
+        tile.root.background = if (isSelected) {
+            box(context, palette, ColorUtils.setAlphaComponent(accent, 0x1F), accent, dp(context, 1).coerceAtLeast(1))
+        } else {
+            box(context, palette, palette.cardBg, palette.dividerLineColor, dp(context, 1).coerceAtLeast(1))
+        }
+        tile.root.isSelected = isSelected
+        tile.tileIcon.setImageResource(icon)
+        tile.tileIcon.imageTintList = ColorStateList.valueOf(color)
+        tile.tileLabel.setText(label)
+        tile.tileLabel.setTextColor(if (isSelected) accent else palette.textPrimary)
+        tile.root.setOnClickListener { onClick() }
+        // With the phone lying down, a row of squares would leave no room for the list.
+        if (context.resources.configuration.screenHeightDp < LOW_SCREEN_DP) {
+            tile.root.orientation = LinearLayout.HORIZONTAL
+            tile.root.layoutParams = tile.root.layoutParams.apply { height = dp(context, 40) }
+        }
+    }
+
+    fun showBadge(tile: ItemHubTileBinding, text: String, color: Int) {
+        if (tile.tileBadge.text.toString() != text) tile.tileBadge.text = text
+        tile.tileBadge.setTextColor(color)
+    }
+
+    private const val LOW_SCREEN_DP = 480
+}

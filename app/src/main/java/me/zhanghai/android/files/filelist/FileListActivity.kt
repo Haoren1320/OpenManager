@@ -1322,6 +1322,12 @@ open class FileListActivity : AppActivity() {
                     }
                     "apps" -> startActivity(Intent(this, InstalledAppsActivity::class.java))
                     "running", "running_apps" -> startActivity(Intent(this, RunningAppsActivity::class.java))
+                    "firewall" -> startActivity(
+                        Intent(this, me.zhanghai.android.files.appmanager.firewall.FirewallActivity::class.java).putExtras(intent)
+                    )
+                    "network_stats" -> startActivity(
+                        Intent(this, me.zhanghai.android.files.appmanager.firewall.NetworkStatsActivity::class.java)
+                    )
                     "app_watch" -> startActivity(
                         me.zhanghai.android.files.appmanager.watch.AppWatchActivity
                             .createIntent(this, intent.getStringExtra("DEMO_WATCH_PACKAGE").orEmpty())

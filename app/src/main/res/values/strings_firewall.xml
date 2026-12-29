@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 OpenManager
+  ~ All Rights Reserved.
+  -->
+<resources>
+    <string name="om_hub_running">Running</string>
+    <string name="om_hub_stats">Network</string>
+    <string name="om_hub_kernel">Kernel</string>
+    <string name="om_hub_on">On</string>
+    <string name="om_hub_off">Off</string>
+    <string name="om_hub_live">Watching</string>
+    <string name="om_hub_kernel_unsupported">Watching apps from the kernel needs a 64-bit phone</string>
+    <string name="om_hub_kernel_pick">Which app do you want to watch?</string>
+    <string name="om_fw_title">Firewall</string>
+    <string name="om_fw_on">Firewall on</string>
+    <string name="om_fw_off">Firewall off</string>
+    <string name="om_fw_applying">Applying the rules…</string>
+    <string name="om_fw_backend_root">Kernel · Root</string>
+    <string name="om_fw_status_off">Nothing is blocked and nothing runs in the background</string>
+    <string name="om_fw_status_deny">Apps blocked: %1$d</string>
+    <string name="om_fw_status_allow">Apps allowed: %1$d. The rest have no network</string>
+    <string name="om_fw_allowlist">Block all except the selected ones</string>
+    <string name="om_fw_allowlist_summary">Only the apps that you allow have network</string>
+    <string name="om_fw_filter_allowed">Allowed</string>
+    <string name="om_fw_filter_blocked">Blocked</string>
+    <string name="om_fw_state_allowed">Allowed</string>
+    <string name="om_fw_state_blocked">Blocked</string>
+    <string name="om_fw_state_wifi">Only Wi-Fi</string>
+    <string name="om_fw_state_mobile">Only mobile data</string>
+    <string name="om_fw_state_protected">Always allowed</string>
+    <string name="om_fw_wifi_allowed">Wi-Fi allowed</string>
+    <string name="om_fw_wifi_blocked">Wi-Fi blocked</string>
+    <string name="om_fw_mobile_allowed">Mobile data allowed</string>
+    <string name="om_fw_mobile_blocked">Mobile data blocked</string>
+    <string name="om_fw_protected_self">OpenManager is never blocked by its own firewall</string>
+    <string name="om_fw_protected_system">It is a service of Android. To change it, turn off “%1$s” in the menu</string>
+    <string name="om_fw_block_wifi_all">Block Wi-Fi for all</string>
+    <string name="om_fw_block_mobile_all">Block mobile data for all</string>
+    <string name="om_fw_allow_all">Allow all</string>
+    <string name="om_fw_bulk_confirm">Apps in the list that will change: %1$d</string>
+    <string name="om_fw_kill_blocked">Close connections of the blocked ones</string>
+    <string name="om_fw_essential">Always allow Android services</string>
+    <string name="om_fw_essential_warning">Without them the phone can lose names of websites, calls over Wi-Fi, the time and other basic things. Turn it off?</string>
+    <string name="om_fw_kill_on_block">Close connections when blocking</string>
+    <string name="om_fw_vpn_message">Without root, the blocked apps are put in a VPN inside the phone that leads nowhere. The other apps do not go through it and nothing is sent outside.\n\nAndroid allows only one VPN: another one that you use will be disconnected.</string>
+    <string name="om_fw_vpn_denied">Without root or the VPN permission nothing can be blocked: the firewall is off</string>
+    <string name="om_fw_failed">The rules could not be applied, so the firewall is off: %1$s</string>
+    <string name="om_fw_save_failed">The rules could not be saved</string>
+    <string name="om_fw_kill_done">Connections closed: %1$d</string>
+    <string name="om_fw_kill_none">There were no open connections</string>
+    <string name="om_fw_kill_failed">The connections could not be closed. It needs root and a kernel that allows it</string>
+    <string name="om_fw_vpn_label">OpenManager firewall</string>
+    <string name="om_fw_vpn_notification">Apps without network now: %1$d</string>
+    <string name="om_fw_empty">No apps here</string>
+    <string name="om_net_title">Network statistics</string>
+    <string name="om_net_hour">1 h</string>
+    <string name="om_net_day">24 h</string>
+    <string name="om_net_week">7 d</string>
+    <string name="om_net_total">Total: %1$s</string>
+    <string name="om_net_allowed">Allowed: %1$s</string>
+    <string name="om_net_blocked">Blocked: %1$s</string>
+    <string name="om_net_connections">Connections: %1$d</string>
+    <string name="om_net_section_connections">Active connections</string>
+    <string name="om_net_section_traffic">Apps with most traffic</string>
+    <string name="om_net_section_destinations">Most used destinations</string>
+    <string name="om_net_destinations">Destinations: %1$d</string>
+    <string name="om_net_no_connections">No active connections</string>
+    <string name="om_net_no_traffic">No traffic in this time</string>
+    <string name="om_net_connections_root">Android only shows the connections of the apps with root</string>
+    <string name="om_net_usage_access">Tap here to give usage access: Android then tells the traffic of each app</string>
+    <string name="om_net_since">Measured since %1$s. %2$s</string>
+    <string name="om_net_close_app">Close connections</string>
+    <string name="om_net_close_all">Close all</string>
+    <string name="om_net_close_all_message">Connections: %1$d. Apps: %2$d. The apps that are not blocked can open others.</string>
+    <string name="om_net_close_blocked">Only the blocked ones</string>
+    <string name="om_net_local_port">local port %1$d</string>
+</resources>

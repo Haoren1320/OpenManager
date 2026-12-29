@@ -29,6 +29,51 @@
             app:titleTextAppearance="@style/TextAppearance.MaterialComponents.Subtitle1"
             app:titleTextColor="#FFFFFF" />
 
+        <!-- Hub: the other screens about what is running -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:id="@+id/hubTiles"
+            android:baselineAligned="false"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp">
+
+            <include
+                android:id="@+id/tileRunning"
+                layout="@layout/item_hub_tile"
+                android:layout_width="0dp"
+                android:layout_height="72dp"
+                android:layout_weight="1" />
+
+            <include
+                android:id="@+id/tileFirewall"
+                layout="@layout/item_hub_tile"
+                android:layout_width="0dp"
+                android:layout_height="72dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp" />
+
+            <include
+                android:id="@+id/tileStats"
+                layout="@layout/item_hub_tile"
+                android:layout_width="0dp"
+                android:layout_height="72dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp" />
+
+            <include
+                android:id="@+id/tileKernel"
+                layout="@layout/item_hub_tile"
+                android:layout_width="0dp"
+                android:layout_height="72dp"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+
         <!-- RAM Memory Monitor Card (App Manager Style) -->
         <LinearLayout
             android:id="@+id/cardRamMonitor"
