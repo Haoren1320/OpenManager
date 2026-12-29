@@ -1,3 +1,30 @@
+# OpenManager v3.8.31: Historial y Banderas en Firewall, Analizador Nativo `.so` + MCP 1.3, Modo Horizontal, MIDI y Gestos de Video
+
+### 🛡️ Firewall y Estadísticas de Red mejoradas
+- **Ficha detallada al tocar una app (`NetworkAppSheet`):** muestra icono, paquete, UID, estado actual, **interruptores rápidos de Wi-Fi y Datos móviles**, lista de sockets con protocolo/servicio/puerto, país de destino y acciones rápidas (*Copiar* y *Cerrar conexiones*).
+- **Historial reciente de conexiones (Bloqueadas y Permitidas):**
+  - Filtros **Todas / Bloqueadas / Permitidas** en Estadísticas de red y dentro de la ficha de cada app.
+  - **Modo Root:** `om-fw` añade registro seguro con límite de tasa (`xt_LOG`) y subcomando `events` para listar los intentos bloqueados por el kernel (con degradación segura automática si el kernel no incluye `xt_LOG`).
+  - **Modo sin Root (VPN):** registra los paquetes bloqueados capturados en el túnel para ver exactamente qué intentaba conectarse.
+- **Banderas de países 100% offline (`ip_countries.bin`):** resolución local por búsqueda binaria (IPv4 e IPv6, sin red ni APIs externas) en historial, destinos, ficha de app y sección **Países más contactados**.
+
+### 🔬 Analizador Nativo de `.so` (ELF) + MCP `v1.3.0`
+- **Nueva pantalla `SoAnalyzerActivity` (estilo nativo de OpenManager):** al abrir un `.so` desde **Información del binario**, ahora puedes inspeccionar **Estructura, Funciones, Cadenas, Ensamblador (ASM), Descompilación C (Ghidra) y Referencias cruzadas (Xrefs)** usando el nuevo plugin oficial **`r2-decompiler` (`radare2` + `r2ghidra`)**, sin añadir peso a la APK base.
+- **6 nuevas herramientas de solo lectura en el grupo `CODE` del MCP `v1.3.0`:** `so_info`, `so_functions`, `so_strings`, `so_disasm`, `so_decompile` y `so_xrefs`.
+
+### 📱 Pantalla Horizontal, Diálogo de Actualización y Teclado/Ratón
+- **Arreglado el diálogo de actualización en horizontal:** nuevo layout en dos columnas (`layout-land/dialog_update_available.xml`) para que los botones **Descargar e instalar** siempre sean visibles junto al historial de cambios, incluso en pantallas horizontales cortas o divididas.
+- **Mejor aprovechamiento en horizontal (sin cambiar vertical):**
+  - **Panel lateral plegable de archivos en el Editor de texto** en pantallas anchas (`≥ 600 dp`) para cambiar entre archivos de la misma carpeta sin salir del editor.
+  - Barras más compactas en pantallas horizontales bajas (`≤ 480 dp`) en el gestor y el editor, y ocultación automática de la barra táctil de símbolos cuando hay teclado físico conectado.
+- **Atajos ligeros de teclado físico y ratón:** `Ctrl+S/F/H/G/W/Z/Y`, `Ctrl+Tab`, `Escape` y `Ctrl+rueda` (tamaño de fuente) en el editor; `Ctrl+C/X/V/F`, `F2`, `Supr`, `Tab` (cambiar panel), `Alt+←`/`Retroceso` y **clic derecho** en la lista de archivos.
+
+### 🎵 Reproducción MIDI nativa y cambio vertical de videos (#30, #31)
+- **Soporte nativo para archivos MIDI (`.mid`, `.midi`, `.xmf`, `.mxmf`, `.rtttl`, `.rtx`, `.ota`, `.imy`, `.smf`):** reproducción directa con el sintetizador nativo de Android (`MediaPlayer` / Sonivox EAS) desde el reproductor de audio y listas de reproducción (cierra **#31**).
+- **Deslizar verticalmente para cambiar de video (opcional):** nueva opción en el menú `⋮` del reproductor de video (**Brillo y volumen / Cambiar video / Desactivado**) para pasar al video anterior o siguiente deslizando arriba/abajo (cierra **#30**).
+
+---
+
 # OpenManager v3.8.30: Firewall en Rust, Hub de Red, Galería en Comprimidos, Traducción Avanzada y MCP 1.2
 
 ### 🛡️ Hub en «Apps en ejecución» + Firewall en Rust (`om-fw`) y Estadísticas de Red

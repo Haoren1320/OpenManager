@@ -100,13 +100,34 @@ def fit(ranges, limit):
 
 
 def main():
-    blocks = {4: [], 6: []}
-    # The registries know better than the text.
-    sources = [(0, read_registry(path)) for path in sys.argv[1:]] + [(1, read_text(SOURCE))]
-    for level, source in sources:
-        for family, start, end, code in source:
-            blocks[family].append((start, end, level, code))
-    ranges = {family: fit(flatten(own), BUDGETS[family] // ENTRY[family]) for family, own in blocks.items()}
+    registry_blocks = {4: [], 6: []}
+    for path in sys.argv[1:]:
+        for family, start, end, code in read_registry(path):
+            registry_blocks[family].append((start, end, 0, code))
+    curated_blocks = {4: [], 6: []}
+    for family, start, end, code in read_text(SOURCE):
+        curated_blocks[family].append((start, end, 1, code))
+
+    ranges = {}
+    for family in (4, 6):
+        limit = BUDGETS[family] // ENTRY[family]
+        curated = curated_blocks[family]
+        if registry_blocks[family]:
+            # Prune the smallest RIR allocations first, reserving headroom so curated blocks
+            # (e.g. 1.1.1.0/24, Google/Cloudflare/Hetzner IPv6) are never evicted.
+            curated_edges = 2 * len(curated) + 64
+            pruned_rir = fit(flatten(registry_blocks[family]), max(1, limit - curated_edges))
+            combined = []
+            max_end = 1 << (32 if family == 4 else 64)
+            for i, (start, code) in enumerate(pruned_rir):
+                if not code:
+                    continue
+                end = pruned_rir[i + 1][0] if i + 1 < len(pruned_rir) else max_end
+                combined.append((start, end, 0, code))
+            combined.extend(curated)
+            ranges[family] = fit(flatten(combined), limit)
+        else:
+            ranges[family] = fit(flatten(curated), limit)
     codes = sorted({code for own in ranges.values() for _, code in own if code})
     number = {code: i + 1 for i, code in enumerate(codes)}
     number[""] = 0

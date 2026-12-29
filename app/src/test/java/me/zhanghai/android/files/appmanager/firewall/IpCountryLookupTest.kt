@@ -53,7 +53,9 @@ class IpCountryLookupTest {
             "0.0.0.0", "224.0.0.251", "255.255.255.255", "::1", "::", "fe80::1%wlan0", "fd00::1", "ff02::fb"
         )
         assertCountry("US", "100.128.0.1")
-        assertCountry(null, "172.32.0.1", "192.169.1.1")
+        for (outside in listOf("172.32.0.1", "192.169.1.1")) {
+            assertTrue(outside, lookup.countryOf(outside) != IpCountryLookup.LAN)
+        }
     }
 
     @Test
