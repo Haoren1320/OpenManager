@@ -9,114 +9,125 @@
     android:background="@drawable/dialog_card_background"
     android:padding="20dp">
 
-    <!-- Header: Icon + Title & Channel Badge -->
+    <!-- Everything above the buttons gives way in a short window (split screen, large text): both
+         weights only take height away, first from the changelog. The buttons keep theirs. -->
     <LinearLayout
+        android:id="@+id/layoutUpdateInfo"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingBottom="12dp">
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <ImageView
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:src="@drawable/download_icon_white_24dp"
-            app:tint="?attr/colorPrimary" />
-
+        <!-- Header: Icon + Title & Channel Badge -->
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="12dp"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingBottom="12dp">
 
-            <TextView
-                android:id="@+id/tvUpdateTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/update_available_title"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:src="@drawable/download_icon_white_24dp"
+                app:tint="?attr/colorPrimary" />
 
-            <TextView
-                android:id="@+id/tvUpdateChannel"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:textColor="#81C784"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                tools:text="Canal: Release (Estable)" />
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvUpdateTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/update_available_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvUpdateChannel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#81C784"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    tools:text="Canal: Release (Estable)" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
 
-    <View
-        android:id="@+id/dividerUpdateTop"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#383838"
-        android:layout_marginBottom="12dp" />
+        <View
+            android:id="@+id/dividerUpdateTop"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#383838"
+            android:layout_marginBottom="12dp" />
 
-    <!-- Version & File Info Grid -->
-    <LinearLayout
-        android:id="@+id/boxUpdateVersion"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:background="@drawable/version_box_background"
-        android:padding="12dp"
-        android:layout_marginBottom="12dp">
-
-        <TextView
-            android:id="@+id/tvUpdateVersionInfo"
+        <!-- Version & File Info Grid -->
+        <LinearLayout
+            android:id="@+id/boxUpdateVersion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#EEEEEE"
+            android:orientation="vertical"
+            android:background="@drawable/version_box_background"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/tvUpdateVersionInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#EEEEEE"
+                android:textSize="13sp"
+                android:lineSpacingExtra="3dp"
+                tools:text="Nueva versión: v1.9.66\nVersión actual: v1.9.65" />
+
+            <TextView
+                android:id="@+id/tvUpdateFileInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#B0BEC5"
+                android:textSize="12sp"
+                android:fontFamily="monospace"
+                android:layout_marginTop="4dp"
+                tools:text="Archivo: OpenManager-v1.9.66-release.apk (34.9 MB)" />
+        </LinearLayout>
+
+        <!-- Changelog Section Header -->
+        <TextView
+            android:id="@+id/tvUpdateChangelogHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/update_changelog_label"
+            android:textColor="#FFB74D"
             android:textSize="13sp"
-            android:lineSpacingExtra="3dp"
-            tools:text="Nueva versión: v1.9.66\nVersión actual: v1.9.65" />
+            android:textStyle="bold"
+            android:layout_marginBottom="6dp" />
 
-        <TextView
-            android:id="@+id/tvUpdateFileInfo"
+        <!-- Changelog Scroll Container -->
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scrollUpdateChangelog"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#B0BEC5"
-            android:textSize="12sp"
-            android:fontFamily="monospace"
-            android:layout_marginTop="4dp"
-            tools:text="Archivo: OpenManager-v1.9.66-release.apk (34.9 MB)" />
+            android:layout_height="180dp"
+            android:layout_weight="1"
+            android:background="@drawable/changelog_box_background"
+            android:padding="12dp"
+            android:fadeScrollbars="false"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/tvUpdateChangelog"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#E0E0E0"
+                android:textSize="12.5sp"
+                android:lineSpacingExtra="3dp"
+                tools:text="Changelog text..." />
+        </androidx.core.widget.NestedScrollView>
     </LinearLayout>
-
-    <!-- Changelog Section Header -->
-    <TextView
-        android:id="@+id/tvUpdateChangelogHeader"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/update_changelog_label"
-        android:textColor="#FFB74D"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="6dp" />
-
-    <!-- Changelog Scroll Container -->
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/scrollUpdateChangelog"
-        android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:background="@drawable/changelog_box_background"
-        android:padding="12dp"
-        android:fadeScrollbars="false"
-        android:scrollbars="vertical">
-
-        <TextView
-            android:id="@+id/tvUpdateChangelog"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#E0E0E0"
-            android:textSize="12.5sp"
-            android:lineSpacingExtra="3dp"
-            tools:text="Changelog text..." />
-    </androidx.core.widget.NestedScrollView>
 
     <View
         android:id="@+id/dividerUpdateBottom"
@@ -128,6 +139,7 @@
 
     <!-- Actions -->
     <LinearLayout
+        android:id="@+id/layoutUpdateActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">

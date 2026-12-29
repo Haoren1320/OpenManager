@@ -101,6 +101,8 @@ import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.storage.Storages
 import me.zhanghai.android.files.util.getColorByAttr
+import me.zhanghai.android.files.util.DesktopInputPolicy
+import me.zhanghai.android.files.util.FileListShortcut
 import me.zhanghai.android.files.util.Haptics
 import me.zhanghai.android.files.util.isMounted
 import me.zhanghai.android.files.util.createIntent
@@ -375,6 +377,7 @@ open class FileListActivity : AppActivity() {
         btnMoveOpposite = findViewById(R.id.btnMoveOpposite)
         btnDeleteSelection = findViewById(R.id.btnDeleteSelection)
         btnMoreSelection = findViewById(R.id.btnMoreSelection)
+        applyCompactBars()
 
         if (savedInstanceState == null) {
             val intentA = Intent(intent)
@@ -2875,6 +2878,26 @@ open class FileListActivity : AppActivity() {
      */
     private fun selectionSizeText(): String = formatSelectionSize(this, activeFragment.selectedFiles)
 
+    /** In a short landscape window (a phone on its side) the bars are lower, for more file rows. */
+    private val barHeightPx: Int by lazy {
+        val compact = DesktopInputPolicy.isCompactHeight(resources.configuration)
+        (DesktopInputPolicy.barHeightDp(compact) * resources.displayMetrics.density).toInt()
+    }
+
+    private fun applyCompactBars() {
+        // As laid out in XML everywhere else, portrait included.
+        if (!DesktopInputPolicy.isCompactHeight(resources.configuration)) return
+        mainToolbar.minimumHeight = barHeightPx
+        findViewById<View>(R.id.bottomBar)?.minimumHeight = barHeightPx
+        for (bar in listOfNotNull<View>(
+            mainToolbar, findViewById(R.id.mainToolbarContent), bottomBarNormal, bottomBarSelection
+        )) {
+            val params = bar.layoutParams
+            params.height = barHeightPx
+            bar.layoutParams = params
+        }
+    }
+
     private fun updateBottomBarMargin() {
         val bottomBar = findViewById<View>(R.id.bottomBar) ?: return
         val addMargin = Settings.ADD_BOTTOM_MARGIN.valueCompat
@@ -2885,7 +2908,7 @@ open class FileListActivity : AppActivity() {
         }
         val density = resources.displayMetrics.density
         val customMarginPx = (marginDp * density).toInt()
-        val baseHeightPx = (44 * density).toInt()
+        val baseHeightPx = barHeightPx
 
         val bottomInsetPx = if (!isKeyboardVisible) {
             systemNavBarBottom + customMarginPx
@@ -4979,8 +5002,51 @@ open class FileListActivity : AppActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (handleShortcut(event)) return true
         if (startQuickFilterFromKey(event)) return true
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * Keys of a physical keyboard over the file list (see [DesktopInputPolicy]). A text field with
+     * the focus and the open side menu keep their keys; dialogs have a window of their own.
+     */
+    private fun handleShortcut(event: KeyEvent): Boolean {
+        val shortcut = DesktopInputPolicy.fileListShortcut(
+            event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.isMetaPressed
+        ) ?: return false
+        if (!::fragmentA.isInitialized || !::fragmentB.isInitialized || !activeFragment.isAdded) return false
+        if (currentFocus is EditText || drawerLayout.isDrawerOpen(GravityCompat.START)) return false
+        val fragment = activeFragment
+        if (fragment.isPicking && !shortcut.isAllowedWhilePicking) return false
+        val selected = fragment.selectedFiles
+        val applies = when (shortcut) {
+            FileListShortcut.COPY, FileListShortcut.CUT, FileListShortcut.DELETE -> selected.isNotEmpty()
+            FileListShortcut.RENAME -> selected.size == 1
+            FileListShortcut.PASTE -> fragment.canPaste
+            // One panel at a time: Tab moves through the screen, as Android does.
+            FileListShortcut.SWITCH_PANEL -> !isSinglePanel && areBothPanelsShown
+            FileListShortcut.NAVIGATE_UP -> fragment.canNavigateUp
+            FileListShortcut.SEARCH -> true
+        }
+        if (!applies) return false
+        // Held down: once is enough.
+        if (event.repeatCount != 0) return true
+        when (shortcut) {
+            FileListShortcut.COPY -> fragment.copySelectedFiles()
+            FileListShortcut.CUT -> fragment.cutSelectedFiles()
+            FileListShortcut.PASTE -> fragment.pasteHere()
+            FileListShortcut.RENAME -> fragment.showRenameFileDialog(selected.first())
+            FileListShortcut.DELETE -> fragment.deleteSelectedFiles()
+            FileListShortcut.SEARCH -> showSearchDialog()
+            FileListShortcut.SWITCH_PANEL -> {
+                showPanel(1 - activePanelIndex)
+                activeFragment.focusList()
+            }
+            FileListShortcut.NAVIGATE_UP -> fragment.navigateUp()
+        }
+        if (BuildConfig.DEBUG) android.util.Log.d("OMShortcut", "files $shortcut panel=$activePanelIndex")
+        return true
     }
 
     /**

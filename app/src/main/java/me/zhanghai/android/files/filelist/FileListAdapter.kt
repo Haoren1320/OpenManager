@@ -23,6 +23,7 @@ import coil.dispose
 import coil.load
 import java8.nio.file.Path
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import me.zhanghai.android.fastscroll.PopupTextProvider
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.coil.AppIconPackageName
@@ -46,6 +47,7 @@ import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.AnimatedListAdapter
 import me.zhanghai.android.files.ui.CheckableForegroundLinearLayout
 import me.zhanghai.android.files.ui.CheckableItemBackground
+import me.zhanghai.android.files.util.DesktopInputPolicy
 import me.zhanghai.android.files.util.isMaterial3Theme
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.valueCompat
@@ -192,6 +194,8 @@ class FileListAdapter(
     private var cachedDensity: Float = -1f
     private var cachedSizeForDims: Int = -1
     private var cachedRowHeightPx: Int = 0
+    /** Room above and below the text of a row whose name may take several lines. */
+    private var cachedRowPaddingPx: Int = 0
     private var cachedIconContainerPx: Int = 0
     private var cachedIconPx: Int = 0
     private var cachedNamePx: Float = 0f
@@ -647,6 +651,17 @@ class FileListAdapter(
                     true
                 }
             }
+            // The secondary button of a mouse opens the same menu as a long press.
+            itemLayout.setOnContextClickListener {
+                val owner = bindingAdapter as? FileListAdapter
+                val bound = boundFile
+                if (owner == null || bound == null || isParentItem || owner.pickOptions != null) {
+                    false
+                } else {
+                    owner.listener.showMtMenu(bound)
+                    true
+                }
+            }
             // In single-panel mode tapping the icon toggles selection (horizontal row swipe switches
             // panels); in dual-panel mode tapping the icon acts like tapping the row.
             iconLayout.setOnClickListener {
@@ -916,7 +931,7 @@ class FileListAdapter(
         val shouldLoadThumbnailIcon = supportsThumbnail && holder.thumbnailIconImage != null &&
             file.mimeType.isApk
         val allowCrossfade = !visualPerformanceMode
-        ensureDimensionsCached(holder.itemView.resources.displayMetrics)
+        ensureDimensionsCached(holder.itemView.resources)
         val iconTargetPx = if (holder.descriptionText != null) cachedIconPx else cachedLargeIconPx
         val thumbTargetPx = if (holder.descriptionText != null) cachedIconPx else cachedGridThumbPx
 
@@ -1191,7 +1206,8 @@ class FileListAdapter(
         }
     }
 
-    private fun ensureDimensionsCached(dm: android.util.DisplayMetrics) {
+    private fun ensureDimensionsCached(resources: android.content.res.Resources) {
+        val dm = resources.displayMetrics
         val density = dm.density
         if (cachedDensity == density && cachedSizeForDims == fileListSize) {
             return
@@ -1220,6 +1236,18 @@ class FileListAdapter(
                 cachedNameSp = 13f
                 cachedDescSp = 11f
             }
+        }
+        cachedRowPaddingPx = (4 * density).toInt()
+        // A short landscape window: lower rows, so more of them fit in the panel.
+        val configuration = resources.configuration
+        if (DesktopInputPolicy.isCompactHeight(configuration)) {
+            val rowDp = DesktopInputPolicy.compactRowHeightDp(
+                (cachedRowHeightPx / density).roundToInt(), cachedNameSp, cachedDescSp, configuration.fontScale
+            )
+            cachedRowHeightPx = (rowDp * density).toInt()
+            cachedRowPaddingPx = density.toInt()
+            cachedIconContainerPx =
+                minOf(cachedIconContainerPx, cachedRowHeightPx - 2 * cachedRowPaddingPx)
         }
         cachedNamePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, cachedNameSp, dm)
         cachedDescPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, cachedDescSp, dm)
@@ -1279,7 +1307,7 @@ class FileListAdapter(
             }
         }
         if (holder.descriptionText != null) {
-            ensureDimensionsCached(holder.itemView.resources.displayMetrics)
+            ensureDimensionsCached(holder.itemView.resources)
             // Several name lines need a taller row: the size setting's height becomes the minimum.
             val multiLine = this.maxLines > 1
             updateViewSizeIfChanged(
@@ -1287,7 +1315,7 @@ class FileListAdapter(
                 height = if (multiLine) ViewGroup.LayoutParams.WRAP_CONTENT else cachedRowHeightPx
             )
             holder.itemLayout.minimumHeight = cachedRowHeightPx
-            val verticalPadding = if (multiLine) (4 * holder.itemView.resources.displayMetrics.density).toInt() else 0
+            val verticalPadding = if (multiLine) cachedRowPaddingPx else 0
             if (holder.itemLayout.paddingTop != verticalPadding) {
                 holder.itemLayout.setPadding(
                     holder.itemLayout.paddingLeft, verticalPadding,

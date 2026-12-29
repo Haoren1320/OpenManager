@@ -2813,6 +2813,32 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         viewModel.selectFiles(files, false)
     }
 
+    /**
+     * Ctrl+C and Ctrl+X: as on a computer, these files take the place of the ones copied before
+     * (the menus add to them).
+     */
+    fun copySelectedFiles() = copyFiles(takeSelectedFiles())
+
+    fun cutSelectedFiles() = cutFiles(takeSelectedFiles())
+
+    /** A copy: the selection itself is cleared once its files are waiting to be pasted. */
+    private fun takeSelectedFiles(): FileItemSet {
+        viewModel.clearPasteState()
+        return viewModel.selectedFiles.filterTo(fileItemSetOf()) { !it.isParentDirectoryItem }
+    }
+
+    /** Files were copied or cut, and are waiting to be pasted in a folder. */
+    val canPaste: Boolean
+        get() = isAdded && viewModel.pickOptions == null && viewModel.pasteState.files.isNotEmpty()
+
+    /** Ctrl+V: the paste bar's button. */
+    fun pasteHere() = pasteFiles(currentPath)
+
+    /** Gives the list the keyboard focus. */
+    fun focusList() {
+        if (this::binding.isInitialized) binding.recyclerView.requestFocus()
+    }
+
     fun confirmDeleteFiles(files: FileItemSet) {
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext())) {
             val protectedFile = files.firstOrNull { DeadManProtectionManager.isProtectedFromModification(it.path) }
@@ -3630,46 +3656,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     /** By its name; null when only its content can tell (see [isProbableText]). */
-    private fun isTextFileOrProbableText(path: Path): Boolean? {
-        val name = path.fileName?.toString()?.lowercase() ?: ""
-        val ext = name.substringAfterLast('.', "")
-        val binaryExtensions = setOf(
-            "ttf", "otf", "woff", "woff2", "ttc", "eot",
-            "apk", "apks", "xapk", "jar", "zip", "rar", "7z", "tar", "gz", "xz",
-            "dex", "so", "dll", "exe", "bin", "dat", "o", "a",
-            "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "psd",
-            "mp3", "ogg", "wav", "flac", "m4a", "aac",
-            "mp4", "mkv", "avi", "mov", "flv", "webm",
-            "pdf", "db", "sqlite", "arsc",
-            "epub", "fb2", "djvu", "djv", "chm", "mobi", "azw", "azw3", "cbr", "cbz",
-            "doc", "docx", "dot", "dotx", "rtf", "mht", "mhtm", "mhtml"
-        )
-        if (ext in binaryExtensions) {
-            return false
-        }
-        val textExtensions = setOf(
-            "txt", "log", "md", "markdown", "json", "xml", "html", "htm", "css",
-            "js", "ts", "jsx", "tsx", "py", "c", "cpp", "cc", "cxx", "h", "hpp",
-            "java", "kt", "kts", "rs", "go", "php", "sql", "gradle", "properties",
-            "conf", "ini", "env", "rc", "yaml", "yml", "toml", "csv", "tsv",
-            "smali", "bat", "cmd", "sh", "bash", "zsh", "svg", "vue", "dart",
-            "lua", "rb", "swift", "cmake", "proto", "diff", "patch", "info",
-            "cfg", "nfo", "prop", "list"
-        )
-        if (ext.isNotEmpty() && ext in textExtensions) {
-            return true
-        }
-        val commonExtensionless = setOf(
-            "readme", "license", "licence", "copying", "authors", "contributors",
-            "changelog", "news", "install", "todo", "makefile", "dockerfile",
-            "gemfile", "rakefile", "vagrantfile", "procfile", "hosts", "resolv.conf",
-            "group", "passwd", "shadow", "gshadow", "fstab", "prop", "rc"
-        )
-        if (name in commonExtensionless) {
-            return true
-        }
-        return if (ext.isEmpty()) false else null
-    }
+    private fun isTextFileOrProbableText(path: Path): Boolean? =
+        TextFileNames.isText(path.fileName?.toString().orEmpty())
 
     private fun isProbableText(head: FileHead): Boolean {
         val bytes = head.bytes ?: return false

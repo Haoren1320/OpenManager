@@ -32,6 +32,17 @@
         android:title="@string/om_text_editor_open_files"
         app:showAsAction="never" />
 
+    <!-- Landscape screens with room for the folder panel only. -->
+    <item
+        android:id="@+id/action_folder_panel"
+        android:icon="@drawable/directory_icon_white_24dp"
+        android:orderInCategory="4"
+        android:title="@string/om_editor_folder_panel"
+        android:visible="false"
+        app:iconTint="?colorControlNormal"
+        app:showAsAction="always"
+        tools:ignore="AlwaysShowAction" />
+
     <item
         android:id="@+id/action_preview_html"
         android:icon="@drawable/ic_editor_preview_web_24dp"
@@ -167,6 +178,17 @@
         android:checkable="true"
         android:checked="false"
         android:title="@string/om_text_editor_show_invisibles"
+        app:showAsAction="never" />
+
+    <!-- With a physical keyboard the bar is hidden: this brings it back. -->
+    <item
+        android:id="@+id/action_symbol_bar"
+        android:icon="@drawable/ic_key_keyboard_24dp"
+        android:orderInCategory="82"
+        android:checkable="true"
+        android:checked="false"
+        android:title="@string/text_editor_symbol_bar"
+        android:visible="false"
         app:showAsAction="never" />
 
     <item

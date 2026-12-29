@@ -52,6 +52,7 @@
             app:contentInsetEnd="0dp">
 
             <LinearLayout
+                android:id="@+id/mainToolbarContent"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:gravity="center_vertical"
