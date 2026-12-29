@@ -302,4 +302,18 @@ object PerformanceModeManager {
         thumbMode == "1" -> smoothLabel
         else -> standardLabel
     }
+
+    /** What the Ultra RAM row of the appearance hub says is active. */
+    enum class HubState { OFF, ULTRA_ICONS_ONLY, ULTRA_LIGHT_THUMBNAILS }
+
+    /**
+     * Ultra RAM starts with icons only, but choosing Full or Optimized inside it does load
+     * thumbnails, in its light way (see [UltraRamVisualDefaults]). The row kept saying "vector icons
+     * only" next to a selected Full, so nobody could tell which of the two was true.
+     */
+    fun hubStateOf(isUltraPerf: Boolean, thumbMode: String): HubState = when {
+        !isUltraPerf -> HubState.OFF
+        thumbMode == UltraRamVisualDefaults.THUMBNAILS_ICONS_ONLY -> HubState.ULTRA_ICONS_ONLY
+        else -> HubState.ULTRA_LIGHT_THUMBNAILS
+    }
 }

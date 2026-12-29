@@ -39,7 +39,7 @@ fun Parameters.pdfPageIndex(): Int? = value(PdfPageFetcher.PDF_PAGE_INDEX_KEY) a
 
 class PdfPageFetcher(
     private val options: Options,
-    private val openParcelFileDescriptor: () -> ParcelFileDescriptor
+    private val openParcelFileDescriptor: suspend () -> ParcelFileDescriptor
 ) : Fetcher {
     override suspend fun fetch(): FetchResult =
         openParcelFileDescriptor().use { pfd ->
@@ -93,6 +93,6 @@ class PdfPageFetcher(
         override fun create(data: T, options: Options, imageLoader: ImageLoader): Fetcher =
             PdfPageFetcher(options) { openParcelFileDescriptor(data) }
 
-        protected abstract fun openParcelFileDescriptor(data: T): ParcelFileDescriptor
+        protected abstract suspend fun openParcelFileDescriptor(data: T): ParcelFileDescriptor
     }
 }

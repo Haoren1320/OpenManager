@@ -11,7 +11,11 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import java8.nio.file.Path
+import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.util.ChannelReadLimits
+import me.zhanghai.android.files.util.setDataSource
+import java.io.Closeable
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -64,18 +68,25 @@ object MediaResolution {
                 val file = path.toFile()
                 if (isVideo) {
                     MediaMetadataRetriever().let { retriever ->
+                        var source: Closeable? = null
                         try {
-                            retriever.setDataSource(file.path)
+                            source = retriever.setDataSource(path, ChannelReadLimits.THUMBNAIL)
                             val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                             val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                             label(w, h)
                         } finally {
                             retriever.release()
+                            source?.close()
                         }
                     }
                 } else {
                     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(file.path, options)
+                    if (file.canRead()) {
+                        BitmapFactory.decodeFile(file.path, options)
+                    } else {
+                        // Only root or Shizuku can read it.
+                        path.newInputStream().use { BitmapFactory.decodeStream(it, null, options) }
+                    }
                     label(options.outWidth, options.outHeight)
                 }
             } catch (_: Throwable) {

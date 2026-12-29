@@ -317,10 +317,13 @@ class AppearancePerformanceHubPreference : Preference {
         tvTurbo?.setTextColor(palette.textPrimary)
         tvTurboSub?.apply {
             text = ctx.getString(
-                if (visualPerf) {
-                    R.string.settings_hub_turbo_subtitle_on
-                } else {
-                    R.string.settings_hub_turbo_subtitle_off
+                when (PerformanceModeManager.hubStateOf(visualPerf, thumbMode)) {
+                    PerformanceModeManager.HubState.OFF ->
+                        R.string.settings_hub_turbo_subtitle_off
+                    PerformanceModeManager.HubState.ULTRA_ICONS_ONLY ->
+                        R.string.settings_hub_turbo_subtitle_on
+                    PerformanceModeManager.HubState.ULTRA_LIGHT_THUMBNAILS ->
+                        R.string.settings_hub_turbo_subtitle_on_thumbnails
                 }
             )
             setTextColor(if (visualPerf) emeraldColor else palette.textSecondary)

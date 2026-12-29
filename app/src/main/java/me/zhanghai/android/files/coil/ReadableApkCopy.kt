@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.util.ChannelReadLimits
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -49,8 +50,8 @@ internal object ReadableApkCopy {
 
     fun isNeeded(path: Path): Boolean = path.isLinuxPath && !path.toFile().canRead()
 
-    fun canCopy(size: Long, usableBytes: Long): Boolean =
-        size in 1..MAX_BYTES && usableBytes - size >= MIN_FREE_BYTES
+    fun canCopy(size: Long, usableBytes: Long, maxBytes: Long = MAX_BYTES): Boolean =
+        size in 1..maxBytes && usableBytes - size >= MIN_FREE_BYTES
 
     suspend fun <R> use(path: Path, size: Long, cacheDir: File, block: suspend (Path) -> R): R =
         mutex.withLock {
@@ -59,21 +60,27 @@ internal object ReadableApkCopy {
 
     /**
      * The copy itself, for a caller that keeps it open for a while (a dialog). It does not wait for
-     * the icons of a folder, nor do they delete it when they clean up.
+     * the icons of a folder, nor do they delete it when they clean up. PDF thumbnails use it too,
+     * with smaller [limits].
      */
     @Throws(IOException::class)
-    suspend fun copy(size: Long, cacheDir: File, openSource: () -> InputStream): Copy {
+    suspend fun copy(
+        size: Long,
+        cacheDir: File,
+        limits: ChannelReadLimits = ChannelReadLimits(MAX_BYTES, Long.MAX_VALUE),
+        openSource: () -> InputStream
+    ): Copy {
         val directory = File(cacheDir, DIR)
         val file = synchronized(live) {
             directory.listFiles()?.forEach { if (it !in live) it.delete() }
             directory.mkdirs()
-            if (!canCopy(size, directory.usableSpace)) {
-                throw IOException("Not copying an APK of $size bytes")
+            if (!canCopy(size, directory.usableSpace, limits.maxBytes)) {
+                throw IOException("Not copying a file of $size bytes")
             }
             File.createTempFile("icon", ".apk", directory).also { live += it }
         }
         try {
-            openSource().use { copyTo(it, file) }
+            openSource().use { copyTo(it, file, limits.maxBytes, limits.maxMillis) }
             // Android 14+ / HyperOS hardening prefers read-only APKs when opened from cacheDir.
             file.setReadOnly()
         } catch (e: Throwable) {
@@ -90,14 +97,26 @@ internal object ReadableApkCopy {
         }
     }
 
-    /** Stops when the row scrolls away, and at [maxBytes] if the file is larger than it said. */
-    suspend fun copyTo(input: InputStream, target: File, maxBytes: Long = MAX_BYTES) {
+    /**
+     * Stops when the row scrolls away, after [maxMillis], and at [maxBytes] if the file is larger
+     * than it said.
+     */
+    suspend fun copyTo(
+        input: InputStream,
+        target: File,
+        maxBytes: Long = MAX_BYTES,
+        maxMillis: Long = Long.MAX_VALUE
+    ) {
         val context = currentCoroutineContext()
+        val startNanos = System.nanoTime()
         val buffer = ByteArray(BUFFER_SIZE)
         var copied = 0L
         target.outputStream().use { output ->
             while (true) {
                 context.ensureActive()
+                if ((System.nanoTime() - startNanos) / 1_000_000 >= maxMillis) {
+                    throw IOException("Copying for more than $maxMillis ms")
+                }
                 val read = input.read(buffer)
                 if (read < 0) break
                 copied += read

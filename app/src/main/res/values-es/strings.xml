@@ -1080,6 +1080,7 @@
     <string name="settings_hub_turbo_title">Modo de alto rendimiento (Ultra RAM)</string>
     <string name="settings_hub_turbo_subtitle_off">Reduce RAM activa, quita animaciones y acelera toda la app</string>
     <string name="settings_hub_turbo_subtitle_on">Cachés mínimos · Animaciones 0ms · Solo vectores</string>
+    <string name="settings_hub_turbo_subtitle_on_thumbnails">Miniaturas ligeras · Cachés mínimos · Animaciones 0ms</string>
     <string name="settings_hub_status_standard">Estándar</string>
     <string name="settings_hub_status_smooth">⚡ Fluido</string>
     <string name="settings_hub_status_ultra">⚡ Ultra Rápido</string>

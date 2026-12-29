@@ -8,6 +8,7 @@ package me.zhanghai.android.files.coil
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import me.zhanghai.android.files.util.ChannelReadLimits
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -128,5 +129,22 @@ class ReadableApkCopyTest {
         }
         assertEquals(false, opened)
         assertEquals(0, copyFiles())
+    }
+
+    @Test
+    fun aPdfThumbnailHasSmallerLimits() {
+        // The size it says, the size it has and the time it takes.
+        for ((size, limits) in listOf(
+            1001L to ChannelReadLimits(1000, Long.MAX_VALUE),
+            10L to ChannelReadLimits(1000, Long.MAX_VALUE),
+            10L to ChannelReadLimits(5000, 0)
+        )) {
+            assertThrows(IOException::class.java) {
+                runBlocking {
+                    ReadableApkCopy.copy(size, folder.root, limits) { ByteArray(2000).inputStream() }
+                }
+            }
+            assertEquals(0, copyFiles())
+        }
     }
 }

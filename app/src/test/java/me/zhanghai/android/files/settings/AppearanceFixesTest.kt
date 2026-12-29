@@ -65,6 +65,29 @@ class AppearanceFixesTest {
     }
 
     @Test
+    fun theHubSaysWhatTheListDoes() {
+        val fle = me.zhanghai.android.files.filelist.FileListEngine
+        // "Vector icons only" next to a selected Full (Telegram #1290): the row follows the choice.
+        for (mode in listOf("0", "1", "2")) {
+            val state = PerformanceModeManager.hubStateOf(isUltraPerf = true, thumbMode = mode)
+            val loadsThumbnails =
+                fle.canDecodeThumbnails(mode.toInt(), ultraRam = true, flinging = false, itemCount = 10)
+            assertEquals(
+                if (loadsThumbnails) {
+                    PerformanceModeManager.HubState.ULTRA_LIGHT_THUMBNAILS
+                } else {
+                    PerformanceModeManager.HubState.ULTRA_ICONS_ONLY
+                },
+                state
+            )
+            assertEquals(
+                PerformanceModeManager.HubState.OFF,
+                PerformanceModeManager.hubStateOf(isUltraPerf = false, thumbMode = mode)
+            )
+        }
+    }
+
+    @Test
     fun thumbnailDiskCacheDropsTheOldestPastItsBudget() {
         val dir = java.nio.file.Files.createTempDirectory("om_thumbs_test").toFile()
         try {

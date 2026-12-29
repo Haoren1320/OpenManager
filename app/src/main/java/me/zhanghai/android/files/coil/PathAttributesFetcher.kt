@@ -24,6 +24,9 @@ import coil.size.Dimension
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.compat.use
 import me.zhanghai.android.files.file.MimeType
@@ -47,18 +50,29 @@ import me.zhanghai.android.files.provider.document.resolver.DocumentResolver
 import me.zhanghai.android.files.provider.ftp.isFtpPath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.settings.Settings
+import me.zhanghai.android.files.util.ChannelReadLimits
 import me.zhanghai.android.files.util.getDimensionPixelSize
 import me.zhanghai.android.files.util.getPackageArchiveInfoCompat
 import me.zhanghai.android.files.util.isGetPackageArchiveInfoCompatible
 import me.zhanghai.android.files.util.isMediaMetadataRetrieverCompatible
 import me.zhanghai.android.files.util.runWithCancellationSignal
-import me.zhanghai.android.files.util.setDataSource
 import me.zhanghai.android.files.util.valueCompat
 import okio.buffer
 import okio.source
 import java.io.Closeable
 import java.io.IOException
 import me.zhanghai.android.files.util.setDataSource as appSetDataSource
+
+/** Each read of a root or Shizuku file is a binder call, whatever its size (up to 128 KB). */
+private const val PRIVILEGED_BUFFER_BYTES = 64 * 1024
+
+private val PRIVILEGED_PDF_LIMITS =
+    ChannelReadLimits.THUMBNAIL.copy(maxBytes = 32L * 1024 * 1024)
+
+private suspend fun MediaMetadataRetriever.setThumbnailDataSource(path: Path): Closeable {
+    val context = currentCoroutineContext()
+    return appSetDataSource(path, ChannelReadLimits.THUMBNAIL) { context.isActive }
+}
 
 class PathAttributesKeyer : Keyer<Pair<Path, BasicFileAttributes>> {
     override fun key(data: Pair<Path, BasicFileAttributes>, options: Options): String {
@@ -84,8 +98,9 @@ class PathAttributesFetcher(
         val isApk = AndroidFileTypeDetector.getMimeType(path, attributes).asMimeType().isApk
         // Ultra RAM: the memory cache is tiny, so expensive thumbnails (video frame, APK icon,
         // PDF page) are kept as small files instead of being made again on every scroll back. So is
-        // the icon of an APK only root can read, which takes a copy of the whole file.
-        val cacheInitially = PerformanceModeManager.isEnabled || keepVideoFrameOnDisk() || isApkOnlyRootCanRead()
+        // the icon of an APK or the page of a PDF only root or Shizuku can read, which takes a copy
+        // of the whole file.
+        val cacheInitially = PerformanceModeManager.isEnabled || keepVideoFrameOnDisk() || isCopiedToBeRead()
         val canReadCache = cacheInitially || (isApk && path.isLinuxPath)
         if (px !in 1..512 || !canReadCache) {
             return fetchUncached()
@@ -116,7 +131,8 @@ class PathAttributesFetcher(
         if (!AndroidFileTypeDetector.getMimeType(path, attributes).asMimeType().isVideo) return false
         val videos = if (path.isLinuxPath) {
             val parent = runCatching { path.toFile().parentFile }.getOrNull() ?: return false
-            VideoThumbnailPolicy.videosIn(parent).takeIf { it >= 0 } ?: return false
+            // A folder only root or Shizuku can list is costly to read too, like a remote one.
+            VideoThumbnailPolicy.videosIn(parent).coerceAtLeast(0)
         } else {
             // A remote or document folder cannot be counted cheaply; its frames cost the most.
             0
@@ -126,10 +142,10 @@ class PathAttributesFetcher(
         )
     }
 
-    private fun isApkOnlyRootCanRead(): Boolean {
+    private fun isCopiedToBeRead(): Boolean {
         val (path, attributes) = data
-        return AndroidFileTypeDetector.getMimeType(path, attributes).asMimeType().isApk &&
-            ReadableApkCopy.isNeeded(path)
+        val mimeType = AndroidFileTypeDetector.getMimeType(path, attributes).asMimeType()
+        return (mimeType.isApk || mimeType.isPdf) && ReadableApkCopy.isNeeded(path)
     }
 
     private suspend fun fetchUncached(): FetchResult? {
@@ -209,22 +225,31 @@ class PathAttributesFetcher(
                 }
             }
             mimeType.isImage || mimeType == MimeType.GENERIC -> {
-                val inputStream = path.newInputStream()
+                var inputStream = path.newInputStream()
+                if (path.isLinuxPath && !path.toFile().canRead()) {
+                    // Okio reads 8 KB at a time: a binder call each through root or Shizuku.
+                    inputStream = inputStream.buffered(PRIVILEGED_BUFFER_BYTES)
+                }
                 return SourceResult(
                     ImageSource(inputStream.source().buffer(), options.context),
                     if (mimeType != MimeType.GENERIC) mimeType.value else null, path.dataSource
                 )
             }
             mimeType.isMedia && path.isMediaMetadataRetrieverCompatible -> {
+                var source: Closeable? = null
                 val embeddedPicture = try {
                     MediaMetadataRetriever().use { retriever ->
-                        retriever.setDataSource(path)
+                        source = retriever.setThumbnailDataSource(path)
                         retriever.embeddedPicture
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                     null
+                } finally {
+                    source?.close()
                 }
+                // The row may have scrolled away, which also stops the reads above.
+                currentCoroutineContext().ensureActive()
                 if (embeddedPicture != null) {
                     return SourceResult(
                         ImageSource(
@@ -269,21 +294,35 @@ class PathAttributesFetcher(
         }
 
         private val videoFrameFetcherFactory = object : VideoFrameFetcher.Factory<Path>() {
-            override fun MediaMetadataRetriever.setDataSource(data: Path) {
-                appSetDataSource(data)
-            }
+            override suspend fun MediaMetadataRetriever.setDataSource(data: Path): Closeable =
+                setThumbnailDataSource(data)
         }
 
         private val pdfPageFetcherFactory = object : PdfPageFetcher.Factory<Path>() {
-            override fun openParcelFileDescriptor(data: Path): ParcelFileDescriptor =
+            override suspend fun openParcelFileDescriptor(data: Path): ParcelFileDescriptor =
                 when {
                     data.isLinuxPath ->
-                        ParcelFileDescriptor.open(data.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
+                        try {
+                            ParcelFileDescriptor.open(
+                                data.toFile(), ParcelFileDescriptor.MODE_READ_ONLY
+                            )
+                        } catch (e: IOException) {
+                            openPrivilegedPdf(data)
+                        }
                     data.isDocumentPath ->
                         DocumentResolver.openParcelFileDescriptor(data as DocumentResolver.Path, "r")
                     else -> throw IllegalArgumentException(data.toString())
                 }
         }
+
+        /**
+         * PdfRenderer needs the descriptor of a real file: a small PDF that only root or Shizuku
+         * can read is copied, and the copy is deleted as soon as it is open.
+         */
+        private suspend fun openPrivilegedPdf(path: Path): ParcelFileDescriptor =
+            ReadableApkCopy.copy(path.size(), context.cacheDir, PRIVILEGED_PDF_LIMITS) {
+                path.newInputStream()
+            }.use { ParcelFileDescriptor.open(it.file, ParcelFileDescriptor.MODE_READ_ONLY) }
 
         override fun create(
             data: Pair<Path, BasicFileAttributes>,
