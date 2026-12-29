@@ -1,3 +1,17 @@
+# OpenManager v3.8.33: Tarjetas de diagnóstico CLI-kit en la terminal y Root automático en rutas protegidas
+
+### 🖥️ Diagnóstico inteligente en la terminal (estilo `cli-kit`)
+- Cuando un script o binario termina con error en la terminal, ahora aparece una tarjeta compacta estilo `cli-kit` (`╭─ Permisos ───╮`) explicando **la causa exacta y cómo solucionarlo** en los 7 idiomas:
+  - **Falta de root en rutas protegidas** (`/data/adb/`, `/data/data/`, `/system/`, etc.).
+  - **Falta de permisos de ejecución (`chmod 755 / 777`)**.
+  - **Almacenamiento interno `noexec`** (`/sdcard/`, `/storage/`).
+  - **Saltos de línea Windows (CRLF) / shebang**, **arquitectura incompatible (`Exec format error`)**, **comando o librería faltante (`exit 127`)**, **solo lectura / DFRoot** y señales **SIGKILL / SIGSEGV**.
+
+### 🛡️ Ejecución protegida con interruptor de Root
+- El lanzador protegido de binarios ELF (`ProtectedRunUi`) ahora incluye directamente el interruptor **Ejecutar con privilegios de root** (y lo preactiva automáticamente junto al diálogo de scripts cuando el archivo está en una ruta solo-root como `/data/adb/`), evitando el error `cp: bad '...': Permission denied` al lanzar binarios desde carpetas root.
+
+---
+
 # OpenManager v3.8.32: Miniaturas Shizuku/Root, Carpetas Recientes, Inicio Fijo, WebDAV, Termux SAF, Formato `.mtd`, Subtítulos/Velocidad de Video y Temas (#32, #33, #34)
 
 ### 🖼️ Miniaturas por Shizuku / Root (`Android/data`)

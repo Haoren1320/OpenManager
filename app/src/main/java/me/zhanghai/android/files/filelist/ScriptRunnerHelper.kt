@@ -886,10 +886,16 @@ object ScriptRunnerHelper {
         // Remembered for the next script. Without root on the device there is nothing to choose.
         if (TerminalExpansionManager.isRootAvailable()) {
             val sp = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val scriptPath = scriptPathString(path)
+            val needsRootByPath = me.zhanghai.android.files.terminal.TerminalExitDiagnosis.isRootOnlyPath(scriptPath) ||
+                (path.isLinuxPath && !path.toFile().canRead())
             view.findViewById<CheckBox>(R.id.checkPropRoot).apply {
                 visibility = View.VISIBLE
                 setTextColor(palette.textPrimary)
-                isChecked = sp.getBoolean(KEY_EXEC_ROOT, false)
+                isChecked = sp.getBoolean(KEY_EXEC_ROOT, false) || needsRootByPath
+                if (needsRootByPath && isChecked) {
+                    sp.edit().putBoolean(KEY_EXEC_ROOT, true).apply()
+                }
                 setOnCheckedChangeListener { _, isChecked ->
                     sp.edit().putBoolean(KEY_EXEC_ROOT, isChecked).apply()
                 }
@@ -1259,6 +1265,13 @@ object ScriptRunnerHelper {
     fun willRunAsRoot(context: Context): Boolean {
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return sp.getBoolean(KEY_EXEC_ROOT, false) && TerminalExpansionManager.isRootAvailable()
+    }
+
+    fun setRunAsRoot(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_EXEC_ROOT, enabled)
+            .apply()
     }
 
     private fun checkConflictAndExecute(activity: Activity, path: Path) {

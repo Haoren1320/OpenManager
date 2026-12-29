@@ -1,5 +1,5 @@
 CLI kit - https://github.com/benjilx/cli-kit
-Used in: app/src/main/java/me/zhanghai/android/files/terminal/TerminalStatus.kt (spinner frames)
+Used in: app/src/main/java/me/zhanghai/android/files/terminal/TerminalStatus.kt (spinner frames and diagnostic card chrome)
 
 MIT License
 

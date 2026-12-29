@@ -76,6 +76,18 @@ object ProtectedRunUi {
             alpha = if (elf?.isAbiCompatible == false || library) 1f else 0.75f
             textSize = 13f
         })
+        val rootAvailable = TerminalExpansionManager.isRootAvailable()
+        val needsRootByPath = TerminalExitDiagnosis.isRootOnlyPath(source) || !File(source).canRead()
+        val rootSwitch = if (rootAvailable) {
+            SwitchMaterial(activity).apply {
+                isChecked = ScriptRunnerHelper.willRunAsRoot(activity) || needsRootByPath
+                setOnCheckedChangeListener { _, checked ->
+                    ScriptRunnerHelper.setRunAsRoot(activity, checked)
+                }
+            }
+        } else {
+            null
+        }
         val switch = SwitchMaterial(activity).apply {
             isChecked = ProtectedRun.isBlockNet(activity, source)
             setOnCheckedChangeListener { _, checked -> ProtectedRun.setBlockNet(activity, source, checked) }
@@ -92,9 +104,36 @@ object ProtectedRunUi {
                 .apply { topMargin = activity.dp(16) }
             setOnClickListener {
                 dialog?.dismiss()
-                launch(activity, path, switch.isChecked)
+                launch(activity, path, switch.isChecked, rootOverride = rootSwitch?.isChecked)
             }
         })
+        if (rootSwitch != null) {
+            val rootRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = activity.dp(52)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = activity.dp(8) }
+                setOnClickListener { rootSwitch.toggle() }
+            }
+            rootRow.addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(activity).apply {
+                    setText(R.string.script_pref_root_privileges)
+                    textSize = 15f
+                })
+                if (needsRootByPath) {
+                    addView(TextView(activity).apply {
+                        setText(R.string.om_term_diag_needs_root_cause)
+                        textSize = 12f
+                        alpha = 0.7f
+                    })
+                }
+            })
+            rootRow.addView(rootSwitch)
+            box.addView(rootRow)
+        }
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -144,9 +183,16 @@ object ProtectedRunUi {
     private fun signalOf(code: Int?): Int? = code?.takeIf { it in 129..192 }?.minus(128)
 
     /** Copies the binary to its run folder and runs it protected in the terminal. */
-    fun launch(activity: Activity, path: Path, blockNet: Boolean, args: String = "") {
+    fun launch(
+        activity: Activity,
+        path: Path,
+        blockNet: Boolean,
+        args: String = "",
+        rootOverride: Boolean? = null
+    ) {
         val source = if (path.isLinuxPath) path.toFile().absolutePath else path.toString()
-        val root = ScriptRunnerHelper.willRunAsRoot(activity)
+        val root = (rootOverride ?: ScriptRunnerHelper.willRunAsRoot(activity)) &&
+            TerminalExpansionManager.isRootAvailable()
         // Without root the binary is loaded by the system linker from the app's cache.
         val linker = if (root) null else runCatching { ElfInspector.inspect(path) }.getOrNull()?.let { elf ->
             when {

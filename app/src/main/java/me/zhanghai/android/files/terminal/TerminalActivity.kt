@@ -259,8 +259,26 @@ class TerminalActivity : AppActivity() {
             }
         }
 
-        override fun describeExit(session: TerminalSession, exitCode: Int): String =
-            TerminalStatus.ending(appContext, session.isRemote, exitCode)
+        override fun describeExit(session: TerminalSession, exitCode: Int): String {
+            val card = if (!session.isRemote && exitCode != 0) {
+                val entry = ScriptExecutionManager.entryFor(session)
+                val transcript = runCatching {
+                    session.emulator?.screen?.transcriptTextWithFullLinesJoined
+                }.getOrNull().orEmpty()
+                val cols = runCatching { session.emulator?.mColumns }.getOrNull() ?: 44
+                TerminalExitDiagnosis.diagnose(
+                    exitCode = exitCode,
+                    rawTranscript = transcript,
+                    scriptPath = entry?.scriptPath,
+                    isRoot = entry?.isRoot == true
+                )?.let { result ->
+                    TerminalExitDiagnosis.formatCard(appContext, result, cols)
+                }
+            } else {
+                null
+            }
+            return TerminalStatus.ending(appContext, session.isRemote, exitCode, card)
+        }
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
             // An SSH/Telnet link that died while the user was elsewhere: on return, a clear choice
