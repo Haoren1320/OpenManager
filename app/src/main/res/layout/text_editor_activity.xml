@@ -13,10 +13,91 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <FrameLayout
-        android:id="@+id/documentContainer"
+    <LinearLayout
+        android:id="@+id/editorRow"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- The files next to the open one: only in landscape, on a screen wide enough (EditorFolderPanel). -->
+        <LinearLayout
+            android:id="@+id/folderPanel"
+            android:layout_width="200dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/folderPanelHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="0dp">
+
+                <ImageButton
+                    android:id="@+id/folderPanelUp"
+                    android:layout_width="36dp"
+                    android:layout_height="44dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/file_list_action_navigate_up"
+                    android:src="@drawable/ic_arrow_upward_24dp" />
+
+                <TextView
+                    android:id="@+id/folderPanelTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:gravity="center_vertical"
+                    android:singleLine="true"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/folderPanelClose"
+                    android:layout_width="36dp"
+                    android:layout_height="44dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/close"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/close_icon_control_normal_24dp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/folderPanelMessage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="16dp"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <ListView
+                android:id="@+id/folderPanelList"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:divider="@null" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/folderPanelDivider"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/documentContainer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/openFilesPanel"

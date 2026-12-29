@@ -19,6 +19,8 @@ object TextEditorSettings {
     private const val PREF_HIGHLIGHT_CURRENT_LINE = "text_editor_highlight_current_line"
     private const val PREF_SYNTAX_HIGHLIGHTING = "text_editor_syntax_highlighting"
     private const val PREF_SHOW_SYMBOL_BAR = "text_editor_show_symbol_bar"
+    private const val PREF_SYMBOL_BAR_WITH_KEYBOARD = "text_editor_symbol_bar_with_keyboard"
+    private const val PREF_SHOW_FOLDER_PANEL = "text_editor_show_folder_panel"
     private const val PREF_AUTO_INDENT = "text_editor_auto_indent"
     private const val PREF_AUTO_CLOSE_PAIRS = "text_editor_auto_close_pairs"
     private const val PREF_AUTO_COMPLETE = "text_editor_auto_complete"
@@ -138,6 +140,26 @@ object TextEditorSettings {
     fun setShowSymbolBar(context: Context, show: Boolean) {
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putBoolean(PREF_SHOW_SYMBOL_BAR, show)
+        }
+    }
+
+    /** The symbol bar also while a physical keyboard is attached. */
+    fun isSymbolBarWithKeyboard(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_SYMBOL_BAR_WITH_KEYBOARD, false)
+
+    fun setSymbolBarWithKeyboard(context: Context, show: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit {
+            putBoolean(PREF_SYMBOL_BAR_WITH_KEYBOARD, show)
+        }
+    }
+
+    /** The folder panel, where there is room for it (landscape). */
+    fun isShowFolderPanel(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_SHOW_FOLDER_PANEL, true)
+
+    fun setShowFolderPanel(context: Context, show: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit {
+            putBoolean(PREF_SHOW_FOLDER_PANEL, show)
         }
     }
 

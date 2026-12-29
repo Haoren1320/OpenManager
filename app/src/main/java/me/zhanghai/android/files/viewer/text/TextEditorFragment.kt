@@ -42,6 +42,7 @@ import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.ImageViewCompat
 import androidx.core.widget.doAfterTextChanged
@@ -64,6 +65,7 @@ import io.github.rosemoe.sora.event.TextSizeChangeEvent
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
 import io.github.rosemoe.sora.widget.SelectionMovement
+import io.github.rosemoe.sora.widget.component.EditorAutoCompletion
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.TextEditorFragmentBinding
 import me.zhanghai.android.files.file.formatBinaryFileSize
@@ -73,6 +75,8 @@ import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.util.ActionState
 import me.zhanghai.android.files.util.DataState
 import me.zhanghai.android.files.util.ParcelableArgs
+import me.zhanghai.android.files.util.DesktopInputPolicy
+import me.zhanghai.android.files.util.EditorShortcut
 import me.zhanghai.android.files.util.addOnBackPressedCallback
 import me.zhanghai.android.files.util.args
 import me.zhanghai.android.files.util.extraPath
@@ -80,6 +84,7 @@ import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.util.fadeInUnsafe
 import me.zhanghai.android.files.util.fadeOutUnsafe
 import me.zhanghai.android.files.util.isReady
+import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
 import java.nio.charset.Charset
@@ -251,6 +256,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             updateSubtitle()
         }
 
+        applyCompactBars()
         setupEditor()
 
         setupStatusStrip()
@@ -283,7 +289,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         setReadOnly(isReadOnly)
 
         applyEditingPreferences(ctx)
-        binding.symbolBar.visibility = if (TextEditorSettings.isShowSymbolBar(ctx) && !isReadOnly) View.VISIBLE else View.GONE
+        updateSymbolBarVisibility()
 
         setupWindowInsets()
 
@@ -376,15 +382,52 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             }
         }
         editor.subscribeAlways(PublishSearchResultEvent::class.java) { _ -> updateSearchCount() }
+        editor.onCtrlWheel = { scroll ->
+            val size = DesktopInputPolicy.wheelZoom(
+                currentFontSizeSp, scroll, TextEditorSettings.MIN_FONT_SIZE, TextEditorSettings.MAX_FONT_SIZE
+            )
+            setFontSize(size, showIndicator = true)
+            saveFontSizeSoon()
+        }
         // Pinch to zoom is done by the editor; we keep the size and show it.
         editor.subscribeAlways(TextSizeChangeEvent::class.java) { event ->
             val sp = pxToSp(event.newTextSize)
             if (abs(sp - currentFontSizeSp) < 0.05f) return@subscribeAlways
             currentFontSizeSp = sp
             showZoomIndicator()
-            binding.zoomIndicator.removeCallbacks(saveFontSizeRunnable)
-            binding.zoomIndicator.postDelayed(saveFontSizeRunnable, 600)
+            saveFontSizeSoon()
         }
+    }
+
+    /** Once the fingers or the wheel have stopped. */
+    private fun saveFontSizeSoon() {
+        binding.zoomIndicator.removeCallbacks(saveFontSizeRunnable)
+        binding.zoomIndicator.postDelayed(saveFontSizeRunnable, 600)
+    }
+
+    /** In a short landscape window the toolbar and the strip are lower, for more lines of text. */
+    private fun applyCompactBars() {
+        if (!DesktopInputPolicy.isCompactHeight(resources.configuration)) return
+        val density = resources.displayMetrics.density
+        val barHeight = (DesktopInputPolicy.COMPACT_BAR_HEIGHT_DP * density).toInt()
+        binding.toolbar.minimumHeight = barHeight
+        binding.toolbar.updateLayoutParams<ViewGroup.LayoutParams> { height = barHeight }
+        binding.editorStatusStrip.updateLayoutParams<ViewGroup.LayoutParams> {
+            height = (DesktopInputPolicy.COMPACT_STATUS_STRIP_HEIGHT_DP * density).toInt()
+        }
+    }
+
+    private val hasHardwareKeyboard: Boolean
+        get() = DesktopInputPolicy.hasHardwareKeyboard(resources.configuration)
+
+    private fun updateSymbolBarVisibility() {
+        val ctx = context ?: return
+        binding.symbolBar.isVisible = DesktopInputPolicy.isSymbolBarShown(
+            isReadOnly = isReadOnly,
+            showPreference = TextEditorSettings.isShowSymbolBar(ctx),
+            hasHardwareKeyboard = hasHardwareKeyboard,
+            showWithKeyboard = TextEditorSettings.isSymbolBarWithKeyboard(ctx)
+        )
     }
 
     // Until when a finished layout scrolls to the cursor: set when the cursor was moved while the
@@ -644,7 +687,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         applyFont(ctx)
 
         applyEditingPreferences(ctx)
-        binding.symbolBar.visibility = if (TextEditorSettings.isShowSymbolBar(ctx) && !isReadOnly) View.VISIBLE else View.GONE
+        updateSymbolBarVisibility()
         applyBottomBarInsets()
         activity?.invalidateOptionsMenu()
     }
@@ -1018,8 +1061,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             val cutouts = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             val statusBarTop = maxOf(statusBars.top, cutouts.top)
-            val insetLeft = maxOf(navBars.left, cutouts.left)
-            val insetRight = maxOf(navBars.right, cutouts.right)
+            // The folder panel, when shown, is what touches the start edge of the screen.
+            val panelAtEdge = (activity as? TextEditorActivity)?.isFolderPanelShown == true
+            val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val insetLeft = if (panelAtEdge && !isRtl) 0 else maxOf(navBars.left, cutouts.left)
+            val insetRight = if (panelAtEdge && isRtl) 0 else maxOf(navBars.right, cutouts.right)
 
             binding.appBarLayout.updatePadding(left = insetLeft, top = statusBarTop, right = insetRight)
             binding.editorContentLayout.updatePadding(left = insetLeft, right = insetRight)
@@ -1614,7 +1660,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             selectAll()
             setPadding(48, 32, 48, 16)
         }
-        MaterialAlertDialogBuilder(requireContext())
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.text_editor_goto_line)
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -1626,6 +1672,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        // Ctrl+G, the number, Enter.
+        input.setOnEditorConfirmActionListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.performClick()
+        }
+        input.requestFocus()
     }
 
     private fun showFileStatsDialog() {
@@ -1746,7 +1797,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun setReadOnly(readOnly: Boolean) {
         isReadOnly = readOnly
         editor.isEditable = !readOnly
-        binding.symbolBar.visibility = if (readOnly || !TextEditorSettings.isShowSymbolBar(requireContext())) View.GONE else View.VISIBLE
+        updateSymbolBarVisibility()
         if (this::binding.isInitialized) {
             updateReplaceRowVisibility()
         }
@@ -1842,6 +1893,12 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         val barShown = this::binding.isInitialized && binding.symbolBar.visibility == View.VISIBLE
         // Six icons do not fit in a screen this narrow; ⋮ > Read-only does the same as the lock.
         menuBinding.toggleEditItem.isVisible = resources.configuration.screenWidthDp >= 350
+        menuBinding.menu.findItem(R.id.action_folder_panel)?.isVisible =
+            (activity as? TextEditorActivity)?.canShowFolderPanel == true
+        menuBinding.menu.findItem(R.id.action_symbol_bar)?.apply {
+            isVisible = hasHardwareKeyboard && !isReadOnly
+            isChecked = barShown
+        }
         if (me.zhanghai.android.files.BuildConfig.DEBUG) {
             // E2E: what the ⋮ menu offers (its popup is not in uiautomator's dump).
             val shown = (0 until menu.size()).map { menu.getItem(it) }
@@ -1863,6 +1920,18 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 } else if (!refusePartialSave()) {
                     showSaveAsDialog()
                 }
+                true
+            }
+            R.id.action_folder_panel -> {
+                (activity as? TextEditorActivity)?.let { it.setFolderPanelShown(!it.isFolderPanelShown) }
+                true
+            }
+            R.id.action_symbol_bar -> {
+                TextEditorSettings.setSymbolBarWithKeyboard(requireContext(), !item.isChecked)
+                updateSymbolBarVisibility()
+                applySymbolBarColors()
+                applyBottomBarInsets()
+                activity?.invalidateOptionsMenu()
                 true
             }
             R.id.action_open_files -> {
@@ -2034,6 +2103,57 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             return
         }
         editor.post { if (this::binding.isInitialized) jumpToLine(line) }
+    }
+
+    /** The keyboard types in the text again (after changing files or closing the search). */
+    fun focusEditor() {
+        if (this::binding.isInitialized) editor.requestFocus()
+    }
+
+    /** Escape closes what is open over the text; false when there is nothing. */
+    fun closeWithEscape(): Boolean {
+        if (!this::binding.isInitialized) return false
+        val completion = editor.getComponent(EditorAutoCompletion::class.java)
+        when {
+            completion.isShowing -> completion.hide()
+            binding.searchPanel.isVisible -> {
+                closeSearchPanel()
+                focusEditor()
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** A shortcut of a physical keyboard on this document; false leaves the key alone. */
+    fun runShortcut(shortcut: EditorShortcut): Boolean {
+        if (!this::binding.isInitialized || view == null) return false
+        // The search fields undo their own text.
+        val isInTextField = activity?.currentFocus is EditText
+        when (shortcut) {
+            EditorShortcut.SAVE ->
+                // As the toolbar's button, which is off with nothing to save.
+                if (viewModel.writeFileState.value.isReady && (isDraft || viewModel.isTextChanged.value)) save()
+            EditorShortcut.FIND -> openSearchPanel()
+            EditorShortcut.REPLACE -> {
+                setReplaceRowExpanded(true)
+                openSearchPanel()
+                if (isReplaceRowExpanded && !binding.searchEdit.text.isNullOrEmpty()) {
+                    binding.replaceEdit.requestFocus()
+                }
+            }
+            EditorShortcut.GO_TO_LINE -> showGotoLineDialog()
+            EditorShortcut.UNDO -> {
+                if (isInTextField) return false
+                if (!isReadOnly && editor.canUndo()) editor.undo()
+            }
+            EditorShortcut.REDO -> {
+                if (isInTextField) return false
+                if (!isReadOnly && editor.canRedo()) editor.redo()
+            }
+            else -> return false
+        }
+        return true
     }
 
     fun hideKeyboard() {
@@ -3233,7 +3353,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // Items shown on the toolbar itself keep the toolbar's icon color.
         val TOOLBAR_ITEMS = setOf(
             R.id.action_save, R.id.action_preview_html, R.id.action_undo, R.id.action_redo,
-            R.id.action_search, R.id.action_toggle_edit
+            R.id.action_search, R.id.action_toggle_edit, R.id.action_folder_panel
         )
     }
 

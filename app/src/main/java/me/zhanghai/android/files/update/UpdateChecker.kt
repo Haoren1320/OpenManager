@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -65,6 +66,7 @@ import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.dismissSafely
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.showSafeDialog
+import me.zhanghai.android.files.util.DesktopInputPolicy
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.valueCompat
 import org.json.JSONArray
@@ -1301,6 +1303,11 @@ object UpdateChecker {
         }
 
         dialog.show()
+        // Landscape: two columns (layout-land), which need more than the theme's dialog width.
+        val configuration = activity.resources.configuration
+        DesktopInputPolicy.updateDialogWidthDp(configuration.screenWidthDp, configuration.screenHeightDp)?.let {
+            dialog.window?.setLayout((it * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
     }
 
     fun downloadAndInstall(activity: FragmentActivity, releaseInfo: ReleaseInfo) {

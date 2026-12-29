@@ -10,6 +10,9 @@ import android.graphics.Canvas
 import android.graphics.Paint as AndroidPaint
 import android.text.InputType
 import android.util.AttributeSet
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import io.github.rosemoe.sora.graphics.CharPosDesc
 import io.github.rosemoe.sora.graphics.Paint as SoraPaint
@@ -43,6 +46,22 @@ class OmCodeEditor : CodeEditor {
     @Volatile
     var isLayingOut = false
         private set
+
+    /** Called when the mouse wheel turns over the text with Ctrl held; positive is up. */
+    var onCtrlWheel: ((Float) -> Unit)? = null
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        val listener = onCtrlWheel
+        if (listener != null && event.actionMasked == MotionEvent.ACTION_SCROLL &&
+            event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
+            event.metaState and KeyEvent.META_CTRL_ON != 0
+        ) {
+            val scroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (scroll != 0f) listener(scroll)
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
 
     override fun onCreateRenderer(): EditorRenderer = object : EditorRenderer(this) {
         // Set before anything is measured: the fonts and sizes are applied to it afterwards.

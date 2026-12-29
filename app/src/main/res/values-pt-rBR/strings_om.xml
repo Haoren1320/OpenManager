@@ -3166,6 +3166,7 @@
     <string name="om_smali_reference_registers">v0, v1… são os registradores locais do método; p0, p1… seus parâmetros (p0 é <i>this</i> em métodos não estáticos). vA: registradores 0–15, vAA: 0–255, vAAAA: 0–65535.</string>
     <string name="om_text_editor_theme_app">Tema do app</string>
     <string name="om_text_editor_open_files">Arquivos abertos</string>
+    <string name="om_editor_folder_panel">Arquivos desta pasta</string>
     <string name="om_text_editor_close_all">Fechar todos</string>
     <string name="om_text_editor_minimize">Minimizar</string>
     <string name="om_text_editor_close_file">Fechar %1$s</string>

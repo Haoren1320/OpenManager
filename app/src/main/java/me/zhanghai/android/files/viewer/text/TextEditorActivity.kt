@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -35,11 +36,18 @@ import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.databinding.TextEditorActivityBinding
+import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.guessFromPath
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.OpenFileActivity
+import me.zhanghai.android.files.filelist.TextFileNames
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.util.DesktopInputPolicy
+import me.zhanghai.android.files.util.EditorShortcut
 import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.util.putArgs
+import me.zhanghai.android.files.util.startActivitySafe
 
 /**
  * The text editor's window. Like MT Manager's it holds several files: the list on the left
@@ -58,6 +66,9 @@ class TextEditorActivity : AppActivity() {
     private var minimized = false
 
     private lateinit var adapter: OpenFilesAdapter
+
+    /** Null where there is no room for it: in portrait and on small screens. */
+    private var folderPanel: EditorFolderPanel? = null
 
     /** Back with several files open closes the shown one (unsaved text still asks first). */
     private val closeCurrentCallback = object : OnBackPressedCallback(false) {
@@ -83,7 +94,7 @@ class TextEditorActivity : AppActivity() {
         setContentView(binding.root)
         // Each document lays out its own bars, so every one of them gets the whole insets (a
         // hidden one would otherwise keep them from the next on older Android versions).
-        for (group in listOf<ViewGroup>(binding.drawerLayout, binding.documentContainer)) {
+        for (group in listOf<ViewGroup>(binding.drawerLayout, binding.editorRow, binding.documentContainer)) {
             ViewCompat.setOnApplyWindowInsetsListener(group) { view, insets ->
                 val group2 = view as ViewGroup
                 for (i in 0 until group2.childCount) {
@@ -99,6 +110,7 @@ class TextEditorActivity : AppActivity() {
             insets
         }
         setupOpenFilesPanel()
+        setupFolderPanel()
 
         // Registered before the documents' own callbacks, so theirs (unsaved text, search) win.
         onBackPressedDispatcher.addCallback(this, closeCurrentCallback)
@@ -135,6 +147,12 @@ class TextEditorActivity : AppActivity() {
         outState.putInt(STATE_NEXT_TAG, nextTag)
         outState.putStringArrayList(STATE_TAGS, ArrayList(documents.mapNotNull { it.tag }))
         outState.putString(STATE_CURRENT, current?.tag)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Files may have come or gone meanwhile.
+        updateFolderPanel(reload = true)
     }
 
     override fun onResume() {
@@ -248,6 +266,7 @@ class TextEditorActivity : AppActivity() {
 
     private fun onDocumentsChanged() {
         closeCurrentCallback.isEnabled = documents.size > 1
+        updateFolderPanel()
         if (::adapter.isInitialized) adapter.notifyDataSetChanged()
         if (BuildConfig.DEBUG) {
             Log.i(
@@ -288,6 +307,128 @@ class TextEditorActivity : AppActivity() {
                 binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
             }
         })
+    }
+
+    private fun setupFolderPanel() {
+        val configuration = resources.configuration
+        if (!DesktopInputPolicy.isFolderPanelAvailable(configuration.screenWidthDp, configuration.screenHeightDp)) {
+            return
+        }
+        val panel = EditorFolderPanel(this, binding, ::openFromFolder)
+        folderPanel = panel
+        binding.folderPanelClose.setOnClickListener { setFolderPanelShown(false) }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.folderPanel) { _, insets ->
+            val edges = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            panel.applyInsets(edges.left, edges.top, edges.right, edges.bottom)
+            insets
+        }
+    }
+
+    /** The open file's folder is worth showing: not for a new document or a temporary copy. */
+    private val folderPanelFile: Path?
+        get() {
+            val document = current?.takeIf { !it.isDraftDocument } ?: return null
+            val path = document.documentPath ?: return null
+            val isPrivate = path.isLinuxPath && path.toString().startsWith(applicationInfo.dataDir + "/")
+            return path.takeIf { !isPrivate && it.parent != null }
+        }
+
+    /** The document on screen can show or hide the folder panel (its toolbar button). */
+    val canShowFolderPanel: Boolean
+        get() = folderPanel != null && folderPanelFile != null
+
+    val isFolderPanelShown: Boolean
+        get() = folderPanel?.isShown == true
+
+    fun setFolderPanelShown(shown: Boolean) {
+        TextEditorSettings.setShowFolderPanel(this, shown)
+        updateFolderPanel()
+    }
+
+    private fun updateFolderPanel(reload: Boolean = false) {
+        val panel = folderPanel ?: return
+        val wasShown = panel.isShown
+        val file = folderPanelFile
+        if (file != null && TextEditorSettings.isShowFolderPanel(this)) panel.show(file, reload) else panel.hide()
+        // The panel takes the bars and the cutout at its edge, which the document stops avoiding.
+        if (panel.isShown != wasShown) ViewCompat.requestApplyInsets(binding.drawerLayout)
+    }
+
+    /** A file tapped in the folder panel: here when it is text, else in its own viewer. */
+    private fun openFromFolder(path: Path) {
+        val name = path.fileName?.toString().orEmpty()
+        if (TextFileNames.isText(name) != false || documents.any { it.documentPath == path }) {
+            openDocument(Intent(this, TextEditorActivity::class.java).apply { extraPath = path })
+        } else {
+            startActivitySafe(OpenFileActivity.createIntent(path, MimeType.guessFromPath(name), isInApp = true))
+        }
+    }
+
+    private var consumedKeyCode = KeyEvent.KEYCODE_UNKNOWN
+
+    /**
+     * Shortcuts of a physical keyboard, before the editor sees the key: it has its own idea of
+     * some of them (Ctrl+W selects a word), and Tab would be typed.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && event.keyCode == consumedKeyCode) {
+            consumedKeyCode = KeyEvent.KEYCODE_UNKNOWN
+            return true
+        }
+        // The last release may have gone to a dialog its shortcut opened.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            consumedKeyCode = KeyEvent.KEYCODE_UNKNOWN
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && ::binding.isInitialized) {
+            val shortcut = DesktopInputPolicy.editorShortcut(
+                event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, event.isMetaPressed
+            )
+            if (shortcut != null) {
+                val isHeldDown = event.repeatCount > 0
+                if (isHeldDown && !shortcut.isRepeatable && event.keyCode == consumedKeyCode) return true
+                if (runShortcut(shortcut)) {
+                    consumedKeyCode = event.keyCode
+                    if (BuildConfig.DEBUG) Log.d("OMShortcut", "editor $shortcut")
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** False when the key has nothing to do here and stays a normal key. */
+    private fun runShortcut(shortcut: EditorShortcut): Boolean {
+        val document = current ?: return false
+        when (shortcut) {
+            EditorShortcut.NEXT_TAB, EditorShortcut.PREVIOUS_TAB -> {
+                val step = if (shortcut == EditorShortcut.NEXT_TAB) 1 else -1
+                val next = documents.getOrNull(
+                    DesktopInputPolicy.tabAfter(documents.indexOf(document), documents.size, step)
+                )
+                if (next != null && next !== document) {
+                    showDocument(next)
+                    next.focusEditor()
+                }
+                return true
+            }
+            EditorShortcut.CLOSE_TAB -> {
+                document.requestClose()
+                return true
+            }
+            EditorShortcut.ESCAPE -> {
+                when {
+                    binding.drawerLayout.isDrawerOpen(GravityCompat.START) ->
+                        binding.drawerLayout.closeDrawer(GravityCompat.START)
+                    document.closeWithEscape() -> {}
+                    isFolderPanelShown -> setFolderPanelShown(false)
+                    else -> return false
+                }
+                return true
+            }
+            else -> return document.runShortcut(shortcut)
+        }
     }
 
     /** Closes every saved file; the first one with unsaved text is shown and asks. */
