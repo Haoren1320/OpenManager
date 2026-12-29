@@ -9,7 +9,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What a one-finger drag on the video controls, decided once it leaves the touch slop. */
-enum class VideoDrag { NONE, SEEK, BRIGHTNESS, VOLUME }
+enum class VideoDrag { NONE, SEEK, BRIGHTNESS, VOLUME, SWITCH_VIDEO }
+
+/** What vertical swipes over the video do (user configurable in the player menu). */
+enum class VerticalSwipeAction(val id: Int) {
+    BRIGHTNESS_VOLUME(0),
+    SWITCH_VIDEO(1),
+    OFF(2);
+
+    companion object {
+        fun of(id: Int): VerticalSwipeAction = entries.firstOrNull { it.id == id } ?: BRIGHTNESS_VOLUME
+    }
+}
 
 /** Where a drag started: free, on the time bar, or on a system gesture edge. */
 enum class DragZone { FREE, SEEK_BAR, SYSTEM_EDGE }
@@ -21,20 +32,53 @@ object VideoGestures {
     /** A swipe over this share of the height goes from minimum to maximum. */
     private const val FULL_RANGE_HEIGHT = 0.7f
 
+    /** Vertical travel fraction needed to commit switching to the next/previous video. */
+    const val SWITCH_VIDEO_HEIGHT_FRACTION = 0.14f
+
+    /** Minimum vertical pixel travel to commit switching videos even on short landscape screens. */
+    const val SWITCH_VIDEO_MIN_PX = 96f
+
     /**
      * Volume only starts after a longer, clearly vertical swipe: a brush of the thumb on the right
      * half must not turn the sound up (owner request; also for people watching without sound).
      */
     private const val VOLUME_START_SLOPS = 2.5f
 
-    /** Horizontal wins only when clearly horizontal; left half = brightness, right = volume. */
-    fun classify(dx: Float, dy: Float, slop: Float, startX: Float, width: Int): VideoDrag = when {
+    /**
+     * Horizontal wins only when clearly horizontal; vertical follows [verticalAction]
+     * (default: left half = brightness, right = volume).
+     */
+    fun classify(
+        dx: Float,
+        dy: Float,
+        slop: Float,
+        startX: Float,
+        width: Int,
+        verticalAction: VerticalSwipeAction = VerticalSwipeAction.BRIGHTNESS_VOLUME
+    ): VideoDrag = when {
         abs(dx) < slop && abs(dy) < slop -> VideoDrag.NONE
         abs(dx) > abs(dy) * 1.2f -> VideoDrag.SEEK
+        verticalAction == VerticalSwipeAction.OFF -> VideoDrag.NONE
+        verticalAction == VerticalSwipeAction.SWITCH_VIDEO ->
+            if (abs(dy) >= slop && abs(dy) > abs(dx) * 1.2f) VideoDrag.SWITCH_VIDEO else VideoDrag.NONE
         abs(dy) > abs(dx) && startX < width / 2f -> VideoDrag.BRIGHTNESS
         // Right half: wait until the swipe is long and straight enough to mean "volume".
         abs(dy) >= slop * VOLUME_START_SLOPS && abs(dy) > abs(dx) * 1.5f -> VideoDrag.VOLUME
         else -> VideoDrag.NONE
+    }
+
+    /**
+     * Direction for [VideoDrag.SWITCH_VIDEO]: `+1` = next video (swiped up, negative [dy]),
+     * `-1` = previous video (swiped down, positive [dy]), `0` = threshold not reached.
+     */
+    fun verticalSwitchDirection(dy: Float, height: Int): Int {
+        if (height <= 0) return 0
+        val threshold = maxOf(height * SWITCH_VIDEO_HEIGHT_FRACTION, SWITCH_VIDEO_MIN_PX)
+        return when {
+            -dy >= threshold -> 1
+            dy >= threshold -> -1
+            else -> 0
+        }
     }
 
     /**

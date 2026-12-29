@@ -19,15 +19,34 @@ object MusicPlaylist {
         "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "wav", "amr", "awb", "mka", "weba", "3ga"
     )
 
+    /** Synthesized MIDI formats played through Android's native MediaPlayer (Sonivox EAS). */
+    val MIDI_EXTENSIONS = setOf(
+        "mid", "midi", "xmf", "mxmf", "rtttl", "rtx", "ota", "imy", "smf"
+    )
+
     /** A folder with more songs than this is cut to the ones around the opened file. */
     const val MAX_ITEMS = 2000
 
     fun isAudio(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase(Locale.ROOT) in AUDIO_EXTENSIONS
 
+    fun isMidi(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase(Locale.ROOT) in MIDI_EXTENSIONS
+
     /** The audio files among [names] in natural order, and the index of [current] (always included). */
-    fun order(names: Collection<String>, current: String): Pair<List<String>, Int> {
-        val sorted = (names.filter { isAudio(it) } + current).distinct().sortedWith(NATURAL)
+    fun order(names: Collection<String>, current: String): Pair<List<String>, Int> =
+        orderMatching(names, current, ::isAudio)
+
+    /** The MIDI files among [names] in natural order, and the index of [current] (always included). */
+    fun orderMidi(names: Collection<String>, current: String): Pair<List<String>, Int> =
+        orderMatching(names, current, ::isMidi)
+
+    private fun orderMatching(
+        names: Collection<String>,
+        current: String,
+        predicate: (String) -> Boolean
+    ): Pair<List<String>, Int> {
+        val sorted = (names.filter(predicate) + current).distinct().sortedWith(NATURAL)
         var index = sorted.indexOf(current)
         if (sorted.size <= MAX_ITEMS) return sorted to index
         val from = (index - MAX_ITEMS / 2).coerceIn(0, sorted.size - MAX_ITEMS)
@@ -37,10 +56,18 @@ object MusicPlaylist {
     }
 
     /** The songs next to [file] on the local disk. */
-    fun around(file: File): Pair<List<File>, Int> {
+    fun around(file: File): Pair<List<File>, Int> = aroundMatching(file, ::order)
+
+    /** The MIDI files next to [file] on the local disk. */
+    fun aroundMidi(file: File): Pair<List<File>, Int> = aroundMatching(file, ::orderMidi)
+
+    private fun aroundMatching(
+        file: File,
+        orderer: (Collection<String>, String) -> Pair<List<String>, Int>
+    ): Pair<List<File>, Int> {
         val dir = file.parentFile ?: return listOf(file) to 0
         val names = runCatching { dir.list()?.toList() }.getOrNull() ?: emptyList()
-        val (ordered, index) = order(names, file.name)
+        val (ordered, index) = orderer(names, file.name)
         return ordered.map { File(dir, it) } to index
     }
 

@@ -76,5 +76,41 @@ class VideoGesturesTest {
         // Swipe up to go home / pull down the notifications: none of the player's.
         VideoDrag.values().forEach { assertEquals(false, VideoGestures.allowedIn(DragZone.SYSTEM_EDGE, it)) }
         VideoDrag.values().forEach { assertEquals(true, VideoGestures.allowedIn(DragZone.FREE, it)) }
+        assertEquals(false, VideoGestures.allowedIn(DragZone.SEEK_BAR, VideoDrag.SWITCH_VIDEO))
+    }
+
+    @Test
+    fun verticalSwipeModeSwitchesVideosOrDisablesVerticalGestures() {
+        // Switch-videos mode turns vertical swipes on either side into SWITCH_VIDEO, keeping horizontal SEEK.
+        assertEquals(
+            VideoDrag.SWITCH_VIDEO,
+            VideoGestures.classify(4f, -40f, 10f, 200f, 1000, VerticalSwipeAction.SWITCH_VIDEO)
+        )
+        assertEquals(
+            VideoDrag.SWITCH_VIDEO,
+            VideoGestures.classify(4f, 40f, 10f, 800f, 1000, VerticalSwipeAction.SWITCH_VIDEO)
+        )
+        assertEquals(
+            VideoDrag.SEEK,
+            VideoGestures.classify(80f, 10f, 10f, 500f, 1000, VerticalSwipeAction.SWITCH_VIDEO)
+        )
+        // Off mode disables brightness/volume/switch while keeping horizontal SEEK.
+        assertEquals(
+            VideoDrag.NONE,
+            VideoGestures.classify(4f, -80f, 10f, 200f, 1000, VerticalSwipeAction.OFF)
+        )
+        assertEquals(
+            VideoDrag.NONE,
+            VideoGestures.classify(4f, 80f, 10f, 800f, 1000, VerticalSwipeAction.OFF)
+        )
+        assertEquals(
+            VideoDrag.SEEK,
+            VideoGestures.classify(80f, 10f, 10f, 500f, 1000, VerticalSwipeAction.OFF)
+        )
+        // Direction helper: swipe up (negative dy) = next (+1), swipe down (positive dy) = previous (-1).
+        assertEquals(0, VideoGestures.verticalSwitchDirection(-50f, 1000))
+        assertEquals(1, VideoGestures.verticalSwitchDirection(-180f, 1000))
+        assertEquals(-1, VideoGestures.verticalSwitchDirection(180f, 1000))
+        assertEquals(0, VideoGestures.verticalSwitchDirection(-180f, 0))
     }
 }

@@ -51,5 +51,18 @@ class MusicPlaylistTest {
         assertTrue(MusicPlaylist.isAudio("voice.opus"))
         assertFalse(MusicPlaylist.isAudio("video.mp4"))
         assertFalse(MusicPlaylist.isAudio("noext"))
+        assertFalse(MusicPlaylist.isAudio("song.mid"))
+    }
+
+    @Test
+    fun midiExtensionsAndPlaylistOrder() {
+        assertTrue(MusicPlaylist.isMidi("song.mid"))
+        assertTrue(MusicPlaylist.isMidi("SONG.MIDI"))
+        assertTrue(MusicPlaylist.isMidi("ring.rtttl"))
+        assertFalse(MusicPlaylist.isMidi("song.mp3"))
+        val names = listOf("track10.mid", "track2.MIDI", "cover.jpg", "track1.mid", "other.mp3")
+        val (list, index) = MusicPlaylist.orderMidi(names, "track2.MIDI")
+        assertEquals(listOf("track1.mid", "track2.MIDI", "track10.mid"), list)
+        assertEquals(1, index)
     }
 }
