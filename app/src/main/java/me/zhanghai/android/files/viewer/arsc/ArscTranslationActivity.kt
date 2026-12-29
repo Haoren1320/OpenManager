@@ -12,7 +12,6 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Environment
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -22,20 +21,15 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -44,9 +38,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java8.nio.file.Path
 import java8.nio.file.Paths
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
@@ -63,12 +55,13 @@ import me.zhanghai.android.files.ui.applyEdgeToEdgeInsets
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.tintNavigationIconLikeActions
 import me.zhanghai.android.files.util.extraPath
-import me.zhanghai.android.files.viewer.arsc.ArscTranslationDictionary.DictionaryMode
 import me.zhanghai.android.files.viewer.arsc.ArscTranslationEngine.ArscLocaleConfig
 import me.zhanghai.android.files.viewer.arsc.ArscTranslationEngine.ArscTranslationEntry
 import me.zhanghai.android.files.viewer.arsc.ArscTranslationEngine.ArscTranslationSession
+import me.zhanghai.android.files.viewer.translation.TranslationExchange
+import me.zhanghai.android.files.viewer.translation.TranslationHost
+import me.zhanghai.android.files.viewer.translation.TranslationWorkflow
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.Locale
 
 /**
@@ -77,8 +70,7 @@ import java.util.Locale
  *  - Language switcher & new language configuration creator (`res/values-xx`)
  *  - Filter pills (All / Untranslated / Modified) + Search + Technical string filter
  *  - Placeholder mismatch protection (`%s`, `%1$d`, `{0}`, HTML tags)
- *  - Auto-translate batch runner (Google GTX / MyMemory / Custom LibreTranslate)
- *  - MT-compatible Translation Dictionary generator & applier (`.txt` / `.json`)
+ *  - Auto-translate, dictionaries, selection and import / export ([TranslationWorkflow])
  *  - Direct APK write-back (`ArchiveWriteBack`) with automatic APK signature prompt
  */
 class ArscTranslationActivity : AppActivity() {
@@ -113,47 +105,49 @@ class ArscTranslationActivity : AppActivity() {
     private var filterTechnicalStrings = false
     private var isSaving = false
 
-    private var pendingDictOverwrite = false
-    private var pendingExportContent: String = ""
+    private lateinit var workflow: TranslationWorkflow<Int>
+    private val host = object : TranslationHost<Int> {
+        override val shownItems: List<Int>
+            get() = shownIndices
+        override val allItems: List<Int>
+            get() = allEntries.indices.toList()
 
-    private val openDictionaryLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val raw = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-            }
-            if (!isUiAlive) return@launch
-            if (raw == null) {
-                toast(getString(R.string.om_arsc_trans_dict_load_failed))
-                return@launch
-            }
-            applyParsedDictionary(raw, pendingDictOverwrite)
+        override fun entryOf(item: Int): TranslationExchange.Entry {
+            val entry = allEntries[item]
+            val isTranslated = entry.isTranslated(sameAsReference())
+            return TranslationExchange.Entry(
+                entry.key, entry.sourceText, if (isTranslated) entry.translatedText else "", isTranslated
+            )
         }
-    }
 
-    private val createDictionaryLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        if (uri == null || pendingExportContent.isEmpty()) return@registerForActivityResult
-        val text = pendingExportContent
-        pendingExportContent = ""
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                }.isSuccess
-            }
-            if (!isUiAlive) return@launch
-            if (ok) {
-                toast(getString(R.string.om_arsc_trans_dict_saved_saf))
-            } else {
-                toast(getString(R.string.om_arsc_trans_dict_save_failed, "I/O"))
-            }
+        override fun isTechnical(item: Int): Boolean =
+            allEntries[item].let { ArscTranslationGuard.isLikelyNonTranslatable(it.key, it.sourceText) }
+
+        override fun isEdited(item: Int): Boolean = allEntries[item].isEdited
+
+        override fun setTranslation(item: Int, text: String) {
+            val entry = allEntries[item]
+            entry.translatedText = text
+            entry.isEdited = text != entry.initialTargetText || !entry.existsInTarget
         }
+
+        override fun onTranslationsChanged() = refreshFilter()
+
+        override fun onSelectionChanged() {
+            recyclerView.adapter?.notifyDataSetChanged()
+        }
+
+        override val documentName: String
+            get() = toolbar.title?.toString().orEmpty()
+        override val sourceLabel: String
+            get() = referenceQualifiers.removePrefix("-").ifEmpty { "default" }
+        override val targetLabel: String
+            get() = targetQualifiers.removePrefix("-").ifEmpty { "default" }
+        override val sourceLang: String
+            get() = ArscOnlineTranslator.qualifierToTranslateLang(referenceQualifiers)
+        override val targetLang: String
+            get() = ArscOnlineTranslator.qualifierToTranslateLang(targetQualifiers).takeIf { it != "auto" }
+                ?: Locale.getDefault().language.takeIf { it.length == 2 } ?: "es"
     }
 
     private val unsavedCallback = object : OnBackPressedCallback(true) {
@@ -171,6 +165,7 @@ class ArscTranslationActivity : AppActivity() {
             return
         }
         onBackPressedDispatcher.addCallback(this, unsavedCallback)
+        workflow = TranslationWorkflow(this, palette, host)
 
         buildUi()
         loadInitialArsc()
@@ -360,6 +355,7 @@ class ArscTranslationActivity : AppActivity() {
             addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(controls)
             addView(divider)
+            addView(workflow.selectionBar)
             addView(listContainer)
         }
         setContentView(root)
@@ -407,9 +403,7 @@ class ArscTranslationActivity : AppActivity() {
         }
         menu.add(Menu.NONE, MENU_TARGET_LOCALE, 2, R.string.om_arsc_trans_switch_add_lang)
         menu.add(Menu.NONE, MENU_REF_LOCALE, 3, R.string.om_arsc_trans_switch_ref_lang)
-        menu.add(Menu.NONE, MENU_AUTO_TRANSLATE, 4, R.string.om_arsc_trans_auto_translate)
-        menu.add(Menu.NONE, MENU_APPLY_DICT, 5, R.string.om_arsc_trans_apply_dict)
-        menu.add(Menu.NONE, MENU_GENERATE_DICT, 6, R.string.om_arsc_trans_generate_dict)
+        workflow.addMenuItems(menu, 4)
         filterTechMenuItem = menu.add(Menu.NONE, MENU_FILTER_TECH, 7, R.string.om_arsc_trans_filter_technical).apply {
             isCheckable = true
             isChecked = false
@@ -421,9 +415,6 @@ class ArscTranslationActivity : AppActivity() {
                 MENU_SAVE -> saveChanges()
                 MENU_TARGET_LOCALE -> showTargetLocalePicker()
                 MENU_REF_LOCALE -> showReferenceLocalePicker()
-                MENU_AUTO_TRANSLATE -> showAutoTranslateDialog()
-                MENU_APPLY_DICT -> showApplyDictionaryDialog()
-                MENU_GENERATE_DICT -> showGenerateDictionaryDialog()
                 MENU_FILTER_TECH -> {
                     filterTechnicalStrings = !filterTechnicalStrings
                     item.isChecked = filterTechnicalStrings
@@ -504,6 +495,7 @@ class ArscTranslationActivity : AppActivity() {
         targetQualifiers = targetQual
         referenceQualifiers = refQual
         allEntries = ArscTranslationEngine.loadEntries(s, packageId, targetQual, refQual)
+        workflow.clearSelection()
         updateLanguageHeaders()
         refreshFilter()
     }
@@ -829,441 +821,6 @@ class ArscTranslationActivity : AppActivity() {
     }
 
     // -----------------------------------------------------------------------------------------
-    // Auto-Translate Batch Runner
-    // -----------------------------------------------------------------------------------------
-
-    private fun showAutoTranslateDialog() {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
-
-        val engineGroup = RadioGroup(this)
-        val rbGoogle = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_engine_google)
-            setTextColor(palette.textPrimary)
-            isChecked = true
-        }
-        val rbMyMemory = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_engine_mymemory)
-            setTextColor(palette.textPrimary)
-        }
-        val rbLibre = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_engine_libre)
-            setTextColor(palette.textPrimary)
-        }
-        engineGroup.addView(rbGoogle)
-        engineGroup.addView(rbMyMemory)
-        engineGroup.addView(rbLibre)
-        content.addView(engineGroup)
-
-        val defaultSrc = ArscOnlineTranslator.qualifierToTranslateLang(referenceQualifiers)
-        val defaultDst = ArscOnlineTranslator.qualifierToTranslateLang(targetQualifiers).let {
-            if (it == "auto") {
-                val appLang = Locale.getDefault().language
-                if (appLang.length == 2) appLang else "es"
-            } else it
-        }
-
-        val etSrc = EditText(this).apply {
-            setText(defaultSrc)
-            hint = getString(R.string.om_arsc_trans_source_lang_hint)
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-        }
-        val etDst = EditText(this).apply {
-            setText(defaultDst)
-            hint = getString(R.string.om_arsc_trans_target_lang_hint)
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-        }
-        val langPickBtn = makePillButton(getString(R.string.om_arsc_trans_pick_lang_code), selected = false) {
-            val names = ArscOnlineTranslator.COMMON_TARGET_LANGS.map { it.second }.toTypedArray()
-            MaterialAlertDialogBuilder(this)
-                .setItems(names) { _, idx ->
-                    etDst.setText(ArscOnlineTranslator.COMMON_TARGET_LANGS[idx].first)
-                }
-                .show()
-        }
-        val etEndpoint = EditText(this).apply {
-            hint = "https://libretranslate.com/translate"
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-            isVisible = false
-        }
-        val etApiKey = EditText(this).apply {
-            hint = getString(R.string.om_arsc_trans_api_key_hint)
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-            isVisible = false
-        }
-        engineGroup.setOnCheckedChangeListener { _, checkedId ->
-            val libre = checkedId == rbLibre.id
-            etEndpoint.isVisible = libre
-            etApiKey.isVisible = libre
-        }
-
-        val cbAllVisible = CheckBox(this).apply {
-            text = getString(R.string.om_arsc_trans_include_already_translated)
-            setTextColor(palette.textPrimary)
-            isChecked = false
-        }
-        val cbSkipTech = CheckBox(this).apply {
-            text = getString(R.string.om_arsc_trans_skip_technical)
-            setTextColor(palette.textPrimary)
-            isChecked = true
-        }
-
-        content.addView(etSrc)
-        content.addView(etDst)
-        content.addView(langPickBtn)
-        content.addView(etEndpoint)
-        content.addView(etApiKey)
-        content.addView(cbAllVisible)
-        content.addView(cbSkipTech)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton(R.string.om_arsc_trans_start_translate) { _, _ ->
-                val engine = when (engineGroup.checkedRadioButtonId) {
-                    rbMyMemory.id -> ArscOnlineTranslator.Engine.MYMEMORY
-                    rbLibre.id -> ArscOnlineTranslator.Engine.LIBRE_TRANSLATE
-                    else -> ArscOnlineTranslator.Engine.GOOGLE_GTX
-                }
-                val cfg = ArscOnlineTranslator.Config(
-                    engine = engine,
-                    sourceLang = etSrc.text.toString().trim().ifEmpty { "auto" },
-                    targetLang = etDst.text.toString().trim().ifEmpty { defaultDst },
-                    customEndpoint = etEndpoint.text.toString().trim(),
-                    apiKey = etApiKey.text.toString().trim()
-                )
-                runAutoTranslate(cfg, includeTranslated = cbAllVisible.isChecked, skipTechnical = cbSkipTech.isChecked)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun runAutoTranslate(
-        config: ArscOnlineTranslator.Config,
-        includeTranslated: Boolean,
-        skipTechnical: Boolean
-    ) {
-        val sameRef = sameAsReference()
-        val candidateIndices = shownIndices.filter { i ->
-            val e = allEntries[i]
-            (includeTranslated || !e.isTranslated(sameRef)) &&
-                (!skipTechnical || !ArscTranslationGuard.isLikelyNonTranslatable(e.key, e.sourceText))
-        }
-        if (candidateIndices.isEmpty()) {
-            toast(getString(R.string.om_arsc_trans_nothing_to_translate))
-            return
-        }
-
-        val pb = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = candidateIndices.size
-            progress = 0
-        }
-        val statusTv = TextView(this).apply {
-            text = getString(R.string.om_arsc_trans_progress_running, 0, candidateIndices.size)
-            setTextColor(palette.textPrimary)
-            setPadding(0, 0, 0, dp(8))
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(12))
-            addView(statusTv)
-            addView(pb)
-        }
-        var translateJob: Job? = null
-        val progressDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(box)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> translateJob?.cancel() }
-            .setCancelable(false)
-            .show()
-
-        translateJob = lifecycleScope.launch {
-            var translatedOk = 0
-            var failed = 0
-            try {
-                val texts = candidateIndices.map { allEntries[it].sourceText }
-                val outputs = withContext(Dispatchers.IO) {
-                    ArscOnlineTranslator.translateBatch(texts, config) { done, total ->
-                        runOnUiThread {
-                            if (isUiAlive) {
-                                pb.progress = done
-                                statusTv.text = getString(R.string.om_arsc_trans_progress_running, done, total)
-                            }
-                        }
-                    }
-                }
-                for (k in candidateIndices.indices) {
-                    val out = outputs[k]
-                    val e = allEntries[candidateIndices[k]]
-                    if (!out.isNullOrEmpty() && out != e.translatedText) {
-                        e.translatedText = out
-                        e.isEdited = (out != e.initialTargetText || !e.existsInTarget)
-                        translatedOk++
-                    } else if (out == null) {
-                        failed++
-                    }
-                }
-            } catch (_: CancellationException) {
-                // Keep whatever partial batch might have applied before cancel.
-            } finally {
-                if (isUiAlive) {
-                    runCatching { progressDialog.dismiss() }
-                    refreshFilter()
-                    toast(getString(R.string.om_arsc_trans_auto_done_format, translatedOk, failed))
-                }
-            }
-        }
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // Translation Dictionary: Generate & Apply (.txt / .mtd / .json)
-    // -----------------------------------------------------------------------------------------
-
-    private fun defaultDictionariesDir(): File {
-        val extPublic = runCatching {
-            val dir = File(Environment.getExternalStorageDirectory(), "OpenManager/dictionaries")
-            if (dir.exists() || dir.mkdirs()) dir else null
-        }.getOrNull()
-        return extPublic ?: File(getExternalFilesDir("dictionaries") ?: cacheDir, "dictionaries").apply { mkdirs() }
-    }
-
-    private fun showGenerateDictionaryDialog() {
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
-
-        val formatGroup = RadioGroup(this)
-        val rbMtTxt = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_dict_fmt_mt_source)
-            setTextColor(palette.textPrimary)
-            isChecked = true
-        }
-        val rbKeyTxt = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_dict_fmt_key)
-            setTextColor(palette.textPrimary)
-        }
-        val rbJson = RadioButton(this).apply {
-            id = View.generateViewId()
-            text = getString(R.string.om_arsc_trans_dict_fmt_json)
-            setTextColor(palette.textPrimary)
-        }
-        formatGroup.addView(rbMtTxt)
-        formatGroup.addView(rbKeyTxt)
-        formatGroup.addView(rbJson)
-
-        val baseName = toolbar.title?.toString().orEmpty()
-        val etFileName = EditText(this).apply {
-            setText(ArscTranslationDictionary.suggestFileName(baseName, referenceQualifiers, targetQualifiers, "txt"))
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-        }
-        formatGroup.setOnCheckedChangeListener { _, checkedId ->
-            val ext = if (checkedId == rbJson.id) "json" else "txt"
-            val cur = etFileName.text.toString()
-            val updated = cur.substringBeforeLast('.', cur) + "." + ext
-            etFileName.setText(updated)
-        }
-
-        val cbOnlyModified = CheckBox(this).apply {
-            text = getString(R.string.om_arsc_trans_dict_only_modified)
-            setTextColor(palette.textPrimary)
-            isChecked = false
-        }
-
-        val targetDir = defaultDictionariesDir()
-        val dirHint = TextView(this).apply {
-            text = getString(R.string.om_arsc_trans_dict_folder_format, targetDir.absolutePath)
-            textSize = 11.5f
-            setTextColor(palette.textSecondary)
-            setPadding(0, dp(6), 0, dp(4))
-        }
-
-        content.addView(formatGroup)
-        content.addView(etFileName)
-        content.addView(cbOnlyModified)
-        content.addView(dirHint)
-
-        fun buildPayload(): Pair<String, Int>? {
-            val mode = if (formatGroup.checkedRadioButtonId == rbKeyTxt.id) {
-                DictionaryMode.KEY_TO_TARGET
-            } else {
-                DictionaryMode.SOURCE_TO_TARGET
-            }
-            val pairs = ArscTranslationEngine.generateDictionary(
-                entries = allEntries,
-                mode = mode,
-                onlyModified = cbOnlyModified.isChecked,
-                sameAsReference = sameAsReference()
-            )
-            if (pairs.isEmpty()) return null
-            val srcLabel = referenceQualifiers.removePrefix("-").ifEmpty { "default" }
-            val dstLabel = targetQualifiers.removePrefix("-").ifEmpty { "default" }
-            val body = if (formatGroup.checkedRadioButtonId == rbJson.id) {
-                ArscTranslationDictionary.exportJson(pairs, mode, srcLabel, dstLabel)
-            } else {
-                ArscTranslationDictionary.exportMtText(pairs, mode, srcLabel, dstLabel)
-            }
-            return body to pairs.size
-        }
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_generate_dict)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton(R.string.save) { _, _ ->
-                val built = buildPayload()
-                if (built == null) {
-                    toast(getString(R.string.om_arsc_trans_dict_empty))
-                    return@setPositiveButton
-                }
-                val name = etFileName.text.toString().trim().ifEmpty {
-                    ArscTranslationDictionary.suggestFileName(baseName, referenceQualifiers, targetQualifiers, "txt")
-                }
-                lifecycleScope.launch {
-                    val savedFile = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val out = File(targetDir, name)
-                            out.writeText(built.first, Charsets.UTF_8)
-                            out
-                        }.getOrNull()
-                    }
-                    if (!isUiAlive) return@launch
-                    if (savedFile != null) {
-                        MaterialAlertDialogBuilder(this@ArscTranslationActivity)
-                            .setTitle(R.string.om_arsc_trans_generate_dict)
-                            .setMessage(getString(R.string.om_arsc_trans_dict_saved_format, built.second, savedFile.absolutePath))
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
-                    } else {
-                        pendingExportContent = built.first
-                        createDictionaryLauncher.launch(name)
-                    }
-                }
-            }
-            .setNeutralButton(R.string.om_arsc_trans_dict_export_saf) { _, _ ->
-                val built = buildPayload()
-                if (built == null) {
-                    toast(getString(R.string.om_arsc_trans_dict_empty))
-                    return@setNeutralButton
-                }
-                pendingExportContent = built.first
-                createDictionaryLauncher.launch(
-                    etFileName.text.toString().trim().ifEmpty { "dictionary.txt" }
-                )
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showApplyDictionaryDialog() {
-        val dir = defaultDictionariesDir()
-        val files = dir.listFiles { f ->
-            f.isFile && (f.name.endsWith(".txt", true) ||
-                f.name.endsWith(".mtd", true) ||
-                f.name.endsWith(".json", true))
-        }?.sortedByDescending { it.lastModified() }.orEmpty()
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
-        val cbOverwrite = CheckBox(this).apply {
-            text = getString(R.string.om_arsc_trans_dict_overwrite)
-            setTextColor(palette.textPrimary)
-            isChecked = false
-        }
-        content.addView(cbOverwrite)
-
-        lateinit var dialog: AlertDialog
-        if (files.isEmpty()) {
-            content.addView(TextView(this).apply {
-                text = getString(R.string.om_arsc_trans_dict_none_in_folder, dir.absolutePath)
-                textSize = 13f
-                setTextColor(palette.textSecondary)
-                setPadding(0, dp(10), 0, dp(6))
-            })
-        } else {
-            content.addView(TextView(this).apply {
-                text = getString(R.string.om_arsc_trans_dict_pick_recent)
-                textSize = 12.5f
-                setTextColor(palette.textSecondary)
-                setPadding(0, dp(8), 0, dp(4))
-            })
-            for (f in files.take(12)) {
-                val row = TextView(this).apply {
-                    text = "${f.name} (${f.length()} B)"
-                    textSize = 14f
-                    setTextColor(palette.textPrimary)
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = GradientDrawable().apply {
-                        setColor(palette.cardBg)
-                        cornerRadius = dp(8).toFloat()
-                        setStroke(1, palette.dividerLineColor)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(4)
-                    }
-                    setOnClickListener {
-                        dialog.dismiss()
-                        lifecycleScope.launch {
-                            val raw = withContext(Dispatchers.IO) { runCatching { f.readText(Charsets.UTF_8) }.getOrNull() }
-                            if (!isUiAlive) return@launch
-                            if (raw == null) {
-                                toast(getString(R.string.om_arsc_trans_dict_load_failed))
-                            } else {
-                                applyParsedDictionary(raw, cbOverwrite.isChecked)
-                            }
-                        }
-                    }
-                }
-                content.addView(row)
-            }
-        }
-
-        dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_apply_dict)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton(R.string.om_arsc_trans_dict_browse_file) { _, _ ->
-                pendingDictOverwrite = cbOverwrite.isChecked
-                openDictionaryLauncher.launch(arrayOf("text/*", "application/json", "application/octet-stream"))
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.show()
-    }
-
-    private fun applyParsedDictionary(rawText: String, overwrite: Boolean) {
-        val parsed = runCatching { ArscTranslationDictionary.parse(rawText) }.getOrNull()
-        if (parsed == null || parsed.totalEntries == 0) {
-            toast(getString(R.string.om_arsc_trans_dict_empty))
-            return
-        }
-        val res = ArscTranslationEngine.applyDictionary(
-            entries = allEntries,
-            dict = parsed,
-            sameAsReference = sameAsReference(),
-            overwriteExisting = overwrite
-        )
-        refreshFilter()
-        toast(getString(R.string.om_arsc_trans_dict_applied_format, res.matched, res.skipped))
-    }
-
-    // -----------------------------------------------------------------------------------------
     // Save / Discard / APK Write-Back + Sign
     // -----------------------------------------------------------------------------------------
 
@@ -1398,6 +955,7 @@ class ArscTranslationActivity : AppActivity() {
                 e.isEdited = false
             }
         }
+        workflow.clearSelection()
         updateLanguageHeaders()
         refreshFilter()
     }
@@ -1515,7 +1073,7 @@ class ArscTranslationActivity : AppActivity() {
                 else -> 0
             }
             holder.container.setBackgroundColor(bgColor)
-            holder.container.setOnClickListener { showEditEntryDialog(idx) }
+            workflow.bindRow(holder.container, idx) { showEditEntryDialog(idx) }
         }
     }
 
@@ -1530,9 +1088,6 @@ class ArscTranslationActivity : AppActivity() {
         private const val MENU_SAVE = 1
         private const val MENU_TARGET_LOCALE = 2
         private const val MENU_REF_LOCALE = 3
-        private const val MENU_AUTO_TRANSLATE = 4
-        private const val MENU_APPLY_DICT = 5
-        private const val MENU_GENERATE_DICT = 6
         private const val MENU_FILTER_TECH = 7
         private const val MENU_DISCARD_EDITS = 8
     }

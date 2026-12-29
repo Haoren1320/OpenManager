@@ -12,16 +12,16 @@ object ArscTranslationGuard {
 
     // Matches:
     //  1) literal "%%"
-    //  2) Android printf placeholders (%s, %1$s, %2$d, %.2f, %02X, etc.)
+    //  2) Android printf placeholders (%s, %1$s, %2$d, %.2f, %02X, etc.), without the flag " ": "50% off" is text
     //  3) ICU / MessageFormat brace placeholders ({0}, {1,number}, etc.)
     //  4) XML/HTML inline tags (<b>, </b>, <br/>, <xliff:g ...>, etc.)
     //  5) Control linebreaks/tabs inside strings (\n, \t)
     private val TOKEN_REGEX = Regex(
-        """%%|%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[bcdfghnostxXeEaAsS]|\{\d+(?:,[^}]*)?\}|</?[a-zA-Z][\w:.-]*(?:\s+[^>]*)?/?>|\n|\t"""
+        """%%|%(\d+\$)?[-#+0,(]*\d*(\.\d+)?[bcdfghnostxXeEaAsS]|\{\d+(?:,[^}]*)?\}|</?[a-zA-Z][\w:.-]*(?:\s+[^>]*)?/?>|\n|\t"""
     )
 
     private val PLACEHOLDER_ONLY_REGEX = Regex(
-        """%%|%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[bcdfghnostxXeEaAsS]|\{\d+(?:,[^}]*)?\}|</?[a-zA-Z][\w:.-]*(?:\s+[^>]*)?/?>"""
+        """%%|%(\d+\$)?[-#+0,(]*\d*(\.\d+)?[bcdfghnostxXeEaAsS]|\{\d+(?:,[^}]*)?\}|</?[a-zA-Z][\w:.-]*(?:\s+[^>]*)?/?>"""
     )
 
     private val RESTORE_TOKEN_REGEX = Regex("""(?i)OMPH\s*(\d+)\s*X""")

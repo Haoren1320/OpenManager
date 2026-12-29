@@ -62,7 +62,7 @@
     <string name="om_arsc_trans_dict_save_failed">Không lưu được từ điển: %1$s</string>
     <string name="om_arsc_trans_dict_load_failed">Không đọc được tệp từ điển đã chọn.</string>
     <string name="om_arsc_trans_dict_overwrite">Ghi đè bản dịch hiện có</string>
-    <string name="om_arsc_trans_dict_none_in_folder">Không có từ điển .txt, .mtd hoặc .json trong:\n%1$s</string>
+    <string name="om_arsc_trans_dict_none_in_folder">Không có từ điển .txt, .mtd, .csv hoặc .json trong:\n%1$s</string>
     <string name="om_arsc_trans_dict_pick_recent">Từ điển gần đây:</string>
     <string name="om_arsc_trans_dict_browse_file">Chọn tệp…</string>
     <string name="om_arsc_trans_dict_applied_format">Đã áp dụng từ điển: khớp %1$d, bỏ qua %2$d</string>

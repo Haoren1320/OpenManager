@@ -10,19 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
-import android.os.Environment
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -34,9 +29,7 @@ import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.BuildConfig
@@ -45,10 +38,10 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.ui.applyEdgeToEdgeInsets
 import me.zhanghai.android.files.ui.isUiAlive
-import me.zhanghai.android.files.viewer.arsc.ArscOnlineTranslator
-import me.zhanghai.android.files.viewer.arsc.ArscTranslationDictionary
 import me.zhanghai.android.files.viewer.arsc.ArscTranslationGuard
-import me.zhanghai.android.files.viewer.arsc.ArscTranslationDictionary.DictionaryMode
+import me.zhanghai.android.files.viewer.translation.TranslationExchange
+import me.zhanghai.android.files.viewer.translation.TranslationHost
+import me.zhanghai.android.files.viewer.translation.TranslationWorkflow
 import java.io.File
 import java.util.Locale
 
@@ -102,21 +95,47 @@ class TranslationModeActivity : AppActivity() {
         }
     }
 
-    private val pickDictionary = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        lifecycleScope.launch {
-            val raw = withContext(Dispatchers.IO) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-            }
-            if (!isUiAlive) return@launch
-            if (raw == null) {
-                Toast.makeText(this@TranslationModeActivity, R.string.om_arsc_trans_dict_load_failed, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            applyJsonDictionary(raw)
+    private lateinit var workflow: TranslationWorkflow<Int>
+    private val host = object : TranslationHost<Int> {
+        override val shownItems: List<Int>
+            get() = shown
+        override val allItems: List<Int>
+            get() = entries.indices.toList()
+
+        override fun itemsOf(row: Int): List<Int> = rows[row] ?: listOf(row)
+
+        override fun entryOf(item: Int): TranslationExchange.Entry {
+            val translated = isTranslated(item)
+            return TranslationExchange.Entry(
+                entries[item].key, source(item), if (translated) current(item) else "", translated
+            )
         }
+
+        override fun isTechnical(item: Int): Boolean =
+            ArscTranslationGuard.isLikelyNonTranslatable(entries[item].key, source(item))
+
+        override fun isEdited(item: Int): Boolean = item in changes
+        override fun setTranslation(item: Int, text: String) = translate(listOf(item), text)
+        override fun onTranslationsChanged() = refresh()
+
+        override fun onSelectionChanged() {
+            list.adapter?.notifyDataSetChanged()
+        }
+
+        override val documentName: String
+            get() = this@TranslationModeActivity.documentName.substringAfterLast('/').substringBeforeLast('.')
+        override val sourceLabel: String
+            get() = referenceName ?: "ref"
+        override val targetLabel: String
+            get() = targetLang
+        /**
+         * From the file's name (vi.json → vi) or its folder (values-vi/strings.xml → vi). The file
+         * here is a copy in the cache (text.json): the language is in the real name.
+         */
+        override val targetLang: String
+            get() = intent.getStringExtra(EXTRA_FOLDER)?.takeIf { isXml }?.let { XmlTranslation.targetLangFromFolder(it) }
+                ?: JsonTranslation.targetLangFromFileName(this@TranslationModeActivity.documentName.substringAfterLast('/'))
+                ?: Locale.getDefault().language.takeIf { it.length == 2 } ?: "es"
     }
 
     private val unsaved = object : OnBackPressedCallback(false) {
@@ -133,6 +152,7 @@ class TranslationModeActivity : AppActivity() {
         }
         file = File(path)
         onBackPressedDispatcher.addCallback(this, unsaved)
+        workflow = TranslationWorkflow(this, palette, host)
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
@@ -171,6 +191,7 @@ class TranslationModeActivity : AppActivity() {
             addView(etSearch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(12), dp(4), dp(12), 0)
             })
+            addView(workflow.selectionBar)
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
@@ -216,9 +237,7 @@ class TranslationModeActivity : AppActivity() {
         val menu = toolbar.menu
         menu.add(Menu.NONE, MENU_REFERENCE, 1, R.string.om_translation_reference)
         menu.add(Menu.NONE, MENU_UNTRANSLATED, 2, R.string.om_translation_untranslated_only).isCheckable = true
-        menu.add(Menu.NONE, MENU_AUTO_TRANSLATE, 3, R.string.om_arsc_trans_auto_translate)
-        menu.add(Menu.NONE, MENU_APPLY_DICT, 3, R.string.om_arsc_trans_apply_dict)
-        menu.add(Menu.NONE, MENU_GENERATE_DICT, 4, R.string.om_arsc_trans_generate_dict)
+        workflow.addMenuItems(menu, 3)
         menu.add(Menu.NONE, MENU_APPLY, 5, R.string.om_translation_apply)
         toolbar.overflowIcon?.setTint(palette.iconTint)
         toolbar.setOnMenuItemClickListener { item ->
@@ -231,9 +250,6 @@ class TranslationModeActivity : AppActivity() {
                     item.isChecked = untranslatedOnly
                     refresh()
                 }
-                MENU_APPLY_DICT -> pickDictionary.launch(arrayOf("text/*", "application/json", "application/octet-stream"))
-                MENU_GENERATE_DICT -> generateJsonDictionary()
-                MENU_AUTO_TRANSLATE -> showAutoTranslateDialog()
                 MENU_APPLY -> applyAndFinish()
             }
             true
@@ -274,6 +290,7 @@ class TranslationModeActivity : AppActivity() {
         toolbar.subtitle = progress + " · " +
             (referenceName?.let { getString(R.string.om_translation_reference_format, it) } ?: documentName)
         unsaved.isEnabled = changes.isNotEmpty()
+        workflow.retainSelection(rows.keys)
         list.adapter?.notifyDataSetChanged()
     }
 
@@ -339,239 +356,6 @@ class TranslationModeActivity : AppActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         input.requestFocus()
-    }
-
-    /**
-     * Machine translation of the texts (#15), with the ARSC translator's engines and target
-     * languages (Vietnamese among them). The target comes from the file's name (vi.json → vi) or
-     * its folder (values-vi/strings.xml → vi); each result is an edit like a typed one, so the file
-     * only changes on Apply.
-     */
-    private fun showAutoTranslateDialog() {
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-        }
-        val engineGroup = RadioGroup(this)
-        fun engineButton(text: Int, checked: Boolean = false) = RadioButton(this).apply {
-            id = View.generateViewId()
-            setText(text)
-            setTextColor(palette.textPrimary)
-            isChecked = checked
-            engineGroup.addView(this)
-        }
-        val rbGoogle = engineButton(R.string.om_arsc_trans_engine_google, checked = true)
-        val rbMyMemory = engineButton(R.string.om_arsc_trans_engine_mymemory)
-        val rbLibre = engineButton(R.string.om_arsc_trans_engine_libre)
-        // The file here is a copy in the cache (text.json): the language is in the real name.
-        val defaultDst = intent.getStringExtra(EXTRA_FOLDER)?.takeIf { isXml }?.let { XmlTranslation.targetLangFromFolder(it) }
-            ?: JsonTranslation.targetLangFromFileName(documentName.substringAfterLast('/'))
-            ?: Locale.getDefault().language.takeIf { it.length == 2 } ?: "es"
-        val etDst = EditText(this).apply {
-            setText(defaultDst)
-            setHint(R.string.om_arsc_trans_target_lang_hint)
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-        }
-        val pickLang = TextView(this).apply {
-            setText(R.string.om_arsc_trans_pick_lang_code)
-            setTextColor(palette.accentColor)
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener {
-                val langs = ArscOnlineTranslator.COMMON_TARGET_LANGS
-                MaterialAlertDialogBuilder(this@TranslationModeActivity)
-                    .setTitle(R.string.om_arsc_trans_select_target_lang)
-                    .setItems(langs.map { it.second }.toTypedArray()) { _, idx -> etDst.setText(langs[idx].first) }
-                    .show()
-            }
-        }
-        fun field(hint: String) = EditText(this).apply {
-            this.hint = hint
-            setSingleLine(true)
-            setTextColor(palette.textPrimary)
-            setHintTextColor(palette.textSecondary)
-            visibility = View.GONE
-        }
-        val etEndpoint = field("https://libretranslate.com/translate")
-        val etApiKey = field(getString(R.string.om_arsc_trans_api_key_hint))
-        engineGroup.setOnCheckedChangeListener { _, checkedId ->
-            val libre = checkedId == rbLibre.id
-            etEndpoint.visibility = if (libre) View.VISIBLE else View.GONE
-            etApiKey.visibility = etEndpoint.visibility
-        }
-        val cbOverwrite = CheckBox(this).apply {
-            setText(R.string.om_arsc_trans_include_already_translated)
-            setTextColor(palette.textPrimary)
-        }
-        val cbSkipTech = CheckBox(this).apply {
-            setText(R.string.om_arsc_trans_skip_technical)
-            setTextColor(palette.textPrimary)
-            isChecked = true
-        }
-        content.addView(engineGroup)
-        content.addView(etDst)
-        content.addView(pickLang)
-        content.addView(etEndpoint)
-        content.addView(etApiKey)
-        content.addView(cbOverwrite)
-        content.addView(cbSkipTech)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setPositiveButton(R.string.om_arsc_trans_start_translate) { _, _ ->
-                val engine = when (engineGroup.checkedRadioButtonId) {
-                    rbMyMemory.id -> ArscOnlineTranslator.Engine.MYMEMORY
-                    rbLibre.id -> ArscOnlineTranslator.Engine.LIBRE_TRANSLATE
-                    else -> ArscOnlineTranslator.Engine.GOOGLE_GTX
-                }
-                val config = ArscOnlineTranslator.Config(
-                    engine = engine,
-                    targetLang = etDst.text.toString().trim().ifEmpty { defaultDst },
-                    customEndpoint = etEndpoint.text.toString().trim(),
-                    apiKey = etApiKey.text.toString().trim()
-                )
-                runAutoTranslate(config, cbOverwrite.isChecked, cbSkipTech.isChecked)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        if (BuildConfig.DEBUG) android.util.Log.d("OMTranslation", "auto-translate target=$defaultDst")
-    }
-
-    private fun runAutoTranslate(config: ArscOnlineTranslator.Config, overwrite: Boolean, skipTechnical: Boolean) {
-        val candidates = shown.filter { i ->
-            source(i).isNotBlank() && (overwrite || !isTranslated(i)) &&
-                (!skipTechnical || !ArscTranslationGuard.isLikelyNonTranslatable(entries[i].key, source(i)))
-        }
-        if (candidates.isEmpty()) {
-            Toast.makeText(this, R.string.om_arsc_trans_nothing_to_translate, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val candidateRows = candidates.map { rows[it] ?: listOf(it) }
-        val density = resources.displayMetrics.density
-        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = candidates.size }
-        val status = TextView(this).apply {
-            text = getString(R.string.om_arsc_trans_progress_running, 0, candidates.size)
-            setTextColor(palette.textPrimary)
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * density).toInt()
-            setPadding(pad, pad / 2, pad, pad / 2)
-            addView(status)
-            addView(bar)
-        }
-        var job: Job? = null
-        val progress = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_arsc_trans_auto_translate)
-            .setView(box)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> job?.cancel() }
-            .setCancelable(false)
-            .show()
-        job = lifecycleScope.launch {
-            var translated = 0
-            var failed = 0
-            try {
-                val outputs = withContext(Dispatchers.IO) {
-                    ArscOnlineTranslator.translateBatch(candidates.map { source(it) }, config) { done, total ->
-                        runOnUiThread {
-                            if (isUiAlive) {
-                                bar.progress = done
-                                status.text = getString(R.string.om_arsc_trans_progress_running, done, total)
-                            }
-                        }
-                    }
-                }
-                for (k in candidates.indices) {
-                    val i = candidates[k]
-                    val out = outputs[k]
-                    if (out.isNullOrEmpty()) {
-                        failed++
-                    } else if (out != current(i)) {
-                        translate(candidateRows[k], out)
-                        translated++
-                    }
-                }
-            } catch (_: CancellationException) {
-                // What was translated before Cancel is kept.
-            } finally {
-                if (isUiAlive) {
-                    runCatching { progress.dismiss() }
-                    refresh()
-                    if (BuildConfig.DEBUG) {
-                        android.util.Log.d("OMTranslation", "auto-translated $translated failed=$failed to ${config.targetLang}")
-                    }
-                    Toast.makeText(
-                        this@TranslationModeActivity,
-                        getString(R.string.om_arsc_trans_auto_done_format, translated, failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-    }
-
-    private fun applyJsonDictionary(raw: String) {
-        val parsed = runCatching { ArscTranslationDictionary.parse(raw) }.getOrNull()
-        if (parsed == null || parsed.totalEntries == 0) {
-            Toast.makeText(this, R.string.om_arsc_trans_dict_empty, Toast.LENGTH_SHORT).show()
-            return
-        }
-        var matched = 0
-        for (i in entries.indices) {
-            val candidate = parsed.byKey[entries[i].key] ?: parsed.bySource[source(i)] ?: continue
-            if (candidate != entries[i].value) {
-                changes[i] = candidate
-                matched++
-            }
-        }
-        refresh()
-        Toast.makeText(this, getString(R.string.om_arsc_trans_dict_applied_format, matched, 0), Toast.LENGTH_SHORT).show()
-    }
-
-    private fun generateJsonDictionary() {
-        val pairs = LinkedHashMap<String, String>()
-        for (i in entries.indices) {
-            val cur = current(i)
-            val src = source(i)
-            if (cur.isNotEmpty() && isTranslated(i)) {
-                pairs[src] = cur
-            }
-        }
-        if (pairs.isEmpty()) {
-            Toast.makeText(this, R.string.om_arsc_trans_dict_empty, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val base = intent.getStringExtra(EXTRA_NAME).orEmpty().substringBeforeLast('.', "translation")
-        val suggested = ArscTranslationDictionary.suggestFileName(base, referenceName ?: "ref", "translated", "txt")
-        val content = ArscTranslationDictionary.exportMtText(pairs, DictionaryMode.SOURCE_TO_TARGET, referenceName ?: "ref", base)
-        val dir = runCatching {
-            File(Environment.getExternalStorageDirectory(), "OpenManager/dictionaries").apply { mkdirs() }
-        }.getOrNull()?.takeIf { it.isDirectory && it.canWrite() }
-            ?: File(getExternalFilesDir("dictionaries") ?: cacheDir, "dictionaries").apply { mkdirs() }
-        lifecycleScope.launch {
-            val out = withContext(Dispatchers.IO) {
-                runCatching {
-                    File(dir, suggested).apply { writeText(content, Charsets.UTF_8) }
-                }.getOrNull()
-            }
-            if (!isUiAlive) return@launch
-            if (out != null) {
-                Toast.makeText(
-                    this@TranslationModeActivity,
-                    getString(R.string.om_arsc_trans_dict_saved_format, pairs.size, out.absolutePath),
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(
-                    this@TranslationModeActivity,
-                    getString(R.string.om_arsc_trans_dict_save_failed, "I/O"),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
     }
 
     private fun confirmLeave() {
@@ -659,7 +443,7 @@ class TranslationModeActivity : AppActivity() {
             val mismatch = ArscTranslationGuard.hasPlaceholderMismatch(source(i), value)
             holder.translation.setTextColor(if (mismatch) WARNING_COLOR else palette.textPrimary)
             holder.translation.setBackgroundColor(if (translated) 0x1A00C853 else 0x14808080)
-            holder.itemView.setOnClickListener { edit(i) }
+            workflow.bindRow(holder.itemView, i) { edit(i) }
         }
     }
 
@@ -675,9 +459,6 @@ class TranslationModeActivity : AppActivity() {
         private const val MENU_REFERENCE = 1
         private const val MENU_UNTRANSLATED = 2
         private const val MENU_APPLY = 3
-        private const val MENU_APPLY_DICT = 4
-        private const val MENU_GENERATE_DICT = 5
-        private const val MENU_AUTO_TRANSLATE = 6
 
         /** [file] is a copy of the text; [name] and [folder] are the document's own. */
         fun createIntent(context: Context, file: File, name: String, folder: String?): Intent =
