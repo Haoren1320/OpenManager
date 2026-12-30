@@ -26,6 +26,13 @@ import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
 
 class SmartOpenActivity : AppActivity() {
 
+    /**
+     * OpenManager itself also lands here (open with, files inside archives): its extras (image
+     * list, path), its usual back behaviour and its task are kept.
+     */
+    private val fromOwnApp: Boolean
+        get() = referrer?.host == packageName
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -48,8 +55,9 @@ class SmartOpenActivity : AppActivity() {
                     val dir = target.directFile
                     if (dir != null) {
                         val dirIntent = FileListActivity.createViewIntent(Paths.get(dir.absolutePath))
-                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        startActivitySafe(dirIntent)
+                        startActivitySafe(
+                            ExternalOpenTask.prepareExplorerIntent(dirIntent, fromOtherApp = !fromOwnApp)
+                        )
                     } else {
                         Toast.makeText(this@SmartOpenActivity, R.string.om_smart_open_error, Toast.LENGTH_SHORT).show()
                     }
@@ -90,10 +98,14 @@ class SmartOpenActivity : AppActivity() {
 
     private fun openInViewer(target: SmartUriPathResolver.ResolvedIncomingTarget, viewer: Class<*>) {
         val incoming = intent
-        // OpenManager itself also lands here (open with, files inside archives): keep its extras
-        // (image list, path) and its usual back behaviour.
-        val fromOwnApp = referrer?.host == packageName
         val viewerIntent = Intent(this, viewer).apply {
+            // Its own entry in the recent apps, not inside the task of the other app (issue #36).
+            addFlags(
+                ExternalOpenTask.viewerFlags(
+                    ExternalOpenTask.isEnabled, fromOtherApp = !fromOwnApp,
+                    keepsEdits = viewer == TextEditorActivity::class.java
+                )
+            )
             if (fromOwnApp) {
                 incoming.extras?.let { putExtras(it) }
             } else {
@@ -122,7 +134,7 @@ class SmartOpenActivity : AppActivity() {
 
     private suspend fun locateTargetInExplorer(target: SmartUriPathResolver.ResolvedIncomingTarget) {
         try {
-            SmartUriPathResolver.openTargetLocationInExplorer(this, target)
+            SmartUriPathResolver.openTargetLocationInExplorer(this, target, fromOtherApp = !fromOwnApp)
         } catch (_: Throwable) {
             if (isUiAlive) {
                 Toast.makeText(this, R.string.om_smart_open_error, Toast.LENGTH_SHORT).show()

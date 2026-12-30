@@ -401,6 +401,26 @@ object Settings {
             R.bool.pref_default_value_open_files_externally
         )
 
+    /** Files opened from other apps get their own entry in the recent apps (#36); see ExternalOpenTask. */
+    val EXTERNAL_INTENT_NEW_TASK: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_external_intent_new_task,
+            R.bool.pref_default_value_external_intent_new_task
+        )
+
+    /** What swiping a file to each side does (#40): a FileSwipeAction key; see FileSwipeActions. */
+    val FILE_SWIPE_LEFT_TO_RIGHT: SettingLiveData<String> =
+        StringSettingLiveData(
+            R.string.pref_key_file_swipe_left_to_right,
+            R.string.pref_default_value_file_swipe_left_to_right
+        )
+
+    val FILE_SWIPE_RIGHT_TO_LEFT: SettingLiveData<String> =
+        StringSettingLiveData(
+            R.string.pref_key_file_swipe_right_to_left,
+            R.string.pref_default_value_file_swipe_right_to_left
+        )
+
     val SHOW_BOOKMARKS_SIDEBAR: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_show_bookmarks_sidebar,

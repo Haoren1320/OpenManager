@@ -100,6 +100,7 @@ import me.zhanghai.android.files.storage.SecondaryStorageVolume
 import me.zhanghai.android.files.storage.Storage
 import me.zhanghai.android.files.storage.StorageVolumeListLiveData
 import me.zhanghai.android.files.storage.Storages
+import me.zhanghai.android.files.ui.WindowTopInset
 import me.zhanghai.android.files.util.getColorByAttr
 import me.zhanghai.android.files.util.DesktopInputPolicy
 import me.zhanghai.android.files.util.FileListShortcut
@@ -247,8 +248,37 @@ open class FileListActivity : AppActivity() {
     fun isFragmentA(fragment: FileListFragment): Boolean =
         (::fragmentA.isInitialized && fragment === fragmentA)
 
+    /**
+     * A folder that another app opened inside its own task goes to OpenManager's (issue #36). False
+     * when this activity stays: opened by OpenManager, already in its task, or a picker.
+     */
+    private fun moveToOwnTask(): Boolean {
+        val mustLeave = ExternalOpenTask.mustLeaveCallerTask(
+            ExternalOpenTask.isEnabled, intent.action, intent.flags,
+            fromOtherApp = referrer?.host != packageName, isTaskRoot = isTaskRoot
+        )
+        if (!mustLeave) return false
+        // A copy keeps the data, its extras and the permissions granted for its URI.
+        val ownTaskIntent = Intent(intent).setClass(this, FileListActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        ExternalOpenTask.makeUnique(ownTaskIntent)
+        try {
+            startActivity(ownTaskIntent)
+        } catch (e: RuntimeException) {
+            // A grant that cannot be passed on: better in the other app's task than not at all.
+            android.util.Log.w("OMTasks", "Cannot move to its own task", e)
+            return false
+        }
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (savedInstanceState == null && moveToOwnTask()) return
 
         setContentView(R.layout.file_list_activity)
         val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
@@ -2647,7 +2677,6 @@ open class FileListActivity : AppActivity() {
                 val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
                 val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
                 val cutouts = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
 
                 val newNavBarBottom = navBars.bottom
                 var needUpdate = false
@@ -2660,11 +2689,8 @@ open class FileListActivity : AppActivity() {
                     needUpdate = true
                 }
 
-                val statusBarInset = maxOf(
-                    statusBars.top,
-                    cutouts.top,
-                    statusBarHeight
-                )
+                // In a freeform window the caption bar is taller than the status bar (issue #41).
+                val statusBarInset = WindowTopInset.of(insets, minimum = statusBarHeight)
                 val insetLeft = maxOf(navBars.left, cutouts.left)
                 val insetRight = maxOf(navBars.right, cutouts.right)
 
@@ -3137,6 +3163,7 @@ open class FileListActivity : AppActivity() {
     private var panelSwipeDownX = 0f
     private var panelSwipeDownY = 0f
     private var panelSwipeArmed = false
+    private var panelSwipeOnRow = false
     private var panelSwipeConsumed = false
 
     private val isSinglePanel: Boolean
@@ -3158,6 +3185,7 @@ open class FileListActivity : AppActivity() {
                 panelSwipeArmed = isSinglePanel && !drawerLayout.isDrawerOpen(GravityCompat.START) &&
                     ev.rawX > edge && ev.rawX < width - edge &&
                     activeFragment.isPanelSwipeStart(ev.rawX, ev.rawY)
+                panelSwipeOnRow = panelSwipeArmed && activeFragment.isSwipeRowAt(ev.rawX, ev.rawY)
             }
             android.view.MotionEvent.ACTION_POINTER_DOWN -> panelSwipeArmed = false
             android.view.MotionEvent.ACTION_MOVE -> {
@@ -3170,6 +3198,8 @@ open class FileListActivity : AppActivity() {
                     panelSwipeArmed = false
                 } else if (PanelSwipe.isSwipe(dx, dy, minDistance)) {
                     panelSwipeArmed = false
+                    // The user gave rows an action for this direction (issue #40): it is theirs.
+                    if (panelSwipeOnRow && activeFragment.rowTakesSwipe(dx)) return false
                     val target = PanelSwipe.target(
                         activePanelIndex, dx, window.decorView.layoutDirection == View.LAYOUT_DIRECTION_RTL
                     ) ?: return false
@@ -3389,7 +3419,12 @@ open class FileListActivity : AppActivity() {
     internal fun openBookmark(path: Path, panelIndex: Int) {
         val fragment = panelFragment(panelIndex)
         onPanelFocused(fragment)
-        if (fragment.currentPath != path) fragment.navigateTo(path)
+        if (!path.isArchivePath && path.isLinuxPath && path.toFile().isFile) {
+            // A bookmarked file (issue #40): its folder, with the file in view.
+            fragment.navigateToAndHighlight(path, path.toString())
+        } else if (fragment.currentPath != path) {
+            fragment.navigateTo(path)
+        }
     }
 
     /**

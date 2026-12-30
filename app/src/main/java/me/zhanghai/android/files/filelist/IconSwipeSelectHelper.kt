@@ -16,9 +16,11 @@ import kotlin.math.min
  * Selection by swiping across a file's icon: a sideways swipe that starts on an icon selects that
  * file, and keeping the finger down while moving up or down selects every file it passes (the
  * list scrolls by itself near its edges). A vertical move that starts on an icon is a normal
- * scroll, and a plain tap on the icon opens the file.
+ * scroll, and a plain tap on the icon opens the file. A swipe towards a side for which [selects] is
+ * false is left to the row, which has another action there ([FileSwipeActions]).
  */
 class IconSwipeSelectHelper(
+    private val selects: (dx: Float) -> Boolean = { true },
     private val adapter: () -> FileListAdapter?
 ) : RecyclerView.OnItemTouchListener {
 
@@ -58,7 +60,7 @@ class IconSwipeSelectHelper(
                 if (dy > touchSlop && dy * ratio >= dx) {
                     candidate = false // a scroll
                 } else if (dx > slop && dx > dy * ratio) {
-                    if (adapter()?.selectAt(anchorPosition) == true) {
+                    if (selects(e.x - startX) && adapter()?.selectAt(anchorPosition) == true) {
                         active = true
                         lastPosition = anchorPosition
                         rv.parent?.requestDisallowInterceptTouchEvent(true)
