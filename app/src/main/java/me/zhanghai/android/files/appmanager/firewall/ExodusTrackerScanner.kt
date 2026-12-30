@@ -224,15 +224,15 @@ object ExodusTrackerScanner {
     /**
      * Downloads the list of trackers if there is none, if it is of more than a week ago or with
      * [forceRefresh]. If it cannot be done the old one is used, and without any it throws, except in
-     * offline mode: then it is an empty one.
+     * offline mode or without [mayDownload]: then it is an empty one.
      */
-    private suspend fun load(context: Context, forceRefresh: Boolean): Database = mutex.withLock {
+    private suspend fun load(context: Context, forceRefresh: Boolean, mayDownload: Boolean = true): Database = mutex.withLock {
         val cache = NetworkIntelCache.get(context)
         val now = System.currentTimeMillis()
         val old = database ?: cache.getMeta(META_ID)?.let { entry ->
             runCatching { Database(TrackerMatcher(parseTrackers(entry.json)), entry.fetchedAt) }.getOrNull()
         }?.takeIf { it.matcher.signatures.isNotEmpty() }?.also { database = it }
-        if (NetworkIntelClient.isOfflineMode(context)) return@withLock old ?: Database(TrackerMatcher(emptyList()), 0)
+        if (!mayDownload || NetworkIntelClient.isOfflineMode(context)) return@withLock old ?: Database(TrackerMatcher(emptyList()), 0)
         if (old != null && !forceRefresh && NetworkIntelCache.isFresh(old.updatedAt, now, DB_TTL_MS)) return@withLock old
         try {
             val trackers = NetworkHttp.get(
@@ -252,16 +252,25 @@ object ExodusTrackerScanner {
     suspend fun updateDatabase(context: Context, forceRefresh: Boolean = true): Long =
         withContext(Dispatchers.IO) { load(context.applicationContext, forceRefresh).updatedAt }
 
-    /** Throws if the app is not there, if it cannot be read, or if there is no list and it cannot be downloaded. */
+    /** When the list that there is was downloaded, or 0. It never uses the network. */
+    suspend fun databaseDate(context: Context): Long =
+        withContext(Dispatchers.IO) { load(context.applicationContext, forceRefresh = false, mayDownload = false).updatedAt }
+
+    /**
+     * Throws if the app is not there, if it cannot be read, or if there is no list and it cannot be downloaded.
+     * Without [mayDownload] it uses the list that there is, also an old one.
+     */
     @Throws(IOException::class)
-    suspend fun scan(context: Context, packageName: String): AppTrackerScanResult = withContext(Dispatchers.IO) {
+    suspend fun scan(
+        context: Context, packageName: String, mayDownload: Boolean = true
+    ): AppTrackerScanResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val info = try {
             app.packageManager.getApplicationInfo(packageName, 0)
         } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
             throw IOException("$packageName is not installed", e)
         }
-        val database = load(app, false)
+        val database = load(app, false, mayDownload)
         val job = currentCoroutineContext()
         val trackers = if (database.matcher.signatures.isEmpty()) emptyList() else {
             val apks = listOfNotNull(info.sourceDir) + info.splitSourceDirs.orEmpty()

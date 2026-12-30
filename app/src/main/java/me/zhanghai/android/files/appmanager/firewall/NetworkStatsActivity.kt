@@ -70,7 +70,7 @@ class NetworkStatsActivity : AppActivity() {
         ) : Item()
 
         data class Filters(val chosen: FirewallEventFilter) : Item()
-        data class Event(val row: EventRow, val name: String) : Item()
+        data class Event(val row: ConnectionRow) : Item()
 
         /** Shows the rest of the part with this [title], or hides it again. */
         data class More(val title: Int, val count: Int, val isOpen: Boolean) : Item()
@@ -113,7 +113,6 @@ class NetworkStatsActivity : AppActivity() {
     private var sheet: NetworkAppSheet? = null
     /** The app to show as soon as there is something to show of it. */
     private var pendingUid: Int? = null
-    private var wasAskedToTurnOn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,6 +143,7 @@ class NetworkStatsActivity : AppActivity() {
         }
         ThemedFastScroller.create(binding.recyclerView)
         binding.tvSource.setOnClickListener { giveUsageAccess() }
+        binding.btnConnections.setOnClickListener { NetworkConnectionsActivity.open(this) }
         showWindows()
         showSummary()
         binding.progressBar.isVisible = true
@@ -196,6 +196,7 @@ class NetworkStatsActivity : AppActivity() {
         binding.tvAllowed.setTextColor(palette.accentColor)
         binding.tvBlocked.setTextColor(FirewallUi.blockedColor(palette))
         binding.tvSource.setTextColor(palette.textSecondary)
+        FirewallUi.showButton(binding.btnConnections, palette, R.drawable.ic_history_24dp)
         binding.pbSummary.progressTintList = ColorStateList.valueOf(palette.accentColor)
         binding.progressBar.indeterminateTintList = ColorStateList.valueOf(palette.accentColor)
         binding.pbRefreshing.setIndicatorColor(palette.accentColor)
@@ -367,9 +368,9 @@ class NetworkStatsActivity : AppActivity() {
         val events = log?.events(eventFilter).orEmpty()
         if (events.isEmpty()) items += Item.Hint(R.string.om_net_no_activity)
         val shown = if (R.string.om_net_section_activity in openParts) events else events.take(FEW)
-        names.request(shown.filter { it.host.isEmpty() }.map { it.address })
-        val now = System.currentTimeMillis()
-        addPart(items, R.string.om_net_section_activity, events) { Item.Event(EventRow.of(it, now), label(it.uid)) }
+        requestNames(this, shown.filter { it.host.isEmpty() }.map { it.address })
+        val rows = ConnectionInfo.ofEvents(events, sockets)
+        addPart(items, R.string.om_net_section_activity, rows) { Item.Event(ConnectionRow.of(it, label(it.uid))) }
     }
 
     /** The first ones, or all of them if they were asked for. */
@@ -397,7 +398,7 @@ class NetworkStatsActivity : AppActivity() {
         val destinations = NetworkStatsAggregator.topDestinations(sockets.orEmpty(), MAX_DESTINATIONS)
         if (destinations.isEmpty()) return
         items += Item.Header(R.string.om_net_section_destinations)
-        names.request(destinations.map { LiveSocket.plainAddress(it.address) })
+        requestNames(this, destinations.map { LiveSocket.plainAddress(it.address) })
         destinations.mapTo(items) {
             val details = endpointDetails(this, hostOf(it), it.address, portOf(it), it.proto)
             Item.Row(
@@ -412,12 +413,8 @@ class NetworkStatsActivity : AppActivity() {
 
     private fun portOf(destination: Destination): Int = destination.address.substringAfterLast(':').toIntOrNull() ?: 0
 
-    /** With its name if it is known, and if not only its address. */
-    private fun titleOf(destination: Destination): String {
-        val host = hostOf(destination) ?: return destination.address
-        val address = LiveSocket.plainAddress(destination.address)
-        return IpHostResolver.formatEndpoint(host, address, portOf(destination), destination.proto)
-    }
+    /** Its name if it is known, and if not its address: all the rest goes under it. */
+    private fun titleOf(destination: Destination): String = hostOf(destination) ?: destination.address
 
     private fun addTraffic(items: MutableList<Item>, report: NetworkTraffic.Report) {
         items += Item.Header(R.string.om_net_section_traffic)
@@ -454,24 +451,12 @@ class NetworkStatsActivity : AppActivity() {
     private fun showApp(uid: Int) {
         if (sheet?.isShowing == true) return
         sheet = NetworkAppSheet(
-            this, palette, uid, apps[uid], label(uid), changer, onToggle = { toggle(uid, it) }, onKill = { kill(listOf(uid)) }
+            this, palette, uid, apps[uid], label(uid), changer,
+            onToggle = { changer.toggleAndOffer(uid, apps[uid]?.packageName.orEmpty(), it) }, onKill = { kill(listOf(uid)) }
         ).also {
             updateSheet(it)
             it.show()
         }
-    }
-
-    private fun toggle(uid: Int, kind: NetworkKind) {
-        val state = changer.state
-        changer.toggle(uid, apps[uid]?.packageName.orEmpty(), kind)
-        if (state.enabled || wasAskedToTurnOn || state.isProtected(uid, selfUid)) return
-        wasAskedToTurnOn = true
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.om_fw_off)
-            .setMessage(R.string.om_net_fw_off_question)
-            .setPositiveButton(android.R.string.ok) { _, _ -> changer.setEnabled(true) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create().bindToLifecycle(this).show()
     }
 
     private fun onRulesChanged() {
@@ -599,7 +584,7 @@ class NetworkStatsActivity : AppActivity() {
                     setPadding(side, FirewallUi.dp(context, 6), side, FirewallUi.dp(context, 6))
                     layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 })
-                4 -> NetworkEventHolder.create(parent, palette)
+                4 -> NetworkConnectionHolder.create(parent, palette)
                 5 -> NetworkTextHolder.create(context, palette, true).apply {
                     val space = FirewallUi.dp(context, 14)
                     view.gravity = Gravity.CENTER
@@ -619,7 +604,7 @@ class NetworkStatsActivity : AppActivity() {
                 }
                 is Item.Row -> showRow(holder as RowHolder, item)
                 is Item.Filters -> showFilters(holder as FiltersHolder, item)
-                is Item.Event -> showEvent(holder as NetworkEventHolder, item)
+                is Item.Event -> showEvent(holder as NetworkConnectionHolder, item.row)
                 is Item.More -> (holder as NetworkTextHolder).view.apply {
                     text = if (item.isOpen) getString(R.string.om_net_show_less) else getString(R.string.om_net_show_all, item.count)
                     setOnClickListener {
@@ -632,7 +617,7 @@ class NetworkStatsActivity : AppActivity() {
 
         override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
             (holder as? RowHolder)?.iconJob?.cancel()
-            (holder as? NetworkEventHolder)?.recycle()
+            (holder as? NetworkConnectionHolder)?.recycle()
         }
     }
 
@@ -643,13 +628,9 @@ class NetworkStatsActivity : AppActivity() {
         }
     }
 
-    private fun showEvent(holder: NetworkEventHolder, item: Item.Event) {
-        val event = item.row.event
-        holder.show(item.row, apps[event.uid], item.name, lifecycleScope)
-        holder.itemView.setOnClickListener {
-            if (event.uid >= 0) showApp(event.uid)
-            else clipboardManager.copyText(event.host.ifEmpty { event.destination }, this)
-        }
+    private fun showEvent(holder: NetworkConnectionHolder, row: ConnectionRow) {
+        val app = apps[row.info.uid]
+        holder.show(row, app, lifecycleScope) { ConnectionDetailActivity.open(this, row, label(row.info.uid), app, it) }
     }
 
     private fun showRow(holder: RowHolder, row: Item.Row) {
@@ -698,7 +679,7 @@ class NetworkStatsActivity : AppActivity() {
         private val DIFF = object : DiffUtil.ItemCallback<Item>() {
             override fun areItemsTheSame(oldItem: Item, newItem: Item) = when {
                 oldItem is Item.Row && newItem is Item.Row -> oldItem.key == newItem.key
-                oldItem is Item.Event && newItem is Item.Event -> oldItem.row.event == newItem.row.event
+                oldItem is Item.Event && newItem is Item.Event -> oldItem.row.info.isSame(newItem.row.info)
                 oldItem is Item.More && newItem is Item.More -> oldItem.title == newItem.title
                 oldItem is Item.Filters && newItem is Item.Filters -> true
                 else -> oldItem == newItem

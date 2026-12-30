@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.appmanager.firewall
 
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.os.Process
@@ -293,6 +294,8 @@ class FirewallActivity : AppActivity() {
                 FirewallApps.forget()
                 load(false)
             }
+            R.id.action_connections -> NetworkConnectionsActivity.open(this)
+            R.id.action_blocklists -> startActivity(Intent(this, FirewallBlocklistsActivity::class.java))
             R.id.action_block_wifi -> confirmForAll(R.string.om_fw_block_wifi_all, listOf(NetworkKind.WIFI), false)
             R.id.action_block_mobile -> confirmForAll(R.string.om_fw_block_mobile_all, listOf(NetworkKind.MOBILE), false)
             R.id.action_allow_all -> confirmForAll(R.string.om_fw_allow_all, NetworkKind.entries, true)

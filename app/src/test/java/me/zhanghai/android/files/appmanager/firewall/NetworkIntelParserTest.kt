@@ -12,7 +12,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The answers here are written by hand with the shapes that the parser accepts: they are not copies of real ones. */
+/**
+ * The answers of ipinfo.zip and of the reputation of ipaddress.you have the fields of the real ones. The
+ * others are written by hand with the shapes that the parser accepts.
+ */
 class NetworkIntelParserTest {
     private val now = 1_700_000_000_000
 
@@ -58,6 +61,59 @@ class NetworkIntelParserTest {
         // Without a name, some services give the address again.
         assertEquals("", info("""{"hostname":"8.8.8.8","asn":"8.8.8.0/24"}""").let { it.reverseDns + it.asn })
         assertFalse(info("""{"error":"rate limit"}""").hasPlace)
+    }
+
+    @Test
+    fun readsIpInfoZip() {
+        val json = JSONObject(
+            """{"ip":"8.8.8.8","network":"8.8.8.0/24","is_datacenter":true,"is_vpn":false,"is_proxy":false,"is_mobile":false,
+                "asn":{"asn":15169,"name":"GOOGLE","org":"Google LLC","country":"US"},
+                "company":{"name":"Google Public DNS","type":"hosting","network":"8.8.0.0/16"},"threat":{"score":3,"level":"low"}}"""
+        )
+        assertEquals(true, NetworkIntelParser.isAbout(json, "8.8.8.8"))
+        // How dangerous it is does not go as the reputation: they are not the same scale.
+        assertEquals(
+            NetworkIntelParser.Part(
+                threat = "low (3)", ipType = "hosting", isVpn = false, isProxy = false, isHosting = true, isMobile = false,
+                asn = "AS15169", isp = "Google LLC", org = "Google Public DNS", country = "US", cidr = "8.8.8.0/24"
+            ),
+            NetworkIntelParser.parseIpInfoZip(json)
+        )
+        val poor = """{"ip":"1.2.3.4","network":null,"asn":{"asn":"AS64500","name":"SOME","org":null},"company":null}"""
+        assertEquals(NetworkIntelParser.Part(asn = "AS64500", isp = "SOME"), NetworkIntelParser.parseIpInfoZip(JSONObject(poor)))
+    }
+
+    private fun reputation(blacklist: String) = NetworkIntelParser.parseReputation(
+        JSONObject(
+            """{"ip":"8.8.8.8","score":92,"rating":"Good","type":"datacenter","type_label":"Data center","summary":"Nothing bad.",
+                "geo_asn":{"autonomous_system_number":15169,"autonomous_system_organization":"Google LLC","network":"8.8.8.0/24"},
+                "geo_city":{"country":{"names":{"de":"USA","en":"United States"}},"city":{"names":{"en":"Mountain View"}}},
+                "blacklist":$blacklist}"""
+        )
+    )
+
+    @Test
+    fun readsTheReputationWithItsBlacklists() {
+        val clean = reputation(
+            """{"checked":2,"listed_count":0,"clean":true,"results":[{"zone":"zen.spamhaus.org","name":"Spamhaus ZEN","status":"clean"},
+                {"zone":"bl.spamcop.net","name":"SpamCop","status":"timeout"}]}"""
+        )
+        assertEquals(
+            NetworkIntelParser.Part(
+                reputationScore = 92, rating = "Good", summary = "Nothing bad.", ipType = "datacenter", ipTypeLabel = "Data center",
+                isHosting = true, isBlacklisted = false, asn = "AS15169", isp = "Google LLC", country = "United States",
+                city = "Mountain View", cidr = "8.8.8.0/24"
+            ),
+            clean
+        )
+        val listed = reputation(
+            """{"checked":2,"listed_count":1,"clean":false,"results":[{"zone":"zen.spamhaus.org","name":"Spamhaus ZEN","status":"listed"},
+                {"zone":"bl.spamcop.net","name":"SpamCop","status":"clean"}]}"""
+        )
+        assertEquals(true, listed.isBlacklisted)
+        assertEquals(listOf("Spamhaus ZEN"), listed.blacklistSources)
+        val poor = """{"ip":"8.8.8.8","geo_asn":null,"geo_city":{"country":{"iso_code":"US"},"city":null}}"""
+        assertEquals(NetworkIntelParser.Part(country = "US"), NetworkIntelParser.parseReputation(JSONObject(poor)))
     }
 
     @Test
@@ -156,12 +212,16 @@ class NetworkIntelParserTest {
         assertFalse(report.isTor)
         assertEquals(listOf("One", "Two"), report.blacklistSources)
         assertNull(report.error)
+        assertTrue(report.isBlacklistKnown)
+        // That nobody looked is not the same as being clean.
+        assertFalse(NetworkIntelParser.merge("8.8.8.8", "", listOf(NetworkIntelParser.Part(country = "US")), now).isBlacklistKnown)
     }
 
     @Test
     fun comesBackTheSameFromTheCache() {
         val whole = IpIntelReport(
-            ip = "8.8.8.8", domain = "dns.google", reputationScore = 0, ipType = "hosting", isVpn = true, isTor = true,
+            ip = "8.8.8.8", domain = "dns.google", reputationScore = 0, rating = "Bad", summary = "S", threat = "high (90)",
+            ipType = "hosting", ipTypeLabel = "Hosting", isVpn = true, isTor = true, isMobile = true, isBlacklistKnown = true,
             isBlacklisted = true, blacklistSources = listOf("One"), asn = "AS15169", isp = "Google", org = "Google LLC",
             country = "US", city = "X", cidr = "8.8.8.0/24", rdapOwner = "Google LLC", rdapRegistrar = "R", rdapDates = "D",
             reverseDns = "dns.google", fetchedAt = now

@@ -10,18 +10,23 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.text.format.DateUtils
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import me.zhanghai.android.files.R
-import me.zhanghai.android.files.app.clipboardManager
 import me.zhanghai.android.files.databinding.ItemNetworkEventBinding
 import me.zhanghai.android.files.databinding.ItemNetworkSocketBinding
+import me.zhanghai.android.files.file.formatBinaryFileSize
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
-import me.zhanghai.android.files.util.copyText
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** The country as it is read, or null if it is not known. */
 internal fun placeName(country: String?): String? =
@@ -37,18 +42,41 @@ internal fun endpointDetails(context: Context, host: String?, destination: Strin
     NetworkStatsAggregator.service(port, proto)
 ).joinToString(" · ")
 
-/** An event ready to be shown: with a new [ago] it is drawn again. [name]: the one of its address, if it is known. */
-internal data class EventRow(val event: FirewallEvent, val name: String?, val ago: String) {
+/** Looks for the names of [addresses], unless the person does not want anything to be asked. */
+internal fun requestNames(context: Context, addresses: Collection<String>) {
+    if (!NetworkIntelClient.isOfflineMode(context)) IpHostResolver.instance.request(addresses)
+}
+
+/** A connection ready to be shown. [title]: its app, or its program. [name]: the one of its address, if it is known. */
+internal data class ConnectionRow(val info: ConnectionInfo, val title: String, val name: String?) {
     companion object {
-        fun of(event: FirewallEvent, now: Long) = EventRow(
-            event,
-            IpHostResolver.instance.hostOf(event.address),
-            // The clock of the phone may have been moved back.
-            DateUtils.getRelativeTimeSpanString(
-                minOf(event.time, now), now, DateUtils.SECOND_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE
-            ).toString()
+        fun of(info: ConnectionInfo, appName: String) = ConnectionRow(
+            info, info.elfLabel ?: appName, if (info.host.isEmpty()) IpHostResolver.instance.hostOf(info.address) else null
         )
     }
+}
+
+internal fun ConnectionStatus.label(): Int = when (this) {
+    ConnectionStatus.ACTIVE -> R.string.om_net_status_active
+    ConnectionStatus.CLOSED -> R.string.om_net_status_closed
+    ConnectionStatus.BLOCKED -> R.string.om_fw_state_blocked
+    ConnectionStatus.ALLOWED -> R.string.om_fw_state_allowed
+}
+
+internal fun ConnectionStatus.color(palette: OpenManagerPalette): Int = when (this) {
+    ConnectionStatus.ACTIVE, ConnectionStatus.ALLOWED -> FirewallUi.allowedColor(palette)
+    ConnectionStatus.CLOSED -> palette.textSecondary
+    ConnectionStatus.BLOCKED -> FirewallUi.blockedColor(palette)
+}
+
+/** The icon of the app of [info], or the one of the programs that are not apps. */
+internal fun showConnectionIcon(scope: CoroutineScope, view: ImageView, info: ConnectionInfo, app: NetworkApp?): Job? {
+    if (info.elfLabel == null) return FirewallUi.showIcon(scope, view, app)
+    view.imageTintList = null
+    // The one of an app may still be on its way.
+    view.tag = null
+    view.setImageResource(R.drawable.ic_exec_elf_generic)
+    return null
 }
 
 /** The title of a part of a list, or a line that explains something in it. */
@@ -65,40 +93,39 @@ internal class NetworkTextHolder(val view: TextView) : RecyclerView.ViewHolder(v
     }
 }
 
-internal class NetworkEventHolder(
-    private val item: ItemNetworkEventBinding, private val palette: OpenManagerPalette
-) : RecyclerView.ViewHolder(item.root) {
+/** A connection, open or of before: whose it is, what it talks, with whom, and how and when it went. */
+internal class NetworkConnectionHolder private constructor(
+    root: View, private val item: ItemNetworkEventBinding, private val palette: OpenManagerPalette
+) : RecyclerView.ViewHolder(root) {
     private var iconJob: Job? = null
+    private val clock = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
 
-    /** Without [scope] it is one of the list of a single app, and its name would be repeated. */
-    fun show(row: EventRow, app: NetworkApp?, name: String, scope: CoroutineScope?) {
-        val context = item.root.context
-        val event = row.event
-        val flag = IpCountryLookup.flag(IpCountryLookup.get(context).countryOf(event.address))
-        val host = event.host.ifEmpty { row.name.orEmpty() }
-        val headline = when {
-            host.isEmpty() -> "$flag ${event.destination}"
-            // What matters is the name, and it is not the one of the server that was asked.
-            event.isQuestion -> host
-            else -> "$flag ${IpHostResolver.formatEndpoint(host, event.address, event.port, event.proto)}"
-        }
-        val details = if (host.isEmpty()) "" else endpointDetails(context, host, event.destination, event.port, event.proto)
+    /** [onOpen] gets whether the person also wants to know about the address. */
+    fun show(row: ConnectionRow, app: NetworkApp?, scope: CoroutineScope, onOpen: (Boolean) -> Unit) {
+        val context = itemView.context
+        val info = row.info
         iconJob?.cancel()
-        item.ivIcon.isVisible = scope != null
-        if (scope != null) iconJob = FirewallUi.showIcon(scope, item.ivIcon, app)
-        item.tvTitle.text = if (scope != null) name else headline
-        item.tvRemote.text = if (scope != null) headline else {
-            details.ifEmpty { NetworkStatsAggregator.service(event.port, event.proto).orEmpty() }
-        }
-        item.tvDetail.isVisible = scope != null && details.isNotEmpty()
-        item.tvDetail.text = details
-        item.tvTime.text = row.ago
-        item.tvProto.text = event.proto.uppercase()
-        FirewallUi.showPill(
-            item.tvAction, palette,
-            context.getString(if (event.isBlocked) R.string.om_fw_state_blocked else R.string.om_fw_state_allowed),
-            if (event.isBlocked) FirewallUi.blockedColor(palette) else FirewallUi.allowedColor(palette)
-        )
+        iconJob = showConnectionIcon(scope, item.ivIcon, info, app)
+        item.tvTitle.text = row.title
+        item.tvService.text = info.service
+        item.tvFlag.text = IpCountryLookup.flag(IpCountryLookup.get(context).countryOf(info.address))
+        item.tvTarget.text = info.target(row.name)
+        item.tvStatus.setText(info.status.label())
+        item.tvStatus.setTextColor(info.status.color(palette))
+        item.tvTime.isVisible = info.time > 0
+        if (info.time > 0) item.tvTime.text = timeText(context, info.time)
+        item.tvBytes.isVisible = info.bytes > 0
+        if (info.bytes > 0) item.tvBytes.text = formatBinaryFileSize(info.bytes)
+        itemView.setOnClickListener { onOpen(false) }
+        item.btnInspect.setOnClickListener { onOpen(true) }
+    }
+
+    /** The hour, under its day if it is not today. */
+    private fun timeText(context: Context, time: Long): String {
+        val hour = clock.format(Date(time))
+        if (DateUtils.isToday(time)) return hour
+        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR or DateUtils.FORMAT_ABBREV_ALL
+        return DateUtils.formatDateTime(context, time, flags) + "\n" + hour
     }
 
     fun recycle() {
@@ -106,56 +133,24 @@ internal class NetworkEventHolder(
     }
 
     companion object {
-        fun create(parent: ViewGroup, palette: OpenManagerPalette): NetworkEventHolder {
-            val item = ItemNetworkEventBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            item.tvTitle.setTextColor(palette.textPrimary)
-            item.tvTime.setTextColor(palette.textSecondary)
-            item.tvRemote.setTextColor(palette.textSecondary)
-            item.tvDetail.setTextColor(palette.textSecondary)
-            item.tvProto.setTextColor(palette.textSecondary)
-            return NetworkEventHolder(item, palette)
-        }
-    }
-}
-
-internal class NetworkSocketHolder(
-    private val item: ItemNetworkSocketBinding, private val palette: OpenManagerPalette
-) : RecyclerView.ViewHolder(item.root) {
-    /** [host]: the name of the other end, if it is known. */
-    fun show(socket: LiveSocket, host: String?) {
-        val context = item.root.context
-        val country = IpCountryLookup.get(context).countryOf(socket.remoteAddress)
-        item.tvFlag.text = IpCountryLookup.flag(country)
-        item.tvCountry.text = country ?: "?"
-        item.tvRemote.text = title(socket, host)
-        FirewallUi.showPill(item.tvProto, palette, socket.proto.uppercase(), palette.accentColor)
-        item.tvDetail.text = details(context, socket, host)
-        item.root.setOnClickListener {
-            val text = if (host == null) socket.destination else "${title(socket, host)}\n${socket.destination}"
-            clipboardManager.copyText(text, context)
-        }
-    }
-
-    companion object {
-        fun title(socket: LiveSocket, host: String?): String =
-            if (host == null) socket.destination
-            else IpHostResolver.formatEndpoint(host, socket.remoteAddress, socket.remotePort, socket.proto)
-
-        fun details(context: Context, socket: LiveSocket, host: String?): String = listOf(
-            endpointDetails(context, host, socket.destination, socket.remotePort, socket.proto), socket.state,
-            context.getString(R.string.om_net_local_port, socket.localPort)
-        ).filter { it.isNotEmpty() }.joinToString(" · ")
-
-        fun create(parent: ViewGroup, palette: OpenManagerPalette): NetworkSocketHolder {
+        /** [isCard]: in its own box, and not one more of a list. */
+        fun create(parent: ViewGroup, palette: OpenManagerPalette, isCard: Boolean = false): NetworkConnectionHolder {
             val context = parent.context
-            val item = ItemNetworkSocketBinding.inflate(LayoutInflater.from(context), parent, false)
-            item.root.background =
-                FirewallUi.box(context, palette, palette.cardBg, palette.dividerLineColor, FirewallUi.dp(context, 1).coerceAtLeast(1))
-            item.tvCountry.setTextColor(palette.textSecondary)
-            item.tvRemote.setTextColor(palette.textPrimary)
-            item.tvDetail.setTextColor(palette.textSecondary)
-            item.ivCopy.imageTintList = ColorStateList.valueOf(palette.textSecondary)
-            return NetworkSocketHolder(item, palette)
+            val inflater = LayoutInflater.from(context)
+            val card = if (isCard) ItemNetworkSocketBinding.inflate(inflater, parent, false) else null
+            val item = card?.row ?: ItemNetworkEventBinding.inflate(inflater, parent, false)
+            if (card != null) {
+                item.root.background = null
+                card.root.background =
+                    FirewallUi.box(context, palette, palette.cardBg, palette.dividerLineColor, FirewallUi.dp(context, 1).coerceAtLeast(1))
+            }
+            item.tvTitle.setTextColor(palette.textPrimary)
+            item.tvService.setTextColor(palette.textSecondary)
+            item.tvTarget.setTextColor(palette.textPrimary)
+            item.tvTime.setTextColor(palette.textSecondary)
+            item.tvBytes.setTextColor(palette.textSecondary)
+            item.btnInspect.imageTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.iconTint, 0xA0))
+            return NetworkConnectionHolder(card?.root ?: item.root, item, palette)
         }
     }
 }

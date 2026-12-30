@@ -20,8 +20,6 @@ class NetworkApp(
     val isSystem: Boolean,
     val packageCount: Int,
     val version: Long,
-    val sourceDir: String = "",
-    val dataDir: String = "",
     val versionName: String = "",
     /** The ones of [KEY_PERMISSIONS] that it has, not only asks for. */
     val keyPermissions: List<String> = emptyList(),
@@ -78,8 +76,6 @@ class FirewallApps private constructor(
                     isSystem = app.flags and ApplicationInfo.FLAG_SYSTEM != 0,
                     packageCount = own.size,
                     version = info.lastUpdateTime,
-                    sourceDir = app.sourceDir.orEmpty(),
-                    dataDir = app.dataDir.orEmpty(),
                     versionName = info.versionName.orEmpty(),
                     keyPermissions = NetworkApp.KEY_PERMISSIONS.filter { "android.permission.$it" in granted },
                     grantedPermissionCount = granted.size,

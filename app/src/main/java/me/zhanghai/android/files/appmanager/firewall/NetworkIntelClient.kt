@@ -116,22 +116,21 @@ object NetworkIntelClient {
             null
         }
 
-        val info = async { request("https://ipaddress.you/api/ip/$ip") }
-        val others = listOfNotNull(
-            async { request("https://ipaddress.you/api/reputation/$ip") },
+        val answers = listOfNotNull(
+            async { request("https://ipaddress.you/api/ip/$ip") },
+            async { request("https://ipaddress.you/api/reputation/$ip", parse = NetworkIntelParser::parseReputation) },
             async { request("https://ipaddress.you/api/blacklist/$ip", parse = NetworkIntelParser::parseBlacklist) },
             if (domain.isEmpty()) null else async {
                 val url = "https://rdap.org/domain/${NetworkIntelParser.registeredDomain(domain)}"
                 request(url, parse = NetworkIntelParser::parseRdapDomain)
             },
             async { request("https://rdap.org/ip/$ip", parse = NetworkIntelParser::parseRdapIp) },
-            if (key == null) null else async { request("https://api.ipapi.is/?q=$ip", mapOf("Authorization" to "Bearer $key")) }
-        )
-        val place = info.await()?.takeIf { it.hasPlace }
-            ?: request("https://free.freeipapi.com/api/v1/json/$ip")?.takeIf { it.hasPlace }
-            // By itself it only knows about who asks: what it says counts only if it is about this one.
-            ?: request("https://ipinfo.zip/api?ip=$ip", mustSay = true)
-        (listOf(place, info.await()) + others.awaitAll()).filterNotNull().distinct().filter { it != NetworkIntelParser.Part() }
+            if (key == null) null else async { request("https://api.ipapi.is/?q=$ip", mapOf("Authorization" to "Bearer $key")) },
+            async { request("https://ipinfo.zip/api/$ip", mustSay = true, parse = NetworkIntelParser::parseIpInfoZip) }
+        ).awaitAll().filterNotNull()
+        // One more has to know the address only if the others do not say where it is.
+        val place = if (answers.any { it.hasPlace }) null else request("https://free.freeipapi.com/api/v1/json/$ip")
+        (answers + listOfNotNull(place)).filter { it != NetworkIntelParser.Part() }
     }
 
     private fun getJson(url: String, headers: Map<String, String>): JSONObject = NetworkHttp.get(

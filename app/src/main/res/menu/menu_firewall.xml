@@ -15,10 +15,21 @@
         app:actionViewClass="androidx.appcompat.widget.SearchView" />
 
     <item
+        android:id="@+id/action_blocklists"
+        android:title="@string/om_bl_title"
+        app:showAsAction="ifRoom"
+        android:icon="@drawable/shield_icon_white_24dp" />
+
+    <item
         android:id="@+id/action_refresh"
         android:title="@string/refresh"
         app:showAsAction="ifRoom"
         android:icon="@drawable/reset_icon_white_24dp" />
+
+    <item
+        android:id="@+id/action_connections"
+        android:title="@string/om_net_log_title"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/action_block_wifi"

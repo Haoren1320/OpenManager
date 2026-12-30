@@ -51,9 +51,32 @@ internal class FirewallChanger(private val activity: AppCompatActivity, private 
         change { it.withAllowed(uid, packageName, listOf(kind), !it.isAllowed(uid, kind, selfUid)) }
     }
 
+    private var wasAskedToTurnOn = false
+
+    /** [toggle] from a screen where it cannot be seen that the firewall is off: it offers to turn it on, once. */
+    fun toggleAndOffer(uid: Int, packageName: String, kind: NetworkKind) {
+        toggle(uid, packageName, kind)
+        if (state.enabled || wasAskedToTurnOn || state.isProtected(uid, selfUid)) return
+        wasAskedToTurnOn = true
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.om_fw_off)
+            .setMessage(R.string.om_net_fw_off_question)
+            .setPositiveButton(android.R.string.ok) { _, _ -> setEnabled(true) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create().bindToLifecycle(activity).show()
+    }
+
     fun setEnabled(isEnabled: Boolean) {
         FirewallEngine.retryRoot()
         change(true) { it.copy(enabled = isEnabled) }
+    }
+
+    /** Only the rules of the kernel tell what they let through: who turns it on without them has to know. */
+    fun setLogConnections(isOn: Boolean) {
+        change { it.copy(logConnections = isOn) }
+        if (isOn && (!state.enabled || status?.backend == FirewallEngine.Backend.VPN)) {
+            toast(activity.getString(R.string.om_net_log_background_summary))
+        }
     }
 
     /** Keeps the change, shows it at once and, with the firewall on, puts it in place. */

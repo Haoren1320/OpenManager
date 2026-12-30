@@ -14,12 +14,22 @@ data class IpIntelReport(
     val domain: String,
     /** From 0 to 100, as the service gives it. */
     val reputationScore: Int? = null,
+    /** What the service itself says of [reputationScore], and why, in English. */
+    val rating: String = "",
+    val summary: String = "",
+    /** "low (3)": what says the service that looks for attacks. */
+    val threat: String = "",
     val ipType: String? = null,
+    /** [ipType] as the service writes it for a person, in English. */
+    val ipTypeLabel: String = "",
     val isVpn: Boolean = false,
     val isProxy: Boolean = false,
     val isTor: Boolean = false,
     val isHosting: Boolean = false,
+    val isMobile: Boolean = false,
     val isBlacklisted: Boolean = false,
+    /** False: nobody looked in the blacklists, so not being in them means nothing. */
+    val isBlacklistKnown: Boolean = false,
     val blacklistSources: List<String> = emptyList(),
     val asn: String = "",
     val isp: String = "",
@@ -47,8 +57,9 @@ data class IpIntelReport(
             reputationScore?.let { put("score", it) }
             ipType?.let { put("type", it) }
         }
-        .put("vpn", isVpn).put("proxy", isProxy).put("tor", isTor).put("hosting", isHosting)
-        .put("blacklisted", isBlacklisted).put("blacklists", JSONArray(blacklistSources))
+        .put("rating", rating).put("summary", summary).put("threat", threat).put("type_label", ipTypeLabel)
+        .put("vpn", isVpn).put("proxy", isProxy).put("tor", isTor).put("hosting", isHosting).put("mobile", isMobile)
+        .put("blacklisted", isBlacklisted).put("blacklist_known", isBlacklistKnown).put("blacklists", JSONArray(blacklistSources))
         .put("asn", asn).put("isp", isp).put("org", org).put("country", country).put("city", city).put("cidr", cidr)
         .put("owner", rdapOwner).put("registrar", rdapRegistrar).put("dates", rdapDates).put("rdns", reverseDns)
 
@@ -57,12 +68,18 @@ data class IpIntelReport(
             ip = json.getString("ip"),
             domain = json.optString("domain"),
             reputationScore = if (json.has("score")) json.optInt("score") else null,
+            rating = json.optString("rating"),
+            summary = json.optString("summary"),
+            threat = json.optString("threat"),
             ipType = json.optString("type").ifEmpty { null },
+            ipTypeLabel = json.optString("type_label"),
             isVpn = json.optBoolean("vpn"),
             isProxy = json.optBoolean("proxy"),
             isTor = json.optBoolean("tor"),
             isHosting = json.optBoolean("hosting"),
+            isMobile = json.optBoolean("mobile"),
             isBlacklisted = json.optBoolean("blacklisted"),
+            isBlacklistKnown = json.optBoolean("blacklist_known"),
             blacklistSources = json.optJSONArray("blacklists")
                 ?.let { array -> (0 until array.length()).map { array.optString(it) } }.orEmpty(),
             asn = json.optString("asn"),
@@ -90,11 +107,16 @@ internal object NetworkIntelParser {
     /** What one service knows. Null flags are the ones that it does not tell. */
     data class Part(
         val reputationScore: Int? = null,
+        val rating: String = "",
+        val summary: String = "",
+        val threat: String = "",
         val ipType: String? = null,
+        val ipTypeLabel: String = "",
         val isVpn: Boolean? = null,
         val isProxy: Boolean? = null,
         val isTor: Boolean? = null,
         val isHosting: Boolean? = null,
+        val isMobile: Boolean? = null,
         val isBlacklisted: Boolean? = null,
         val blacklistSources: List<String> = emptyList(),
         val asn: String = "",
@@ -201,7 +223,7 @@ internal object NetworkIntelParser {
         return IpCountryLookup.parse(ip)?.contentEquals(address) == true
     }
 
-    /** Where it is, whose it is and what it is for. Serves for all the services, also for the reputation. */
+    /** Where it is, whose it is and what it is for. For the services that do not have their own one below. */
     fun parseIpInfo(json: JSONObject): Part {
         val fields = Fields(json)
         val type = fields.text("iptype", "usagetype", "connectiontype", "type").takeUnless { plain(it) in NOT_TYPES }.orEmpty()
@@ -225,6 +247,66 @@ internal object NetworkIntelParser {
         )
     }
 
+    /** The text at the end of [path], or nothing if there is no such thing. */
+    private fun JSONObject.at(vararg path: String): String {
+        var item = this
+        for (name in path.dropLast(1)) item = item.optJSONObject(name) ?: return ""
+        return item.text(path.last())
+    }
+
+    private fun JSONObject.flag(name: String): Boolean? = opt(name) as? Boolean
+
+    private fun JSONObject.percent(name: String): Int? =
+        (opt(name) as? Number)?.toDouble()?.takeIf { it in 0.0..100.0 }?.toInt()
+
+    private fun asnOf(text: String): String = ASN_NUMBER.find(text)?.let { "AS${it.groupValues[1]}" }.orEmpty()
+
+    /** ipinfo.zip/api/{ip}. Its country is the one of the network and not the one of the address, so others go before. */
+    fun parseIpInfoZip(json: JSONObject): Part {
+        val level = json.at("threat", "level")
+        val score = json.optJSONObject("threat")?.percent("score")
+        return Part(
+            threat = if (level.isEmpty() || score == null) level else "$level ($score)",
+            ipType = json.at("company", "type").ifEmpty { null },
+            isVpn = json.flag("is_vpn"),
+            isProxy = json.flag("is_proxy"),
+            isHosting = json.flag("is_datacenter"),
+            isMobile = json.flag("is_mobile"),
+            asn = asnOf(json.at("asn", "asn")),
+            isp = json.at("asn", "org").ifEmpty { json.at("asn", "name") },
+            org = json.at("company", "name"),
+            country = json.at("asn", "country"),
+            cidr = json.text("network").ifEmpty { json.at("company", "network") }
+        )
+    }
+
+    /** ipaddress.you/api/reputation/{ip}, that also brings what the blacklists say. */
+    fun parseReputation(json: JSONObject): Part {
+        val type = json.text("type")
+        val kind = plain(type)
+        fun ifTrue(isTrue: Boolean): Boolean? = if (isTrue) true else null
+        val lists = json.optJSONObject("blacklist")?.let { parseBlacklist(it) } ?: Part()
+        return Part(
+            reputationScore = json.percent("score"),
+            rating = json.text("rating"),
+            summary = json.text("summary"),
+            ipType = type.ifEmpty { null },
+            ipTypeLabel = json.text("type_label"),
+            isVpn = ifTrue(kind == "vpn"),
+            isProxy = ifTrue(kind == "proxy"),
+            isTor = ifTrue(kind.startsWith("tor")),
+            isHosting = ifTrue(kind in HOSTING_TYPES),
+            isMobile = ifTrue(kind == "mobile"),
+            isBlacklisted = lists.isBlacklisted,
+            blacklistSources = lists.blacklistSources,
+            asn = asnOf(json.at("geo_asn", "autonomous_system_number")),
+            isp = json.at("geo_asn", "autonomous_system_organization"),
+            country = json.at("geo_city", "country", "names", "en").ifEmpty { json.at("geo_city", "country", "iso_code") },
+            city = json.at("geo_city", "city", "names", "en"),
+            cidr = json.at("geo_asn", "network")
+        )
+    }
+
     private val NOT_TYPES = setOf("ipv4", "ipv6", "4", "6")
     private val HOSTING_TYPES = setOf("hosting", "datacenter", "datacentre")
 
@@ -232,7 +314,7 @@ internal object NetworkIntelParser {
 
     // region Blacklists
 
-    /** The lists that have it are objects with a name and a flag, names with a flag, or only names. */
+    /** The lists that have it are objects with a name and a flag or a status, names with a flag, or only names. */
     fun parseBlacklist(json: JSONObject): Part {
         val sources = LinkedHashSet<String>()
         var isListed: Boolean? = null
@@ -241,6 +323,8 @@ internal object NetworkIntelParser {
         }
         fun look(item: JSONObject, isOneOfMany: Boolean, depth: Int) {
             val listed = LISTED.firstNotNullOfOrNull { item.opt(it) as? Boolean }
+                // Out of a list, the status is the one of the request.
+                ?: if (isOneOfMany) STATUSES[plain(item.text("status"))] else null
             if (listed != null) {
                 told(listed)
                 val name = NAMES.firstNotNullOfOrNull { item.text(it).ifEmpty { null } }
@@ -279,6 +363,8 @@ internal object NetworkIntelParser {
     }
 
     private val LISTED = listOf("listed", "isListed", "is_listed", "blacklisted", "isBlacklisted", "is_blacklisted")
+    /** Any other one, such as an error, does not tell. */
+    private val STATUSES = mapOf("listed" to true, "notlisted" to false, "clean" to false, "ok" to false)
     private val NAMES = listOf("name", "blacklist", "list", "provider", "source", "zone", "dnsbl", "host")
     private val COUNTS = setOf("listedcount", "listedon", "blacklistcount", "listingscount", "totallisted")
     private val LISTS = setOf("listedon", "listedin", "listed", "listings", "blacklistedby", "blacklistedon", "blacklistsources")
@@ -335,12 +421,18 @@ internal object NetworkIntelParser {
             ip = ip,
             domain = domain,
             reputationScore = parts.firstNotNullOfOrNull { it.reputationScore },
+            rating = text { it.rating },
+            summary = text { it.summary },
+            threat = text { it.threat },
             ipType = parts.firstNotNullOfOrNull { it.ipType },
+            ipTypeLabel = text { it.ipTypeLabel },
             isVpn = flag { it.isVpn },
             isProxy = flag { it.isProxy },
             isTor = flag { it.isTor },
             isHosting = flag { it.isHosting },
+            isMobile = flag { it.isMobile },
             isBlacklisted = sources.isNotEmpty() || flag { it.isBlacklisted },
+            isBlacklistKnown = sources.isNotEmpty() || parts.any { it.isBlacklisted != null },
             blacklistSources = sources,
             asn = text { it.asn },
             isp = text { it.isp },

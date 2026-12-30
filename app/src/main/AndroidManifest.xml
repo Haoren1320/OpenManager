@@ -573,6 +573,27 @@
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
+            android:name="me.zhanghai.android.files.appmanager.firewall.NetworkConnectionsActivity"
+            android:exported="false"
+            android:label="@string/om_net_log_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
+            android:name="me.zhanghai.android.files.appmanager.firewall.ConnectionDetailActivity"
+            android:exported="false"
+            android:label="@string/om_net_detail_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
+            android:name="me.zhanghai.android.files.appmanager.firewall.FirewallBlocklistsActivity"
+            android:exported="false"
+            android:label="@string/om_bl_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
             android:name="me.zhanghai.android.files.viewer.elf.SoAnalyzerActivity"
             android:exported="false"
             android:label="@string/om_so_title"

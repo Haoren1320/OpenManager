@@ -7,9 +7,12 @@ package me.zhanghai.android.files.appmanager.firewall
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +21,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.Toolbar
 import androidx.core.graphics.ColorUtils
@@ -104,6 +108,31 @@ internal object FirewallUi {
             cornerRadius = radius
         }
         return RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(palette.textPrimary, 0x28)), shape, mask)
+    }
+
+    /** A text as a button. [icon]: 0 is none. [isMain]: filled with the color of the theme. */
+    fun showButton(view: TextView, palette: OpenManagerPalette, icon: Int = 0, isMain: Boolean = false) {
+        val context = view.context
+        val color = if (isMain) palette.onAccentColor else palette.accentColor
+        view.textSize = 13f
+        view.typeface = Typeface.DEFAULT_BOLD
+        view.gravity = Gravity.CENTER
+        view.maxLines = 1
+        view.ellipsize = TextUtils.TruncateAt.END
+        view.setTextColor(color)
+        view.setPadding(dp(context, 14), 0, dp(context, 14), 0)
+        view.background = box(
+            context, palette, if (isMain) palette.accentColor else ColorUtils.setAlphaComponent(palette.accentColor, 0x14),
+            palette.accentColor, dp(context, 1).coerceAtLeast(1)
+        )
+        if (icon == 0) return
+        val size = dp(context, 18)
+        val drawable = AppCompatResources.getDrawable(context, icon)?.mutate()?.apply {
+            setTint(color)
+            setBounds(0, 0, size, size)
+        }
+        view.compoundDrawablePadding = dp(context, 8)
+        view.setCompoundDrawablesRelative(drawable, null, null, null)
     }
 
     fun applyBars(activity: AppCompatActivity, palette: OpenManagerPalette, root: View, appBar: View, toolbar: Toolbar) {
