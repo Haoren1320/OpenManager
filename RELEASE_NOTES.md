@@ -1,3 +1,26 @@
+# OpenManager v3.8.35: Pantalla completa de Conexiones, Inteligencia IP/WHOIS bajo demanda, Trackers Exodus, Listas de bloqueo, DEX Búsqueda profunda (#37) y FTP PC sin texto corrupto (#1309)
+
+### 🌐 Conexiones a pantalla completa, URLs/rutas, binarios ELF y captura en segundo plano
+- **Nueva pantalla `Conexiones` (`NetworkConnectionsActivity`):** lista cronológica a pantalla completa con búsqueda, 6 filtros (`Todas`, `Bloqueadas`, `Permitidas`, `HTTP/TLS`, `DNS`, `ELF/Sistema`), filas limpias de 3 líneas sin recortes y botón de ojo (`👁`).
+- **URLs completas y procesos ELF reales:** se eliminó la caja de rutas `APK:`/`Datos:` en estadísticas de red; ahora se muestran rutas/URLs completas (`host:puerto/ruta?query`), se capturan sockets **UDP/QUIC** (Brave, X/Twitter) y `om-fw` identifica binarios nativos reales (`/proc/<pid>/comm` y `exe`, ej. `cloudflared (ELF)`) en vez de *Desconocido*.
+- **Registro en segundo plano desde el kernel (`OMFW_CON`):** opción ligera en `om-fw` (Rust) para registrar conexiones salientes nuevas incluso cuando OpenManager está cerrado.
+
+### 👁️ Detalle completo de conexión, APIs bajo demanda (caché 24 h) y Trackers Exodus (100% local)
+- **Nueva pantalla completa `Detalle de conexión` (`ConnectionDetailActivity`):** tocar cualquier conexión en *Conexiones*, *Estadísticas de red* o *Ficha de app* abre su detalle completo y ordenado con botones de bloqueo Wi-Fi/Datos y copia completa.
+- **Inteligencia de red bajo demanda (cero llamadas automáticas en segundo plano + toggle `Modo 100% sin conexión`):** al tocar el botón de ojo/inspeccionar, consulta en paralelo con caché SQLite de 24 h las APIs gratuitas sin clave (`ipaddress.you` reputación/DNSBL, `ipinfo.zip`, `rdap.org` WHOIS oficial CIDR/ASN y fallback `freeipapi.com`), enlaces rápidos (`bgp.he.net`, `PeeringDB`, `bgp.tools`) y soporte opcional para clave personal local de `ipapi.is`.
+- **Escáner local de trackers (Exodus Privacy):** descarga la base oficial de firmas de Exodus Privacy y analiza `classes*.dex` directamente en el dispositivo sin enviar tu lista de apps a ningún servidor.
+
+### 🛡️ Listas de bloqueo descargables por categoría (`FirewallBlocklistsActivity`)
+- Pantalla dedicada y separada con switches por categoría: **Anuncios, trackers y telemetría** (`HaGeZi Multi`, `HaGeZi Pro`, `StevenBlack`, `OISD Big`, aplicables vía `/etc/hosts` con root) y **Malware, phishing y C2** (`HaGeZi TIF`, `Bitwire Outbound IP`, `FireHOL Level 1`, cargados en kernel con `nftables`/`ipset` desde `om-fw` con búsqueda `O(1)` y protección automática de redes locales).
+
+### 🔍 DEX Editor+: Búsqueda profunda de constantes e instrucciones Smali (#37)
+- Añadido un escáner streaming bajo demanda sobre `CodeItem` (bytecode Dalvik) sin aumentar los ~20 MB de RAM residente de `DexIndex`: buscar constantes hex/decimales (`3a98`, `0x3a98`, `15000`, `-0x10`) o instrucciones completas (`const-wide/16 v1, 0x3a98`) ahora encuentra todas las coincidencias y salta directo a la línea exacta.
+
+### 📁 Cliente FTP: Corrección de texto corrupto (乱码) en servidores FTP de PC (#1309)
+- Negociación automática de `OPTS UTF8 ON` (RFC 2640) tras iniciar sesión y autodetección de codificaciones heredadas (`GB18030`/`GBK`, `Big5`, `Shift_JIS`, `EUC-KR`, `windows-1251`) cuando el servidor de PC no usa UTF-8, con opción `Auto` y codificaciones frecuentes al principio del selector.
+
+---
+
 # OpenManager v3.8.34: Cortafuegos (Wi-Fi permitido), Estadísticas de red con auto-recarga fluida, dominios/URLs, rutas y permisos
 
 ### 🛡️ Cortafuegos
