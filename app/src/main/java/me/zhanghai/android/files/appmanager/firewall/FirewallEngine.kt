@@ -125,7 +125,7 @@ object FirewallEngine {
 
     /** Null when it went well. */
     private fun applyRoot(context: Context, state: FirewallState): String? {
-        val policy = FirewallPolicy.of(state, selfUid)
+        val policy = FirewallPolicy.of(state, selfUid, BlocklistManager.activeCidrsFile(context)?.absolutePath.orEmpty())
         readBlockedCounter(context)
         if (isDone(engine(context, "apply", policy.toJson()))) {
             // One of the two is enough: those of before the engine came would stay.
@@ -285,6 +285,13 @@ object FirewallEngine {
             NetworkStatsAggregator.parseProc(proto, text)
         }
     }
+
+    /**
+     * What to call the process of a connection when it is not the one of an app: "cloudflared (ELF)".
+     * Null: it is called as the app of its [uid].
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun resolveElfLabel(uid: Int, proc: String, exe: String): String? = NetworkStatsAggregator.elfLabel(proc, exe)
 
     /** Ends the open connections of [uids]. The apps may open others. */
     fun kill(context: Context, uids: Collection<Int>): KillResult {

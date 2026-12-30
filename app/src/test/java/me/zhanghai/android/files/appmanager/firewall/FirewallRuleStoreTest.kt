@@ -42,7 +42,9 @@ class FirewallRuleStoreTest {
 
     @Test
     fun whatIsSavedComesBackTheSame() {
-        val state = FirewallState(enabled = true, mode = FirewallMode.ALLOWLIST, allowEssentialSystem = false, killOnBlock = false)
+        val state = FirewallState(
+            enabled = true, mode = FirewallMode.ALLOWLIST, allowEssentialSystem = false, killOnBlock = false, logConnections = true
+        )
             .withAllowed(brave, "com.brave.browser", NetworkKind.entries, true)
             .copy(mode = FirewallMode.DENYLIST)
             .withAllowed(game, "com.game", listOf(NetworkKind.MOBILE), false)
@@ -83,6 +85,9 @@ class FirewallRuleStoreTest {
         val policy = FirewallPolicy.of(state, self).toJson()
         assertEquals(emptyList<Int>(), ints(policy, "wifi_blocked"))
         assertEquals(listOf(game), ints(policy, "mobile_blocked"))
+        assertEquals(false to "", policy.getBoolean("log_connections") to policy.getString("blocked_cidrs_file"))
+        val whole = FirewallPolicy.of(state.copy(logConnections = true), self, "/data/active_cidrs.txt").toJson()
+        assertEquals(true to "/data/active_cidrs.txt", whole.getBoolean("log_connections") to whole.getString("blocked_cidrs_file"))
         // Without anything chosen there is no rule left.
         assertTrue(state.withAllowed(game, "com.game", listOf(NetworkKind.MOBILE), true).rules.isEmpty())
     }

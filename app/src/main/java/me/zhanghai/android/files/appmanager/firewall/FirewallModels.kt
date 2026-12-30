@@ -46,7 +46,9 @@ data class FirewallState(
     val allowEssentialSystem: Boolean = true,
     /** Ends the open connections of an app when it is blocked. */
     val killOnBlock: Boolean = true,
-    val rules: Map<Int, FirewallRule> = emptyMap()
+    val rules: Map<Int, FirewallRule> = emptyMap(),
+    /** The kernel also tells the connections that it lets through, not only the blocked ones. */
+    val logConnections: Boolean = false
 ) {
     /** The rules cannot touch it: this app, or a part of Android while they are protected. */
     fun isProtected(uid: Int, selfUid: Int): Boolean =
@@ -108,6 +110,7 @@ data class FirewallState(
         .put("mode", mode.id)
         .put("allow_essential", allowEssentialSystem)
         .put("kill_on_block", killOnBlock)
+        .put("log_connections", logConnections)
         .put("rules", JSONArray().also { array ->
             for ((uid, rule) in rules) {
                 array.put(
@@ -144,7 +147,8 @@ data class FirewallState(
                 mode = FirewallMode.of(json.optString("mode")),
                 allowEssentialSystem = json.optBoolean("allow_essential", true),
                 killOnBlock = json.optBoolean("kill_on_block", true),
-                rules = rules
+                rules = rules,
+                logConnections = json.optBoolean("log_connections", false)
             )
         }
     }
@@ -158,7 +162,10 @@ data class FirewallPolicy(
     val wifiBlocked: List<Int>,
     val mobileBlocked: List<Int>,
     val wifiAllowed: List<Int>,
-    val mobileAllowed: List<Int>
+    val mobileAllowed: List<Int>,
+    val logConnections: Boolean = false,
+    /** A file with one address or network in each line, that nobody may reach. Empty: there is none. */
+    val blockedCidrsFile: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("mode", mode.id)
@@ -170,12 +177,14 @@ data class FirewallPolicy(
         .put("mobile_allowed", JSONArray(mobileAllowed))
         .put("wifi_ifaces", JSONArray(WIFI_INTERFACES))
         .put("mobile_ifaces", JSONArray(MOBILE_INTERFACES))
+        .put("log_connections", logConnections)
+        .put("blocked_cidrs_file", blockedCidrsFile)
 
     companion object {
         val WIFI_INTERFACES = listOf("wlan+")
         val MOBILE_INTERFACES = listOf("rmnet+", "ccmni+", "wwan+", "pdp+")
 
-        fun of(state: FirewallState, selfUid: Int): FirewallPolicy {
+        fun of(state: FirewallState, selfUid: Int, blockedCidrsFile: String = ""): FirewallPolicy {
             fun uids(mode: FirewallMode, isChosen: (FirewallRule) -> Boolean): List<Int> =
                 if (state.mode != mode) emptyList()
                 else state.rules.filter { (uid, rule) -> isChosen(rule) && !state.isProtected(uid, selfUid) }.keys.sorted()
@@ -186,7 +195,9 @@ data class FirewallPolicy(
                 wifiBlocked = uids(FirewallMode.DENYLIST) { it.wifiBlocked },
                 mobileBlocked = uids(FirewallMode.DENYLIST) { it.mobileBlocked },
                 wifiAllowed = uids(FirewallMode.ALLOWLIST) { it.wifiAllowed },
-                mobileAllowed = uids(FirewallMode.ALLOWLIST) { it.mobileAllowed }
+                mobileAllowed = uids(FirewallMode.ALLOWLIST) { it.mobileAllowed },
+                logConnections = state.logConnections,
+                blockedCidrsFile = blockedCidrsFile
             )
         }
     }

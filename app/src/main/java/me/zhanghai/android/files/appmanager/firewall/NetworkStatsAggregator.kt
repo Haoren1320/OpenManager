@@ -141,7 +141,10 @@ data class LiveSocket(
     val uid: Int,
     val local: String,
     val remote: String,
-    val inode: Long
+    val inode: Long,
+    /** The name of the process that has it open, and the path of its program. Empty: not known. */
+    val proc: String = "",
+    val exe: String = ""
 ) {
     val localPort: Int
         get() = local.substringAfterLast(':').toIntOrNull() ?: 0
@@ -197,7 +200,9 @@ object NetworkStatsAggregator {
                 uid = item.optInt("uid", -1),
                 local = item.optString("local"),
                 remote = item.optString("remote"),
-                inode = item.optLong("inode")
+                inode = item.optLong("inode"),
+                proc = item.optString("proc"),
+                exe = item.optString("exe")
             ).takeIf { it.uid >= 0 && it.proto.isNotEmpty() }
         }
     }
@@ -305,6 +310,26 @@ object NetworkStatsAggregator {
             else -> if (user == 0) "$app" else "u${user}_$app"
         }
     }
+
+    /**
+     * "cloudflared (ELF)" for a program that is not an app, such as those of a terminal. Null: it is an
+     * app of Android (all of them are the same program, app_process), or nothing is known.
+     */
+    fun elfLabel(proc: String, exe: String): String? {
+        val program = baseName(exe.removeSuffix(" (deleted)"))
+        val process = baseName(proc.trim().substringBefore(' '))
+        val name = when {
+            program.startsWith("app_process") -> return null
+            // What was started through the linker of Android says only the linker.
+            program.isNotEmpty() && program != "linker" && program != "linker64" -> program
+            // Without a program, a name with dots is the one of a package, whole or cut by the kernel.
+            program.isEmpty() && '.' in process -> return null
+            else -> process
+        }
+        return if (name.isEmpty()) null else "$name (ELF)"
+    }
+
+    private fun baseName(path: String) = path.trim().trimEnd('/').substringAfterLast('/')
 
     fun topTraffic(traffic: Map<Int, Traffic>, limit: Int): List<Pair<Int, Traffic>> = traffic.toList()
         .filter { it.second.total > 0 }

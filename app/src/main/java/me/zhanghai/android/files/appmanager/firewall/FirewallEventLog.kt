@@ -20,9 +20,15 @@ data class FirewallEvent(
     val iface: String = "",
     /**
      * The name that it was looking for, when it is a question to a DNS server. Otherwise the one of
-     * [remote], if the app said it: with the path too when it did not go encrypted.
+     * [remote], if the app said it: with the path and the query too when it did not go encrypted.
      */
-    val host: String = ""
+    val host: String = "",
+    /** The process that did it and the path of its program. Empty: not known. */
+    val proc: String = "",
+    val exe: String = "",
+    val bytes: Long = 0L,
+    /** The one of its socket, as [LiveSocket.state]. */
+    val state: String = ""
 ) {
     /** [host] is what was asked, and not the name of [remote]. */
     val isQuestion: Boolean
@@ -111,8 +117,13 @@ class FirewallEventLog(private val capacity: Int = CAPACITY) {
     /** The connections that were not there the last time are allowed ones. Returns how many are new. */
     @Synchronized
     fun addOpen(sockets: List<LiveSocket>, now: Long): Int {
-        val current = sockets.filter { it.isActive && (it.state == "ESTABLISHED") }
-            .map { FirewallEvent(now, it.uid, false, it.proto.removeSuffix("6"), it.destination) }
+        // UDP, and QUIC over it, has no connections: to have somebody at the other end is enough.
+        val current = sockets.filter { it.isActive && (it.state == "ESTABLISHED" || it.proto.startsWith("udp")) }
+            .map {
+                FirewallEvent(
+                    now, it.uid, false, it.proto.removeSuffix("6"), it.destination, proc = it.proc, exe = it.exe, state = it.state
+                )
+            }
             .associateBy { key(it) }
         val before = open ?: events.filter { !it.isBlocked }.mapTo(HashSet()) { key(it) }
         open = current.keys
@@ -142,12 +153,20 @@ class FirewallEventLog(private val capacity: Int = CAPACITY) {
                     JSONObject().put("time", event.time).put("uid", event.uid)
                         .put("action", if (event.isBlocked) BLOCKED else ALLOWED).put("proto", event.proto)
                         .put("remote", event.remote).put("iface", event.iface).put("host", event.host)
+                        .apply {
+                            // Most of the events do not have these, and there are many.
+                            if (event.proc.isNotEmpty()) put("proc", event.proc)
+                            if (event.exe.isNotEmpty()) put("exe", event.exe)
+                            if (event.bytes > 0) put("bytes", event.bytes)
+                            if (event.state.isNotEmpty()) put("state", event.state)
+                        }
                 )
             }
         })
 
     companion object {
-        const val CAPACITY = 200
+        /** No more than what `om-fw events --limit` takes. */
+        const val CAPACITY = 1000
 
         /** An app that insists is one event, not a hundred. */
         const val REPEAT_MS = 2000L
@@ -170,7 +189,11 @@ class FirewallEventLog(private val capacity: Int = CAPACITY) {
                 proto = json.optString("proto"),
                 remote = json.optString("remote"),
                 iface = json.optString("iface"),
-                host = json.optString("host")
+                host = json.optString("host"),
+                proc = json.optString("proc"),
+                exe = json.optString("exe"),
+                bytes = json.optLong("bytes").coerceAtLeast(0),
+                state = json.optString("state")
             )
             val isWhole = (action == BLOCKED || action == ALLOWED) && event.time > 0 && event.proto.isNotEmpty() &&
                 IpCountryLookup.parse(event.address) != null
@@ -214,7 +237,7 @@ class TunPacket private constructor(
         const val ICMPV6 = 58
         const val DNS_PORT = 53
         private const val TLS_HANDSHAKE = 0x16
-        private const val MAX_PATH = 200
+        private const val MAX_PATH = 512
         private val HTTP_METHODS = setOf("GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "PATCH", "CONNECT")
 
         /** Hop-by-hop, routing, fragment and destination options: they go before what is inside. */
@@ -319,7 +342,7 @@ class TunPacket private constructor(
             return ""
         }
 
-        /** "example.com/path" of a request of HTTP. */
+        /** "example.com/path?query" of a request of HTTP. The port is the one of the packet. */
         private fun httpAddress(buffer: ByteArray, start: Int, end: Int): String {
             if (byte(buffer, start).toChar() !in 'A'..'Z') return ""
             val lines = String(buffer, start, end - start, Charsets.ISO_8859_1).split("\r\n")
@@ -331,10 +354,20 @@ class TunPacket private constructor(
             val host = hostName(header.substringAfter(':').trim().substringBefore(':'))
             if (host.isEmpty()) return ""
             // To a proxy the whole address is said.
-            val target = request[1].let { if (it.startsWith('/')) it else "/" + it.substringAfter("://", "").substringAfter('/', "") }
-            // What comes after "?" may be a password, and the events are kept in a file.
-            val path = target.substringBefore('?').substringBefore('#').take(MAX_PATH)
+            val target = request[1].let { if (it.startsWith('/')) it else pathOf(it) }
+            val path = target.substringBefore('#').take(MAX_PATH)
             return if (path.length > 1 && path.all { it in '!'..'~' }) host + path else host
+        }
+
+        /** The path and the query of a whole address, such as "http://example.com/path?query". */
+        private fun pathOf(url: String): String {
+            val rest = url.substringAfter("://", "")
+            val at = rest.indexOfAny(charArrayOf('/', '?'))
+            return when {
+                at < 0 -> "/"
+                rest[at] == '/' -> rest.substring(at)
+                else -> "/" + rest.substring(at)
+            }
         }
 
         /** The name of the first question, or nothing if it is not one. */

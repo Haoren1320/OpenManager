@@ -131,7 +131,7 @@ class IpCountryLookup private constructor(
         }
 
         /** Networks with only IPv6 write the IPv4 ones inside: 64:ff9b::/96, and 2002::/16 before them. */
-        private fun ipv4Inside(address: ByteArray): ByteArray? {
+        internal fun ipv4Inside(address: ByteArray): ByteArray? {
             if (address.size != 16) return null
             fun startsWith(vararg start: Int) = start.indices.all { address[it].toInt() and 0xFF == start[it] }
             return when {
@@ -142,7 +142,7 @@ class IpCountryLookup private constructor(
             }
         }
 
-        private fun isLocal(address: ByteArray): Boolean {
+        internal fun isLocal(address: ByteArray): Boolean {
             val first = address[0].toInt() and 0xFF
             val second = address[1].toInt() and 0xFF
             return if (address.size == 4) {

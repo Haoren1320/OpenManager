@@ -77,11 +77,12 @@ class FirewallEventLogTest {
     @Test
     fun keepsOnlyTheLastOnes() {
         val log = FirewallEventLog()
-        for (i in 0 until 500) assertTrue(log.add(event(now + i, remote = "1.1.1.1:${i + 1}")))
+        for (i in 0 until 1500) assertTrue(log.add(event(now + i, remote = "1.1.1.1:${i + 1}")))
         val events = log.events()
+        assertEquals(1000, FirewallEventLog.CAPACITY)
         assertEquals(FirewallEventLog.CAPACITY, events.size)
-        assertEquals(500, events.first().port)
-        assertEquals(301, events.last().port)
+        assertEquals(1500, events.first().port)
+        assertEquals(501, events.last().port)
         // Older than all of them: there is no place for it.
         assertFalse(log.add(event(now - 1, remote = "1.1.1.1:9999")))
         assertEquals(FirewallEventLog.CAPACITY, log.events().size)
@@ -139,6 +140,41 @@ class FirewallEventLogTest {
         assertEquals(2, log.addOpen(first, now + 80_000))
         // The app was closed meanwhile: the same ones are not news.
         assertEquals(0, FirewallEventLog.fromJson(log.toJson()).addOpen(first, now + 90_000))
+    }
+
+    @Test
+    fun talkingOverUdpIsAnAllowedEventToo() {
+        val log = FirewallEventLog()
+        val sockets = listOf(
+            socket(brave, "142.250.98.188:443", "udp"), socket(brave, "[2606:4700:4700::1111]:443", "udp6", "UNCONNECTED"),
+            // These wait for anybody, or are inside the phone.
+            socket(brave, "0.0.0.0:0", "udp", "UNCONNECTED"), socket(brave, "[::]:0", "udp6", "UNCONNECTED"),
+            socket(brave, "127.0.0.1:53", "udp"), socket(brave, "[::1]:53", "udp6")
+        )
+        assertEquals(2, log.addOpen(sockets, now))
+        assertEquals(setOf("142.250.98.188:443", "[2606:4700:4700::1111]:443"), log.events().map { it.remote }.toSet())
+        assertTrue(log.events().all { it.proto == "udp" && !it.isBlocked })
+        assertEquals(0, log.addOpen(sockets, now + 60_000))
+    }
+
+    @Test
+    fun knowsWhichProgramItWas() {
+        val log = FirewallEventLog()
+        val exe = "/data/data/com.termux/files/usr/bin/cloudflared"
+        log.addOpen(listOf(socket(game, "1.1.1.1:7844", "udp").copy(proc = "cloudflared", exe = exe)), now)
+        val event = log.events().single()
+        assertEquals(listOf("cloudflared", exe, "ESTABLISHED"), listOf(event.proc, event.exe, event.state))
+        log.addKernel(
+            kernel(
+                "a", """{"time":${now + 9000},"at":5,"uid":$game,"action":"allowed","proto":"tcp","remote":"1.0.0.1:443","proc":"curl",
+                    "exe":"/system/bin/curl","bytes":5000000000,"state":"SYN_SENT"}"""
+            )
+        )
+        assertEquals(
+            FirewallEvent(now + 9000, game, false, "tcp", "1.0.0.1:443", proc = "curl", exe = "/system/bin/curl", bytes = 5_000_000_000, state = "SYN_SENT"),
+            log.events().first()
+        )
+        assertEquals(log.events(), FirewallEventLog.fromJson(JSONObject(log.toJson().toString())).events())
     }
 
     @Test
@@ -267,8 +303,15 @@ class FirewallEventLogTest {
         assertEquals("example.com", host("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"))
         assertEquals("example.com/a", host("GET http://example.com/a HTTP/1.1\r\nHost: example.com\r\n\r\n"))
         assertEquals("example.com", host("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"))
-        // It is kept in a file: what may be a secret is left out.
-        assertEquals("example.com/login", host("GET /login?token=123 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        // The query too, with or without a path, and the port apart.
+        assertEquals("126.1.1.1/rule?=test737373", host("GET /rule?=test737373 HTTP/1.1\r\nHost: 126.1.1.1:8080\r\n\r\n", 8080))
+        assertEquals("http://126.1.1.1:8080/rule?=test737373", IpHostResolver.formatEndpoint("126.1.1.1/rule?=test737373", "126.1.1.1", 8080, "tcp"))
+        assertEquals("example.com/api?a=1", host("GET http://example.com/api?a=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        assertEquals("example.com/?a=/b", host("GET http://example.com?a=/b HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        assertEquals("example.com/?a=1", host("GET /?a=1#b HTTP/1.1\r\nHost: example.com\r\n\r\n"))
+        // Not more than 512 letters, and only if all of them can be shown.
+        assertEquals("example.com".length + 512, host("GET /a?b=${"c".repeat(600)} HTTP/1.1\r\nHost: example.com\r\n\r\n").length)
+        assertEquals("example.com", host("GET /a?b=\u0001 HTTP/1.1\r\nHost: example.com\r\n\r\n"))
         // Without a name, with it in the body, cut in the middle of it, and something else.
         assertEquals("", host("GET /a HTTP/1.1\r\nAccept: */*\r\n\r\n"))
         assertEquals("", host("GET /a HTTP/1.1\r\n\r\nHost: example.com\r\n"))
@@ -281,7 +324,7 @@ class FirewallEventLogTest {
     fun learnsTheNamesOfTheAddresses() {
         val log = FirewallEventLog()
         log.add(event(now, remote = "1.1.1.1:443", host = "old.example.com"))
-        log.add(event(now + 1, remote = "1.1.1.1:80", host = "example.com/api/v1"))
+        log.add(event(now + 1, remote = "1.1.1.1:80", host = "example.com/api/v1?next=http://other.com/"))
         log.add(event(now + 2, remote = "[2606:4700:4700::1111]:443", host = "six.example.com"))
         log.add(event(now + 3, remote = "9.9.9.9:443"))
         // It is what was asked to that server, and not its name.

@@ -36,6 +36,36 @@ class NetworkStatsAggregatorTest {
     }
 
     @Test
+    fun readsWhichProgramHasASocket() {
+        val answer = """{"ok":true,"sockets":[{"proto":"tcp","state":"ESTABLISHED","uid":10147,"local":"192.168.1.5:40312",
+            "remote":"1.1.1.1:7844","inode":1,"proc":"cloudflared","exe":"/data/local/tmp/cloudflared"}]}""".replace("\n", "")
+        val socket = NetworkStatsAggregator.parseSockets(answer)!!.single()
+        assertEquals("cloudflared" to "/data/local/tmp/cloudflared", socket.proc to socket.exe)
+    }
+
+    @Test
+    fun whoTalksOverUdpIsActive() {
+        assertTrue(socket(1, "142.250.1.1:443", "udp").isActive)
+        assertTrue(socket(1, "[2606:4700:4700::1111]:443", "udp6", "UNCONNECTED").isActive)
+        for (remote in listOf("0.0.0.0:0", "0.0.0.0:443", "[::]:443", "[::1]:443", "127.0.0.1:443", "[::ffff:127.0.0.1]:443", "1.1.1.1:0")) {
+            assertFalse(remote, socket(1, remote, "udp").isActive)
+        }
+    }
+
+    @Test
+    fun namesTheProgramsThatAreNotApps() {
+        fun label(proc: String, exe: String) = NetworkStatsAggregator.elfLabel(proc, exe)
+        assertEquals("cloudflared (ELF)", label("cloudflared", "/data/data/com.termux/files/usr/bin/cloudflared"))
+        assertEquals("cloudflared (ELF)", label("", "/data/local/tmp/cloudflared (deleted)"))
+        assertEquals("cloudflared (ELF)", label("/data/local/tmp/cloudflared tunnel run", ""))
+        assertEquals("node (ELF)", label("node", "/apex/com.android.runtime/bin/linker64"))
+        // All the apps of Android are the same program.
+        assertNull(label("com.brave.browser", "/system/bin/app_process64"))
+        assertNull(label("m.brave.browser", ""))
+        assertNull(label("", ""))
+    }
+
+    @Test
     fun readsTheTablesOfTheKernel() {
         val tcp = """
               sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
