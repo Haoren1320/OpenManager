@@ -146,10 +146,16 @@ class EditFtpServerFragment : Fragment() {
         binding.encodingEdit.setAdapter(
             UnfilteredArrayAdapter(
                 binding.encodingEdit.context, R.layout.dropdown_item,
-                objects = viewModel.charsets.map { it.displayName() }
+                objects = viewModel.encodings.map {
+                    if (it == Authority.AUTO_ENCODING) {
+                        getString(R.string.apk_quick_edit_install_auto)
+                    } else {
+                        it
+                    }
+                }
             )
         )
-        encoding = Authority.DEFAULT_ENCODING
+        encoding = Authority.AUTO_ENCODING
         binding.saveOrConnectAndAddButton.setText(
             if (args.server != null) {
                 R.string.save
@@ -284,12 +290,12 @@ class EditFtpServerFragment : Fragment() {
             val items = List(adapter.count) { adapter.getItem(it) as CharSequence }
             val selectedItem = binding.encodingEdit.text
             val selectedIndex = items.indexOfFirst { TextUtils.equals(it, selectedItem) }
-            return viewModel.charsets[selectedIndex].name()
+            // The text of the automatic detection may come from before the language was changed.
+            return viewModel.encodings.getOrElse(selectedIndex) { Authority.AUTO_ENCODING }
         }
         set(value) {
             val adapter = binding.encodingEdit.adapter
-            val item = adapter.getItem(viewModel.charsets.indexOfFirst { it.name() == value })
-                as CharSequence
+            val item = adapter.getItem(viewModel.getEncodingIndex(value)) as CharSequence
             binding.encodingEdit.setText(item, false)
         }
 

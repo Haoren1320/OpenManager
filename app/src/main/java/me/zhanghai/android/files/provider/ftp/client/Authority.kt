@@ -33,6 +33,9 @@ data class Authority(
         const val ANONYMOUS_USERNAME = "anonymous"
         const val ANONYMOUS_PASSWORD = "guest"
         val DEFAULT_MODE = Mode.PASSIVE
+        // What a saved path without an encoding means, so this can't change.
         val DEFAULT_ENCODING = StandardCharsets.UTF_8.name()!!
+        // Not the name of a charset: follow whatever the server uses.
+        const val AUTO_ENCODING = "AUTO"
     }
 }

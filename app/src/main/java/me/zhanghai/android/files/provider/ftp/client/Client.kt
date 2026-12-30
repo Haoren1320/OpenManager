@@ -45,7 +45,16 @@ object Client {
 
     private val clientPool = mutableMapOf<Authority, MutableList<FTPClient>>()
 
+    private val encodings = FtpEncodings()
+
     private val directoryFilesCache = Collections.synchronizedMap(WeakHashMap<Path, FTPFile>())
+
+    /** A client that can take this path. */
+    @Throws(IOException::class)
+    private fun acquireClient(path: Path): FTPClient {
+        prepareEncoding(path)
+        return acquireClient(path.authority)
+    }
 
     @Throws(IOException::class)
     private fun acquireClient(authority: Authority): FTPClient {
@@ -53,6 +62,11 @@ object Client {
             val client = acquireClientUnchecked(authority) ?: break
             if (!client.isConnected) {
                 client.disconnect()
+                continue
+            }
+            // It was in use when the encoding of the server was found out.
+            if (client.controlEncoding != encodings.getEffective(authority)) {
+                client.disconnectQuietly()
                 continue
             }
             if (!client.isStillAlive(TIMEOUTS)) {
@@ -78,10 +92,11 @@ object Client {
     private fun createClient(authority: Authority): FTPClient {
         val password = authenticator.getPassword(authority)
             ?: throw IOException("No password found for $authority")
+        val encoding = encodings.getEffective(authority)
         return authority.protocol.createClient().apply {
             configure(FTPClientConfig(""))
             // This has to be set before connect().
-            controlEncoding = authority.encoding
+            controlEncoding = encoding
             listHiddenFiles = true
             setTimeouts(TIMEOUTS)
             try {
@@ -108,6 +123,9 @@ object Client {
                     // @see https://datatracker.ietf.org/doc/html/rfc4217#section-9
                     execPBSZ(0)
                     execPROT("P")
+                }
+                if (FtpEncodings.isUtf8(encoding)) {
+                    encodings.setUtf8Enabled(authority, negotiateUtf8())
                 }
                 if (!setFileType(FTPClient.BINARY_FILE_TYPE)) {
                     throwNegativeReplyCodeException()
@@ -158,9 +176,49 @@ object Client {
         }
     }
 
+    private inline fun <R> useClient(path: Path, block: (FTPClient) -> R): R {
+        prepareEncoding(path)
+        return useClient(path.authority, block)
+    }
+
+    /**
+     * Finds out the encoding of the server before sending a path that depends on it, such as a
+     * bookmark opened before any listing.
+     */
+    @Throws(IOException::class)
+    private fun prepareEncoding(path: Path) {
+        val authority = path.authority
+        val remotePath = path.remotePath
+        if (encodings.needsProbe(authority, remotePath)) {
+            detectEncoding(authority, remotePath.deepestAsciiDirectory())
+        }
+    }
+
+    /**
+     * Looks at the bytes of a listing, and if they aren't UTF-8 makes every connection from now on
+     * use the encoding that they are in. Does nothing if the encoding isn't up to us.
+     */
+    @Throws(IOException::class)
+    private fun detectEncoding(authority: Authority, remoteDirectory: String) {
+        val lines = useClient(authority) { client ->
+            // Connecting may have just told that the server does use UTF-8.
+            if (encodings.canDetect(authority)) client.listRawLinesCompat(remoteDirectory) else null
+        } ?: return
+        val encoding = FtpEncodingDetector.detect(lines) ?: return
+        if (FtpEncodings.isUtf8(encoding)) {
+            encodings.setUtf8Seen(authority)
+            return
+        }
+        encodings.setDetected(authority, encoding)
+        // The encoding of a connection can't be changed once it's open. Closing the old ones first
+        // matters to servers that only allow a few per user.
+        synchronized(clientPool) { clientPool.remove(authority) }
+            ?.forEach { it.disconnectQuietly() }
+    }
+
     @Throws(IOException::class)
     fun createDirectory(path: Path) {
-        useClient(path.authority) { client ->
+        useClient(path) { client ->
             if (!client.makeDirectory(path.remotePath)) {
                 client.throwNegativeReplyCodeException()
             }
@@ -191,7 +249,7 @@ object Client {
 
     @Throws(IOException::class)
     fun deleteFile(path: Path) {
-        useClient(path.authority) { client ->
+        useClient(path) { client ->
             if (!client.deleteFile(path.remotePath)) {
                 client.throwNegativeReplyCodeException()
             }
@@ -202,7 +260,7 @@ object Client {
 
     @Throws(IOException::class)
     fun deleteDirectory(path: Path) {
-        useClient(path.authority) { client ->
+        useClient(path) { client ->
             if (!client.removeDirectory(path.remotePath)) {
                 client.throwNegativeReplyCodeException()
             }
@@ -216,7 +274,8 @@ object Client {
         if (source.authority != target.authority) {
             throw IOException("Paths aren't on the same authority")
         }
-        useClient(source.authority) { client ->
+        prepareEncoding(target)
+        useClient(source) { client ->
             if (!client.rename(source.remotePath, target.remotePath)) {
                 client.throwNegativeReplyCodeException()
             }
@@ -230,7 +289,7 @@ object Client {
     @Throws(IOException::class)
     fun retrieveFile(path: Path): InputStream {
         val authority = path.authority
-        val client = acquireClient(authority)
+        val client = acquireClient(path)
         val inputStream = try {
             client.retrieveFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
         } catch (e: IOException) {
@@ -244,17 +303,31 @@ object Client {
 
     @Throws(IOException::class)
     fun listDirectory(path: Path): List<Path> {
-        useClient(path.authority) { client ->
-            val files = client.mlistDirCompat(path.remotePath)
-                ?: client.throwNegativeReplyCodeException()
-            return files.mapNotNull { file ->
-                if (file.name == "." || file.name == "..") {
-                    return@mapNotNull null
-                }
-                path.resolve(file.name).also { directoryFilesCache[it] = file }
+        val authority = path.authority
+        prepareEncoding(path)
+        val encoding = encodings.getEffective(authority)
+        var files = listDirectoryFiles(path)
+        if (files.any { it.isGarbled }) {
+            detectEncoding(authority, path.remotePath)
+            if (encodings.getEffective(authority) != encoding) {
+                files = listDirectoryFiles(path)
             }
+        } else if (FtpEncodings.isUtf8(encoding) && files.any { !it.name.isAscii() }) {
+            encodings.setUtf8Seen(authority)
+        }
+        return files.mapNotNull { file ->
+            if (file.name == "." || file.name == "..") {
+                return@mapNotNull null
+            }
+            path.resolve(file.name).also { directoryFilesCache[it] = file }
         }
     }
+
+    @Throws(IOException::class)
+    private fun listDirectoryFiles(path: Path): Array<FTPFile> =
+        useClient(path) { client ->
+            client.mlistDirCompat(path.remotePath) ?: client.throwNegativeReplyCodeException()
+        }
 
     @Throws(IOException::class)
     fun listFileOrNull(path: Path, noFollowLinks: Boolean): FTPFile? =
@@ -285,7 +358,7 @@ object Client {
                 return it
             }
         }
-        useClient(path.authority) { client ->
+        useClient(path) { client ->
             return client.mlistFileCompat(path.remotePath)
                 ?: client.throwNegativeReplyCodeException()
         }
@@ -294,7 +367,7 @@ object Client {
     @Throws(IOException::class)
     fun openByteChannel(path: Path, isAppend: Boolean): SeekableByteChannel {
         val authority = path.authority
-        val client = acquireClient(authority)
+        val client = acquireClient(path)
         val canRestart = try {
             client.hasFeature(FTPCmd.REST)
         } catch (e: IOException) {
@@ -314,7 +387,7 @@ object Client {
     @Throws(IOException::class)
     fun setLastModifiedTime(path: Path, lastModifiedTime: Instant) {
         val lastModifiedTimeString = TIMESTAMP_FORMATTER.format(lastModifiedTime)
-        useClient(path.authority) { client ->
+        useClient(path) { client ->
             if (!client.setModificationTimeCompat(path.remotePath, lastModifiedTimeString)) {
                 client.throwNegativeReplyCodeException()
             }
@@ -325,7 +398,7 @@ object Client {
     @Throws(IOException::class)
     fun storeFile(path: Path): OutputStream {
         val authority = path.authority
-        val client = acquireClient(authority)
+        val client = acquireClient(path)
         val outputStream = try {
             client.storeFileStream(path.remotePath) ?: client.throwNegativeReplyCodeException()
         } catch (e: IOException) {
