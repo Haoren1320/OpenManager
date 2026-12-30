@@ -114,7 +114,7 @@ object DexSmaliEditing {
         return 0
     }
 
-    private fun simpleName(descriptor: String): String {
+    internal fun simpleName(descriptor: String): String {
         val clean = descriptor.removePrefix("L").removeSuffix(";")
         return clean.substringAfterLast('/').ifEmpty { "Class" }.replace(Regex("[^A-Za-z0-9_$.-]"), "_")
     }

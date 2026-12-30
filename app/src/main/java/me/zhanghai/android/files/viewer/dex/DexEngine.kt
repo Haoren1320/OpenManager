@@ -263,16 +263,17 @@ object DexEngine {
     }
 
     /**
-     * Writes [classes] as a DEX over [target], through a temporary file, in [target]'s own DEX
-     * format. Written with [opcodes] (API 34) every DEX came out as 040, which Android 10 and older
-     * refuse ("Dex version 040 is not supported"): apps whose Toasts were removed closed at start
-     * (a973). A newer format is used only when an instruction needs it.
+     * Writes [classes] as a DEX over [target], through a temporary file, in the DEX format of
+     * [formatOf]: [target]'s own, unless it is a new file. Written with [opcodes] (API 34) every DEX
+     * came out as 040, which Android 10 and older refuse ("Dex version 040 is not supported"): apps
+     * whose Toasts were removed closed at start (a973). A newer format is used only when an
+     * instruction needs it.
      */
-    private fun writeClasses(opcodes: Opcodes, classes: Set<ClassDef>, target: File) {
+    private fun writeClasses(opcodes: Opcodes, classes: Set<ClassDef>, target: File, formatOf: File = target) {
         // Beside the DEX, except in an SD card that only the system can write.
         val temp = SdCardAccess.stagingFileFor(target).let { File(it.parentFile, "${it.name}.tmp") }
         try {
-            val candidates = opcodesForWriting(opcodes, target)
+            val candidates = opcodesForWriting(opcodes, formatOf)
             for ((i, candidate) in candidates.withIndex()) {
                 val merged = object : DexFile {
                     override fun getClasses(): Set<ClassDef> = classes
@@ -839,34 +840,8 @@ object DexEngine {
         val outDexFile = File(workDir, "compiled.dex")
 
         fun assembleSingle(code: String): Pair<Boolean, String> {
-            smaliFile.writeText(code)
-            val options = SmaliOptions().apply {
-                apiLevel = 28
-                outputDexFile = outDexFile.absolutePath
-                verboseErrors = false
-                jobs = me.zhanghai.android.files.filelist.ApktoolEngine.safeSmaliJobs()
-            }
-            // smali prints its errors ("temp.smali[7,4] mismatched input…") to System.err: they
-            // are caught and shown as "7:4 …", so the editor can say what and where.
-            val (success, errors) = synchronized(stderrLock) {
-                val old = System.err
-                val buffer = java.io.ByteArrayOutputStream()
-                System.setErr(java.io.PrintStream(buffer, true, "UTF-8"))
-                try {
-                    Smali.assemble(options, listOf(smaliFile.absolutePath)) to buffer.toString("UTF-8")
-                } finally {
-                    System.setErr(old)
-                }
-            }
-            if (!success || !outDexFile.exists() || outDexFile.length() == 0L) {
-                val problems = parseSmaliErrors(errors)
-                return Pair(
-                    false,
-                    if (problems.isEmpty()) "Smali syntax compilation error" else
-                        problems.joinToString("\n") { "${it.line}:${it.column} ${it.message}" }
-                )
-            }
-            return Pair(true, "")
+            val problem = assembleToDex(code, smaliFile, outDexFile)
+            return Pair(problem == null, problem.orEmpty())
         }
 
         return try {
@@ -916,6 +891,47 @@ object DexEngine {
         } finally {
             workDir.deleteRecursively()
         }
+    }
+
+    /**
+     * Assembles [smali] alone into [outDex], through [smaliFile]. Null when it compiles; otherwise
+     * smali's errors, one per line, for [firstErrorLine].
+     */
+    internal fun assembleToDex(smali: String, smaliFile: File, outDex: File): String? {
+        smaliFile.writeText(smali)
+        val options = SmaliOptions().apply {
+            apiLevel = 28
+            outputDexFile = outDex.absolutePath
+            verboseErrors = false
+            jobs = me.zhanghai.android.files.filelist.ApktoolEngine.safeSmaliJobs()
+        }
+        // smali prints its errors ("temp.smali[7,4] mismatched input…") to System.err: they
+        // are caught and shown as "7:4 …", so the editor can say what and where.
+        val (success, errors) = synchronized(stderrLock) {
+            val old = System.err
+            val buffer = java.io.ByteArrayOutputStream()
+            System.setErr(java.io.PrintStream(buffer, true, "UTF-8"))
+            try {
+                Smali.assemble(options, listOf(smaliFile.absolutePath)) to buffer.toString("UTF-8")
+            } finally {
+                System.setErr(old)
+            }
+        }
+        if (success && outDex.length() > 0L) return null
+        return parseSmaliErrors(errors).joinToString("\n") { "${it.line}:${it.column} ${it.message}" }
+            .ifEmpty { "Smali syntax compilation error" }
+    }
+
+    /**
+     * Writes to the new file [target] only the classes of [dexFile] whose descriptor is [wanted],
+     * in the same DEX format. False, and no file, when there are none.
+     */
+    internal fun extractClasses(dexFile: File, target: File, wanted: (String) -> Boolean): Boolean {
+        val dex = me.zhanghai.android.files.filelist.ApktoolEngine.loadDexSafely(dexFile)
+        val classes = dex.classes.filterTo(LinkedHashSet<ClassDef>()) { wanted(it.type) }
+        if (classes.isEmpty()) return false
+        writeClasses(dex.opcodes, classes, target, formatOf = dexFile)
+        return true
     }
 
     private val stderrLock = Any()

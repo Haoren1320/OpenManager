@@ -642,6 +642,7 @@ class DexEditorActivity : AppActivity() {
         val options = arrayOf(
             getString(R.string.dex_tab_smali),
             getString(R.string.dex_tab_java),
+            getString(R.string.om_dex_convert_to_java),
             getString(R.string.dex_tab_methods),
             getString(R.string.dex_tab_fields),
             getString(R.string.dex_tab_class_details),
@@ -654,10 +655,15 @@ class DexEditorActivity : AppActivity() {
                 when (which) {
                     0 -> openSmaliInCodeEditor(classModel)
                     1 -> openClassEditor(classModel, 4)
-                    2 -> openClassEditor(classModel, 1)
-                    3 -> openClassEditor(classModel, 2)
-                    4 -> openClassEditor(classModel, 3)
-                    5 -> {
+                    2 -> entryFor(classModel.sourceDexName)?.let { entry ->
+                        DexSmaliToJava.showConvertToJava(
+                            this, DexSmaliEditing.Target(entry.localFile, classModel.descriptor)
+                        )
+                    }
+                    3 -> openClassEditor(classModel, 1)
+                    4 -> openClassEditor(classModel, 2)
+                    5 -> openClassEditor(classModel, 3)
+                    6 -> {
                         val fullName = if (classModel.packageName.isNotEmpty()) {
                             "${classModel.packageName}.${classModel.simpleName}"
                         } else {
@@ -665,7 +671,7 @@ class DexEditorActivity : AppActivity() {
                         }
                         clipboardManager.copyText(fullName, this)
                     }
-                    6 -> {
+                    7 -> {
                         MaterialAlertDialogBuilder(this)
                             .setTitle(R.string.om_dex_delete_class)
                             .setMessage(getString(R.string.om_dex_delete_class_confirm, classModel.simpleName))

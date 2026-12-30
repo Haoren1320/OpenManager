@@ -399,7 +399,18 @@ class DexClassEditorActivity : AppActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.dex_class_editor_menu, menu)
+        menu.add(R.string.om_dex_convert_to_java).setOnMenuItemClickListener {
+            convertToJava()
+            true
+        }
         return true
+    }
+
+    /** The class as typed here, also what is not saved yet, as Java in the code editor. */
+    private fun convertToJava() {
+        val loaded = loadedSmali
+        val edited = binding.etSmaliCode.text.toString().takeIf { loaded != null && it != loaded }
+        DexSmaliToJava.showConvertToJava(this, DexSmaliEditing.Target(dexFile, classDescriptor), edited)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
