@@ -333,7 +333,7 @@ class ArchiveExtraFormatsAndSplitTest {
                 }
             }
             assertEquals(0, volumes.openCount)
-            assertEquals(size < (1L shl 20), volumes.parts.size > 1)
+            assertEquals((size < (1L shl 20)), (volumes.parts.size > 1))
             val file = folder.newFile()
             file.writeBytes(readAll(volumes.joined()))
             ZipFile(file).use { zip ->
