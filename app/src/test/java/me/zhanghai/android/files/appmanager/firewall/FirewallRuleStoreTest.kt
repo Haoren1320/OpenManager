@@ -111,7 +111,11 @@ class FirewallRuleStoreTest {
         assertEquals(listOf("wlan+"), strings(policy.getJSONArray("wifi_ifaces")))
         assertEquals(listOf("rmnet+", "ccmni+", "wwan+", "pdp+"), strings(policy.getJSONArray("mobile_ifaces")))
         assertEquals(
-            setOf("mode", "allow_essential", "self_uid", "wifi_blocked", "mobile_blocked", "wifi_allowed", "mobile_allowed", "wifi_ifaces", "mobile_ifaces"),
+            setOf(
+                "mode", "allow_essential", "self_uid", "wifi_blocked", "mobile_blocked",
+                "wifi_allowed", "mobile_allowed", "wifi_ifaces", "mobile_ifaces",
+                "log_connections", "blocked_cidrs_file"
+            ),
             policy.keys().asSequence().toSet()
         )
     }
