@@ -5,13 +5,17 @@
 //!   om-fw plan    [--backend iptables|nft]   (the same policy; shows the rules, runs nothing)
 //!   om-fw clear
 //!   om-fw sockets [--uid N] [--include-loopback]
-//!   om-fw events  [--limit N]                (what was blocked lately, from the log of the kernel)
+//!   om-fw events  [--limit N]                (what was blocked lately, and with "log_connections"
+//!                                             what was let out, from the log of the kernel)
 //!   om-fw kill    [--uid N]                  (or {"uids":[N,...]} through stdin)
 //!   om-fw kill    --all-established-except '{"uids":[N,...]}'
 //!
 //! Every answer is one JSON object with "ok"; when it is false, "error" says why and the exit code
 //! is 1. "rules" counts the ones in our chains, IPv4 and IPv6 together, without those that only
-//! write down what is blocked; "log" tells whether there are any of these.
+//! write down what happens; "log" tells whether there are any of these.
+//!
+//! The policy may name a file with addresses that nobody may reach ("blocked_cidrs_file"). They go
+//! in a set of nft or of ipset; without ipset they are not blocked, and "warnings" tells.
 //!
 //! It only uses what Linux promises to keep: netfilter through the tools of the system, and
 //! NETLINK_SOCK_DIAG. It writes no kernel memory and loads no module; of /dev/om_mem it only tells
@@ -40,7 +44,7 @@ use alloc::vec::Vec;
 use firewall::Backend;
 use json::Value;
 use policy::{has, Policy, Uids, FIRST_APP};
-use rules::{Current, Family};
+use rules::{Current, Family, Logs};
 
 const KMOD_DEVICE: &str = "/dev/om_mem";
 const MAX_INPUT: usize = 1024 * 1024;
@@ -116,6 +120,12 @@ fn read_input() -> Result<Value, String> {
     json::parse(core::str::from_utf8(&bytes).map_err(|_| "stdin is not text")?)
 }
 
+fn read_policy() -> Result<Policy, String> {
+    let mut policy = Policy::from_json(&read_input()?)?;
+    policy.read_blocklist();
+    Ok(policy)
+}
+
 fn backend(rest: &[&str]) -> Result<Backend, Failure> {
     match rest {
         [] | ["--backend", "iptables"] => Ok(Backend::Iptables),
@@ -139,7 +149,7 @@ fn cmd_status() -> Answer {
 
 fn cmd_apply(backend: Backend) -> Answer {
     need_root()?;
-    let policy = Policy::from_json(&read_input()?)?;
+    let policy = read_policy()?;
     let applied = firewall::apply(&policy, backend)?;
     Ok(vec![
         ("backend", Value::text(applied.backend.name())),
@@ -152,16 +162,16 @@ fn cmd_apply(backend: Backend) -> Answer {
 }
 
 fn cmd_plan(backend: Backend) -> Answer {
-    plan(&Policy::from_json(&read_input()?)?, backend)
+    plan(&read_policy()?, backend)
 }
 
-/// The scripts for a phone where nothing of ours is yet.
+/// The scripts for a phone where nothing of ours is yet, and that can do all that they ask for.
 fn plan(policy: &Policy, backend: Backend) -> Answer {
-    let (v4, v4_rules) = rules::apply_script(policy, Family::V4, &Current::default(), true);
-    let (v6, v6_rules) = rules::apply_script(policy, Family::V6, &Current::default(), true);
-    let (nft, nft_rules) = rules::nft_script(policy);
+    let script = |family| rules::apply_script(policy, family, &Current::default(), Logs::wanted(policy), true);
+    let ((v4, v4_rules), (v6, v6_rules)) = (script(Family::V4), script(Family::V6));
+    let (nft, nft_rules) = rules::nft_script(policy, Logs::wanted_in_nft(policy), true);
     let rules = if backend == Backend::Nft { nft_rules } else { v4_rules + v6_rules };
-    Ok(vec![
+    let mut fields = vec![
         ("backend", Value::text(backend.name())),
         ("mode", Value::text(policy.mode.name())),
         ("rules", Value::count(rules)),
@@ -169,7 +179,14 @@ fn plan(policy: &Policy, backend: Backend) -> Answer {
         ("ip6tables_restore", Value::Text(v6)),
         ("nft", Value::Text(nft)),
         ("warnings", Value::texts(&policy.warnings)),
-    ])
+    ];
+    // They go before the rules, that look for their sets.
+    for (key, family) in [("ipset_restore", Family::V4), ("ipset_restore6", Family::V6)] {
+        if !rules::nets(policy, family).is_empty() {
+            fields.push((key, Value::Text(rules::ipset_script(policy, family))));
+        }
+    }
+    Ok(fields)
 }
 
 fn cmd_clear() -> Answer {
@@ -199,8 +216,7 @@ fn cmd_sockets(mut rest: &[&str]) -> Answer {
             _ => return Err(Failure::Usage),
         };
     }
-    let (mut list, backend) = sockets::list()?;
-    list.retain(|s| uid.is_none_or(|uid| s.uid == uid) && (loopback || !s.is_loopback()));
+    let (list, backend) = sockets::list(|s| uid.is_none_or(|uid| s.uid == uid) && (loopback || !s.is_loopback()))?;
     Ok(vec![
         ("backend", Value::text(backend)),
         ("kmod_present", kmod_present()),
@@ -287,6 +303,24 @@ mod tests {
                 panic!("{key}");
             };
             assert!(script.starts_with(&format!("*filter\n:{chain} - [0:0]\n")) && script.ends_with("COMMIT\n"));
+        }
+    }
+
+    #[test]
+    fn the_plan_shows_the_sets_only_when_there_are_some() {
+        let mut policy = Policy::from_json(&json::parse(r#"{"mode":"denylist","log_connections":true}"#).unwrap()).unwrap();
+        let answer = Value::map(plan(&policy, Backend::Iptables).unwrap());
+        assert!(answer.get("ipset_restore").is_none() && answer.get("ipset_restore6").is_none());
+        policy.blocklist = policy::Blocklist::parse("203.0.113.9", &mut Vec::new());
+        let answer = Value::map(plan(&policy, Backend::Iptables).unwrap());
+        assert!(answer.get("ipset_restore6").is_none());
+        for (key, text) in [
+            ("ipset_restore", "add om_fw_blk4_new 203.0.113.9\n"),
+            ("iptables_restore", "--match-set om_fw_blk4 dst -j REJECT"),
+            ("ip6tables_restore", "OMFW_CON "),
+            ("nft", "elements = { 203.0.113.9 }"),
+        ] {
+            assert!(matches!(answer.get(key), Some(Value::Text(script)) if script.contains(text)), "{key}");
         }
     }
 
