@@ -32,7 +32,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.NoRouteToHostException
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.time.Instant
@@ -50,7 +52,11 @@ import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedOutputStream
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
 import me.zhanghai.android.files.provider.webdav.toFileSystemException
+import me.zhanghai.android.files.terminal.remote.RemoteProxy
+import me.zhanghai.android.files.terminal.remote.Socks5Exception
+import me.zhanghai.android.files.terminal.remote.Socks5SocketFactory
 import me.zhanghai.android.files.util.localizedText
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -78,6 +84,9 @@ object Client {
 
     private val clients = mutableMapOf<Authority, OkHttpClient>()
 
+    /** [RemoteProxy.version] when [clients] were created. */
+    private var proxyVersion = 0
+
     private val redirects = mutableMapOf<Authority, ServerRedirect>()
 
     private val collectionMemberCache = Collections.synchronizedMap(WeakHashMap<Path, Response>())
@@ -87,8 +96,15 @@ object Client {
         val isCloud = OmCloud.isOwn(authority)
         if (isCloud) OmCloud.ensureRunning(authority)
         synchronized(clients) {
+            val version = RemoteProxy.version
+            if (version != proxyVersion) {
+                // They have the proxy settings of before.
+                proxyVersion = version
+                clients.clear()
+            }
             var client = clients[authority]
             if (client == null) {
+                val socks = if (isCloud) null else RemoteProxy.socketFactoryFor(authority.host)
                 val authenticatorInterceptor =
                     OkHttpAuthenticatorInterceptor(authenticator, authority, getRedirect(authority))
                 client = okHttpClient.newBuilder()
@@ -99,12 +115,26 @@ object Client {
                     .authenticator(authenticatorInterceptor)
                     // It answers to an upload when the cloud drive has the whole file.
                     .apply { if (isCloud) readTimeout(30, TimeUnit.MINUTES) }
+                    .apply { if (socks != null) connectThrough(socks) }
                     .build()
                 clients[authority] = client
             }
             return client
         }
     }
+
+    /**
+     * Every connection of this client goes through [socks], also those to where the server
+     * redirects, and OkHttp looks no name up.
+     */
+    internal fun OkHttpClient.Builder.connectThrough(socks: Socks5SocketFactory): OkHttpClient.Builder =
+        // The HTTP proxy that the phone may have set would be looked for from the SOCKS5 one.
+        proxy(Proxy.NO_PROXY)
+            .socketFactory(socks)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> =
+                    listOf(Socks5SocketFactory.addressOf(hostname))
+            })
 
     private fun getRedirect(authority: Authority): ServerRedirect =
         synchronized(redirects) {
@@ -239,7 +269,7 @@ object Client {
         get() = this is ConnectException || this is NoRouteToHostException ||
             this is UnknownHostException || this is SSLHandshakeException ||
             this is SSLPeerUnverifiedException || this is EOFException ||
-            this is SocketTimeoutException
+            this is SocketTimeoutException || this is Socks5Exception
 
     /** Explains a refused sign-in or HTTPS -> HTTP downgrade at an address of another domain. */
     private fun DavException.withRedirect(path: Path, resource: DavResource): DavException {

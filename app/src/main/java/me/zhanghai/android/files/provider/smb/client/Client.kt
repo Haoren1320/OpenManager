@@ -22,6 +22,7 @@ import com.hierynomus.mssmb2.messages.SMB2ChangeNotifyResponse
 import com.hierynomus.protocol.commons.EnumWithValue
 import com.hierynomus.smbj.ProgressListener
 import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.session.Session
@@ -38,6 +39,8 @@ import me.zhanghai.android.files.provider.common.CloseableIterator
 import me.zhanghai.android.files.provider.common.copyTo
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.newOutputStream
+import me.zhanghai.android.files.terminal.remote.RemoteProxy
+import me.zhanghai.android.files.terminal.remote.Socks5SocketFactory
 import me.zhanghai.android.files.util.closeSafe
 import me.zhanghai.android.files.util.enumSetOf
 import me.zhanghai.android.files.util.hasBits
@@ -54,6 +57,12 @@ object Client {
     lateinit var authenticator: Authenticator
 
     private val client by lazy { SMBClient() }
+
+    /** The client whose connections go through the SOCKS5 proxy, with the settings of now. */
+    private var proxiedClient: SMBClient? = null
+
+    /** [RemoteProxy.version] when [sessions] and [proxiedClient] were opened. */
+    private var proxyVersion = 0
 
     private val sessions = mutableMapOf<Authority, Session>()
 
@@ -592,6 +601,7 @@ object Client {
     @Throws(ClientException::class)
     private fun getSession(authority: Authority): Session {
         synchronized(sessions) {
+            closeIfProxyChanged()
             var session = sessions[authority]
             if (session != null) {
                 val connection = session.connection
@@ -605,9 +615,17 @@ object Client {
             }
             val password = authenticator.getPassword(authority)
                 ?: throw ClientException("No password found for $authority")
-            val hostAddress = resolveHostName(authority.host)
+            val socks = RemoteProxy.socketFactoryFor(authority.host)
             val connection = try {
-                client.connect(hostAddress, authority.port)
+                if (socks == null) {
+                    client.connect(resolveHostName(authority.host), authority.port)
+                } else {
+                    // The proxy resolves the name; NetBIOS names of this network mean nothing to it.
+                    val proxied = proxiedClient
+                        ?: SMBClient(SmbConfig.builder().withSocketFactory(socks).build())
+                            .also { proxiedClient = it }
+                    proxied.connect(Socks5SocketFactory.addressOf(authority.host).hostAddress!!, authority.port)
+                }
             } catch (e: IOException) {
                 throw ClientException(e)
             }
@@ -627,6 +645,20 @@ object Client {
             sessions[authority] = session
             return session
         }
+    }
+
+    /** The sessions opened before the proxy settings changed go another way than the user wants now. */
+    private fun closeIfProxyChanged() {
+        val version = RemoteProxy.version
+        if (version == proxyVersion) return
+        proxyVersion = version
+        proxiedClient = null
+        for (session in sessions.values) {
+            val connection = session.connection
+            session.closeSafe()
+            connection.closeSafe()
+        }
+        sessions.clear()
     }
 
     @Throws(ClientException::class)

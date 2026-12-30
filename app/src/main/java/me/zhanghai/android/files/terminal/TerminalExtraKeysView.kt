@@ -25,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.TooltipCompat
+import com.termux.terminal.TerminalEmulator
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.terminal.TerminalUiHelper.ModifierState
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
@@ -59,6 +60,9 @@ class TerminalExtraKeysView @JvmOverloads constructor(
     }
 
     var onKeyString: ((String) -> Unit)? = null
+
+    /** The terminal the keys go to: its modes decide what the cursor keys send. */
+    var emulatorProvider: (() -> TerminalEmulator?)? = null
     var onToggleKeyboardClick: (() -> Unit)? = null
     var onModifierLockedToast: ((String) -> Unit)? = null
 
@@ -259,16 +263,18 @@ class TerminalExtraKeysView @JvmOverloads constructor(
         // Row 1: Esc | Tab | PgUp | Home | ▲ | End | ⌨
         addKeycapRow(
             listOf(
-                "Esc" to "\u001b", "Tab" to "\t", "PgUp" to "\u001b[5~", "Home" to "\u001b[1~",
-                "▲" to "\u001b[A", "End" to "\u001b[4~", "⌨" to "KEYBOARD"
+                "Esc" to "\u001b", "Tab" to "\t", "PgUp" to TerminalKeyEncoder.PAGE_UP,
+                "Home" to TerminalKeyEncoder.HOME, "▲" to TerminalKeyEncoder.UP,
+                "End" to TerminalKeyEncoder.END, "⌨" to "KEYBOARD"
             ),
             bottomMarginDp = 0
         )
         // Row 2: Ctrl | Alt | PgDn | ◀ | ▼ | ▶ | ⌫
         addKeycapRow(
             listOf(
-                "Ctrl" to "CTRL", "Alt" to "ALT", "PgDn" to "\u001b[6~", "◀" to "\u001b[D",
-                "▼" to "\u001b[B", "▶" to "\u001b[C", "⌫" to "\u007f"
+                "Ctrl" to "CTRL", "Alt" to "ALT", "PgDn" to TerminalKeyEncoder.PAGE_DOWN,
+                "◀" to TerminalKeyEncoder.LEFT, "▼" to TerminalKeyEncoder.DOWN,
+                "▶" to TerminalKeyEncoder.RIGHT, "⌫" to "\u007f"
             ),
             bottomMarginDp = 0
         )
@@ -279,7 +285,8 @@ class TerminalExtraKeysView @JvmOverloads constructor(
         addChipRow(
             listOf(
                 "Esc" to "\u001b", "Tab" to "\t", "Ctrl" to "CTRL", "Alt" to "ALT", "" to DIVIDER,
-                "◀" to "\u001b[D", "▼" to "\u001b[B", "▲" to "\u001b[A", "▶" to "\u001b[C",
+                "◀" to TerminalKeyEncoder.LEFT, "▼" to TerminalKeyEncoder.DOWN,
+                "▲" to TerminalKeyEncoder.UP, "▶" to TerminalKeyEncoder.RIGHT,
                 "" to DIVIDER, "/" to "/", "-" to "-", "|" to "|", "~" to "~", "^C" to "\u0003",
                 "" to DIVIDER, "⌫" to "\u007f", "⌨" to "KEYBOARD"
             ),
@@ -349,7 +356,8 @@ class TerminalExtraKeysView @JvmOverloads constructor(
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onToggleKeyboardClick?.invoke()
             }
-            "\u001b[A", "\u001b[D", "\u001b[B", "\u001b[C", "\u007f" -> attachRepeatableAction(btn, action)
+            TerminalKeyEncoder.UP, TerminalKeyEncoder.LEFT, TerminalKeyEncoder.DOWN, TerminalKeyEncoder.RIGHT,
+            "\u007f" -> attachRepeatableAction(btn, action)
             else -> btn.setOnClickListener {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 dispatchKeyAction(action)
@@ -360,7 +368,12 @@ class TerminalExtraKeysView @JvmOverloads constructor(
     private fun dispatchKeyAction(action: String) {
         val (ctrlConsumed, nextCtrl) = TerminalUiHelper.consume(ctrlState)
         val (altConsumed, nextAlt) = TerminalUiHelper.consume(altState)
-        val transformed = TerminalUiHelper.applyModifiersToKey(action, ctrlConsumed, altConsumed)
+        val emulator = emulatorProvider?.invoke()
+        val transformed = TerminalKeyEncoder.encode(
+            action, ctrlConsumed, altConsumed,
+            cursorKeysApplication = emulator?.isCursorKeysApplicationMode == true,
+            keypadApplication = emulator?.isKeypadApplicationMode == true
+        )
         if (nextCtrl != ctrlState || nextAlt != altState) {
             ctrlState = nextCtrl
             altState = nextAlt
@@ -424,10 +437,10 @@ class TerminalExtraKeysView @JvmOverloads constructor(
     /** Arrows, Tab, ⌫ and ⌨ are drawn icons; everything else is monospace text. */
     private fun createKey(label: String, action: String, weighted: Boolean): View {
         val icon = when (action) {
-            "\u001b[A" -> R.drawable.ic_key_up_24dp to R.string.om_editor_key_up
-            "\u001b[B" -> R.drawable.ic_key_down_24dp to R.string.om_editor_key_down
-            "\u001b[D" -> R.drawable.ic_key_left_24dp to R.string.om_editor_key_left
-            "\u001b[C" -> R.drawable.ic_key_right_24dp to R.string.om_editor_key_right
+            TerminalKeyEncoder.UP -> R.drawable.ic_key_up_24dp to R.string.om_editor_key_up
+            TerminalKeyEncoder.DOWN -> R.drawable.ic_key_down_24dp to R.string.om_editor_key_down
+            TerminalKeyEncoder.LEFT -> R.drawable.ic_key_left_24dp to R.string.om_editor_key_left
+            TerminalKeyEncoder.RIGHT -> R.drawable.ic_key_right_24dp to R.string.om_editor_key_right
             "\t" -> R.drawable.ic_key_tab_24dp to R.string.om_editor_key_tab
             "\u007f" -> R.drawable.ic_key_backspace_24dp to R.string.om_term_key_backspace
             "KEYBOARD" -> R.drawable.ic_key_keyboard_24dp to R.string.om_term_key_keyboard

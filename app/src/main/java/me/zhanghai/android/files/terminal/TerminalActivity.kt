@@ -657,6 +657,7 @@ class TerminalActivity : AppActivity() {
     }
 
     private fun setupExtraKeys() {
+        extraKeysView.emulatorProvider = { terminalSession?.emulator }
         extraKeysView.onKeyString = { keyStr ->
             if (terminalSession?.isRunning == false) {
                 if (keyStr == "\r" || keyStr == "\n") {

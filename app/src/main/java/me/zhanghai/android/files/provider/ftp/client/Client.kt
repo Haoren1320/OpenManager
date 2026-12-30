@@ -22,6 +22,7 @@ import me.zhanghai.android.files.provider.common.DelegateOutputStream
 import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedOutputStream
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
+import me.zhanghai.android.files.terminal.remote.RemoteProxy
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPClientConfig
 import org.apache.commons.net.ftp.FTPCmd
@@ -45,6 +46,9 @@ object Client {
 
     private val clientPool = mutableMapOf<Authority, MutableList<FTPClient>>()
 
+    /** [RemoteProxy.version] when each client was created. */
+    private val proxyVersions = WeakHashMap<FTPClient, Int>()
+
     private val encodings = FtpEncodings()
 
     private val directoryFilesCache = Collections.synchronizedMap(WeakHashMap<Path, FTPFile>())
@@ -66,6 +70,11 @@ object Client {
             }
             // It was in use when the encoding of the server was found out.
             if (client.controlEncoding != encodings.getEffective(authority)) {
+                client.disconnectQuietly()
+                continue
+            }
+            // Nor does it go the way that the user wants now.
+            if (synchronized(proxyVersions) { proxyVersions[client] } != RemoteProxy.version) {
                 client.disconnectQuietly()
                 continue
             }
@@ -93,14 +102,17 @@ object Client {
         val password = authenticator.getPassword(authority)
             ?: throw IOException("No password found for $authority")
         val encoding = encodings.getEffective(authority)
+        val proxyVersion = RemoteProxy.version
+        val socks = RemoteProxy.socketFactoryFor(authority.host)
         return authority.protocol.createClient().apply {
+            synchronized(proxyVersions) { proxyVersions[this] = proxyVersion }
             configure(FTPClientConfig(""))
             // This has to be set before connect().
             controlEncoding = encoding
             listHiddenFiles = true
             setTimeouts(TIMEOUTS)
             try {
-                connect(authority.host, authority.port)
+                connectThrough(socks, authority.host, authority.port)
                 if (!FTPReply.isPositiveCompletion(replyCode)) {
                     throwNegativeReplyCodeException()
                 }
@@ -115,7 +127,8 @@ object Client {
                 throw t
             }
             // This has to be called after connect() despite being entirely local.
-            if (authority.mode == Mode.PASSIVE) {
+            // In active mode the server connects to us, which it can't do through a proxy.
+            if (authority.mode == Mode.PASSIVE || socks != null) {
                 enterLocalPassiveMode()
             }
             try {
@@ -123,6 +136,8 @@ object Client {
                     // @see https://datatracker.ietf.org/doc/html/rfc4217#section-9
                     execPBSZ(0)
                     execPROT("P")
+                    // execPROT() has just replaced the socket factory.
+                    socks?.let { setSocketFactory(FtpsDataSocketFactory(it, authority.host)) }
                 }
                 if (FtpEncodings.isUtf8(encoding)) {
                     encodings.setUtf8Enabled(authority, negotiateUtf8())
