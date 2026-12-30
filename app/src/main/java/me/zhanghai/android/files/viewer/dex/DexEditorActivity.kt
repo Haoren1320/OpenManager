@@ -858,18 +858,12 @@ class DexEditorActivity : AppActivity() {
         Toast.makeText(this, R.string.om_dex_searching, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch(Dispatchers.IO) {
             val hits = runCatching {
-                val collected = mutableListOf<DexSearchHit>()
-                for (entry in dexEntries) {
-                    collected += DexEngine.searchCodeAndMembers(
-                        entry.localFile,
-                        query,
-                        sourceDexName = entry.displayName,
-                        limit = 400 - collected.size,
-                        packageName = packageName
-                    ) { !isActive }
-                    if (collected.size >= 400 || !isActive) break
-                }
-                collected
+                DexEngine.deepSearch(
+                    dexEntries.map { it.localFile to it.displayName },
+                    query,
+                    limit = 400,
+                    packageName = packageName
+                ) { !isActive }
             }.getOrDefault(emptyList())
             withContext(Dispatchers.Main) {
                 if (!isUiAlive) return@withContext
@@ -915,7 +909,9 @@ class DexEditorActivity : AppActivity() {
                         hit.classDescriptor,
                         entry.originalPath
                     )
-                    val line = if (!hit.memberName.isNullOrEmpty()) {
+                    val line = if (hit.smaliLine > 0) {
+                        hit.smaliLine
+                    } else if (!hit.memberName.isNullOrEmpty()) {
                         val smali = file.readText()
                         if (hit.isField) {
                             DexSmaliEditing.fieldLine(smali, hit.memberName)
