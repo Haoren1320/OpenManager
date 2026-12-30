@@ -387,7 +387,7 @@ object DexEngine {
      * Tells whether the strings that the code of [dexFile] refers to match, each worked out once:
      * dexlib2 decodes a string again at every reference to it, slow for one of megabytes.
      */
-    private class StringMatcher(dexFile: DexBackedDexFile, private val predicate: (String) -> Boolean) {
+    internal class StringMatcher(dexFile: DexBackedDexFile, private val predicate: (String) -> Boolean) {
         /** By string index: 0 not looked at yet, 1 matches, -1 does not. */
         private val known = ByteArray(dexFile.stringSection.size)
 
@@ -469,6 +469,59 @@ object DexEngine {
         limit: Int = 500,
         packageName: String? = null,
         isCancelled: () -> Boolean = { false }
+    ): List<DexSearchHit> =
+        deepSearch(listOf(dexFile to sourceDexName), query, limit, packageName, isCancelled)
+
+    /**
+     * [searchCodeAndMembers] in several DEX files, each with the name to show. The names, strings
+     * and references of all of them come first; then, if [query] is a constant or an instruction,
+     * the lines of code with it, which have at least half of [limit] for themselves.
+     */
+    fun deepSearch(
+        dexFiles: List<Pair<File, String>>,
+        query: String,
+        limit: Int = 500,
+        packageName: String? = null,
+        isCancelled: () -> Boolean = { false }
+    ): List<DexSearchHit> {
+        val named = ArrayList<DexSearchHit>()
+        for ((file, name) in dexFiles) {
+            named += searchReferences(file, query, name, limit - named.size, packageName, isCancelled)
+            if (isCancelled()) return named
+            if (named.size >= limit) break
+        }
+
+        val codeQuery = DexCodeQuery.parse(query) ?: return named
+        val codeLimit = maxOf(limit - named.size, limit / 2)
+        // A method listed by its name is not listed again because the word is an opcode too.
+        val listedMethods = HashSet<Triple<String, String, String>>()
+        if (codeQuery is DexCodeQuery.OpcodeWord) {
+            for (hit in named) {
+                if (!hit.isField && hit.memberName != null) {
+                    listedMethods += Triple(hit.sourceDexName, hit.classDescriptor, hit.memberName)
+                }
+            }
+        }
+        val code = ArrayList<DexSearchHit>()
+        for ((file, name) in dexFiles) {
+            if (code.size >= codeLimit || isCancelled()) break
+            code += DexCodeSearch.search(
+                file, codeQuery, name, codeLimit - code.size, packageName,
+                isListed = { descriptor, method -> Triple(name, descriptor, method) in listedMethods },
+                isCancelled = isCancelled
+            )
+        }
+        return named.take(limit - code.size) + code
+    }
+
+    /** The classes, members, strings and references that contain [query]. */
+    private fun searchReferences(
+        dexFile: File,
+        query: String,
+        sourceDexName: String,
+        limit: Int,
+        packageName: String?,
+        isCancelled: () -> Boolean
     ): List<DexSearchHit> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -889,13 +942,13 @@ object DexEngine {
         .mapNotNull { SHOWN_ERROR.find(it.trim())?.groupValues?.get(1)?.toIntOrNull() }
         .firstOrNull { it > 0 } ?: 0
 
-    private fun getSimpleClassName(descriptor: String): String {
+    internal fun getSimpleClassName(descriptor: String): String {
         val clean = descriptor.trimStart('L').trimEnd(';')
         val lastSlash = clean.lastIndexOf('/')
         return if (lastSlash >= 0) clean.substring(lastSlash + 1) else clean
     }
 
-    private fun getPackageName(descriptor: String): String {
+    internal fun getPackageName(descriptor: String): String {
         val clean = descriptor.trimStart('L').trimEnd(';')
         val lastSlash = clean.lastIndexOf('/')
         return if (lastSlash >= 0) clean.substring(0, lastSlash).replace('/', '.') else ""

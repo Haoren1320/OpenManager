@@ -102,7 +102,9 @@ data class DexSearchHit(
     val packageName: String,
     val memberName: String?,
     val isField: Boolean,
-    val snippet: String
+    val snippet: String,
+    /** The line of the class's Smali, 1-based, for a hit inside the code; 0 to go to the member. */
+    val smaliLine: Int = 0
 )
 
 fun formatType(descriptor: String): String {
