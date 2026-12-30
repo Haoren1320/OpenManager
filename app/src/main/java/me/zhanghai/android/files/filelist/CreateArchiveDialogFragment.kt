@@ -8,31 +8,38 @@ package me.zhanghai.android.files.filelist
 import android.app.ActivityManager
 import android.app.Dialog
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.widget.EditText
-import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.view.isGone
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.filejob.NativeExtractor
 import me.zhanghai.android.files.databinding.CreateArchiveDialogBinding
 import me.zhanghai.android.files.databinding.NameDialogNameIncludeBinding
+import me.zhanghai.android.files.provider.archive.archiver.ArchiveFormat
 import me.zhanghai.android.files.provider.archive.archiver.CompressionLevels
+import me.zhanghai.android.files.provider.archive.archiver.SplitNames
+import me.zhanghai.android.files.provider.archive.archiver.VolumeSizes
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.dpToDimensionPixelSize
 import me.zhanghai.android.files.util.hideSoftInput
+import me.zhanghai.android.files.util.hideTextInputLayoutErrorOnTextChange
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setTextWithSelection
 import me.zhanghai.android.files.util.show
+import me.zhanghai.android.files.util.showSoftInput
 import me.zhanghai.android.files.util.takeIfNotEmpty
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.libarchive.Archive
@@ -42,6 +49,9 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
 
     override val binding: Binding
         get() = super.binding as Binding
+
+    private val views: CreateArchiveDialogBinding
+        get() = binding.views
 
     override val listener: Listener
         get() = super.listener as Listener
@@ -61,40 +71,114 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
                 }
             }
             name?.let { binding.nameEdit.setTextWithSelection(it) }
-        }
-        val levels = resources.getStringArray(R.array.file_create_archive_level_entries)
-        binding.levelEdit.setAdapter(
-            ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, levels)
-        )
-        if (savedInstanceState == null) {
             selectedLevel = Settings.CREATE_ARCHIVE_LEVEL.valueCompat
                 .coerceIn(0, CompressionLevels.COUNT - 1)
         } else {
             selectedLevel = savedInstanceState.getInt(STATE_LEVEL, CompressionLevels.NORMAL)
+            selectedVolume = savedInstanceState.getInt(STATE_VOLUME, VOLUME_OFF)
+            selectedUnit = savedInstanceState.getInt(STATE_UNIT, UNIT_SIZES.indexOf(VolumeSizes.MB))
         }
-        binding.levelEdit.setText(levels[selectedLevel], false)
-        binding.levelEdit.setOnItemClickListener { _, _, position, _ -> selectedLevel = position }
-        // The name field's keyboard left the list room for four levels: a tap closes it and
-        // opens the list once the dialog has moved (opened at once, the list was dismissed by
-        // the move and the first tap seemed to do nothing).
-        binding.levelEdit.setOnTouchListener { view, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                val edit = view as MaterialAutoCompleteTextView
-                if (edit.isPopupShowing) {
-                    edit.dismissDropDown()
+        // The line these keep for a message is room for the formats: an error brings it back.
+        binding.nameLayout.isHelperTextEnabled = false
+        binding.nameLayout.isErrorEnabled = false
+
+        val units = resources.getStringArray(R.array.om_archive_split_units)
+        val volumes = buildList {
+            add(getString(R.string.om_archive_split_off))
+            VolumeSizes.PRESETS.mapTo(this) { size ->
+                val unit = UNIT_SIZES.indexOfLast { size % it == 0L }
+                "${size / UNIT_SIZES[unit]} ${units[unit]}"
+            }
+            add(getString(R.string.om_archive_split_custom))
+        }.toTypedArray()
+        views.levelEdit.setUpList(
+            resources.getStringArray(R.array.file_create_archive_level_entries), selectedLevel
+        ) { selectedLevel = it }
+        views.volumeEdit.setUpList(volumes, selectedVolume) {
+            selectedVolume = it
+            updateViews()
+            if (it == VOLUME_CUSTOM) {
+                views.volumeSizeEdit.requestFocus()
+                views.volumeSizeEdit.post { if (isAdded) views.volumeSizeEdit.showSoftInput() }
+            }
+        }
+        views.volumeUnitEdit.setUpList(units, selectedUnit) {
+            selectedUnit = it
+            views.volumeSizeLayout.error = null
+        }
+        views.volumeSizeEdit.hideTextInputLayoutErrorOnTextChange(views.volumeSizeLayout)
+        // The compressors that hold one file and no names. Not a link: it is archived as a link.
+        val isSingleFile = args.files.singleOrNull()?.attributesNoFollowLinks?.isRegularFile == true
+        for ((id, format) in FORMATS) {
+            if (format.isSingleFile) views.typeGroup.findViewById<View>(id).isVisible = isSingleFile
+        }
+        views.typeGroup.setOnCheckedChangeListener { _, _ -> updateViews() }
+        updateViews()
+        return dialog
+    }
+
+    /**
+     * Shows [items] when tapped, with [selected] chosen. The keyboard leaves the list room for a few
+     * of them: a tap closes it and opens the list once the dialog has moved (opened at once, the
+     * list was dismissed by the move and the first tap seemed to do nothing).
+     */
+    private fun MaterialAutoCompleteTextView.setUpList(
+        items: Array<String>,
+        selected: Int,
+        onSelected: (Int) -> Unit
+    ) {
+        setAdapter(ArrayAdapter(requireContext(), android.R.layout.simple_dropdown_item_1line, items))
+        // onSaveInstanceState() has it; the text put back by the view would filter the list.
+        isSaveEnabled = false
+        setText(items[selected], false)
+        // The fields are side by side: some levels are longer than half of the dialog.
+        dropDownWidth = dpToDimensionPixelSize(LIST_WIDTH_DP)
+        setOnItemClickListener { _, _, position, _ -> onSelected(position) }
+        setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                if (isPopupShowing) {
+                    dismissDropDown()
                 } else {
-                    view.hideSoftInput()
-                    view.postDelayed({ if (isAdded && !edit.isPopupShowing) edit.showDropDown() }, 300)
+                    hideSoftInput()
+                    postDelayed({ if (isAdded && !isPopupShowing) showDropDown() }, 300)
                 }
             }
             true
         }
-        binding.typeGroup.setOnCheckedChangeListener { _, _ -> updatePasswordLayoutVisibility() }
-        updatePasswordLayoutVisibility()
-        return dialog
+    }
+
+    /**
+     * Right above the keyboard and as wide as the screen. The dialog was in the middle of what the
+     * keyboard leaves, with 80dp of margin above and below, and most of it had to be scrolled
+     * (TG #1302).
+     */
+    override fun onPrepareDialogBuilder(builder: MaterialAlertDialogBuilder) {
+        val inset = dpToDimensionPixelSize(INSET_DP)
+        builder.setBackgroundInsetStart(inset).setBackgroundInsetTop(inset)
+            .setBackgroundInsetEnd(inset).setBackgroundInsetBottom(inset)
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        val window = dialog?.window ?: return
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+        window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        window.setLayout(
+            minOf(resources.displayMetrics.widthPixels, dpToDimensionPixelSize(MAX_WIDTH_DP)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private var selectedLevel = CompressionLevels.NORMAL
+
+    /** [VOLUME_OFF], one of [VolumeSizes.PRESETS] from 1 on, or [VOLUME_CUSTOM]. */
+    private var selectedVolume = VOLUME_OFF
+
+    private var selectedUnit = UNIT_SIZES.indexOf(VolumeSizes.MB)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +191,8 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_LEVEL, selectedLevel)
+        outState.putInt(STATE_VOLUME, selectedVolume)
+        outState.putInt(STATE_UNIT, selectedUnit)
     }
 
     @StringRes
@@ -115,21 +201,23 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
     override fun onInflateBinding(inflater: LayoutInflater): NameDialogFragment.Binding =
         Binding.inflate(inflater)
 
+    /** Null for MDict, which om-extract writes. */
+    private val format: ArchiveFormat?
+        get() {
+            val checkedId = views.typeGroup.checkedRadioButtonId
+            if (checkedId == R.id.mdictRadio) return null
+            return FORMATS[checkedId] ?: throw AssertionError(checkedId)
+        }
+
     override val name: String
         get() {
-            val extension = when (val checkedId = binding.typeGroup.checkedRadioButtonId) {
-                R.id.zipRadio -> "zip"
-                R.id.tarXzRadio -> "tar.xz"
-                R.id.sevenZRadio -> "7z"
-                // MdxBuilder text (dict.txt) -> dict.mdx; files and folders -> .mdd.
-                R.id.mdictRadio -> return if (isMdxSource) {
-                    "${super.name.removeSuffix(".txt").removeSuffix(".TXT")}.mdx"
-                } else {
-                    "${super.name}.mdd"
-                }
-                else -> throw AssertionError(checkedId)
+            // MdxBuilder text (dict.txt) -> dict.mdx; files and folders -> .mdd.
+            val format = format ?: return if (isMdxSource) {
+                "${super.name.removeSuffix(".txt").removeSuffix(".TXT")}.mdx"
+            } else {
+                "${super.name}.mdd"
             }
-            return "${super.name}.$extension"
+            return "${super.name}.${format.extension}"
         }
 
     private val isMdxSource: Boolean
@@ -137,38 +225,49 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
             !it.attributes.isDirectory && it.path.fileName.toString().endsWith(".txt", ignoreCase = true)
         } == true
 
-    private val isMdict: Boolean
-        get() = binding.typeGroup.checkedRadioButtonId == R.id.mdictRadio
-
-    private val isPasswordSupported: Boolean
-        get() = when (val checkedId = binding.typeGroup.checkedRadioButtonId) {
-            R.id.zipRadio -> true
-            R.id.tarXzRadio, R.id.sevenZRadio, R.id.mdictRadio -> false
-            else -> throw AssertionError(checkedId)
+    /** [VolumeSizes.NONE] when it is not split, null when the size that was typed is not valid. */
+    private val volumeSize: Long?
+        get() = when {
+            format?.isSplitSupported != true || selectedVolume == VOLUME_OFF -> VolumeSizes.NONE
+            selectedVolume == VOLUME_CUSTOM ->
+                VolumeSizes.parse(views.volumeSizeEdit.text.toString(), UNIT_SIZES[selectedUnit])
+            else -> VolumeSizes.PRESETS[selectedVolume - 1]
         }
 
-    private fun updatePasswordLayoutVisibility() {
-        binding.passwordLayout.isGone = !isPasswordSupported
-        binding.levelLayout.isGone = isMdict
-        binding.mdictHint.isGone = !isMdict
+    private fun updateViews() {
+        val format = format
+        views.passwordLayout.isVisible = format?.isPasswordSupported == true
+        views.levelLayout.isVisible = format?.hasLevel == true
+        val isSplitSupported = format?.isSplitSupported == true
+        views.volumeLayout.isVisible = isSplitSupported
+        views.volumeSizeRow.isVisible = isSplitSupported && selectedVolume == VOLUME_CUSTOM
+        views.mdictHint.isGone = format != null
+    }
+
+    override fun isNameValid(name: String): Boolean {
+        val volumeSize = volumeSize
+        if (volumeSize == null) {
+            views.volumeSizeLayout.error = getString(R.string.om_archive_split_size_error)
+            views.volumeSizeEdit.requestFocus()
+            return false
+        }
+        // "a.7z" itself is not made when it is split.
+        return super.isNameValid(
+            if (volumeSize != VolumeSizes.NONE) SplitNames.numberedName(name, 0) else name
+        )
     }
 
     override fun onOk(name: String) {
-        if (isMdict) {
+        val format = format
+        if (format == null) {
             listener.archive(
                 args.files, name, NativeExtractor.FORMAT_MDICT, Archive.FILTER_NONE, null,
-                CompressionLevels.LIBARCHIVE_DEFAULT
+                CompressionLevels.LIBARCHIVE_DEFAULT, VolumeSizes.NONE
             )
             return
         }
-        val (format, filter) = when (val checkedId = binding.typeGroup.checkedRadioButtonId) {
-            R.id.zipRadio -> Archive.FORMAT_ZIP to Archive.FILTER_NONE
-            R.id.tarXzRadio -> Archive.FORMAT_TAR to Archive.FILTER_XZ
-            R.id.sevenZRadio -> Archive.FORMAT_7ZIP to Archive.FILTER_NONE
-            else -> throw AssertionError(checkedId)
-        }
-        val password = if (isPasswordSupported) {
-            binding.passwordEdit.text!!.toString().takeIfNotEmpty()
+        val password = if (format.isPasswordSupported) {
+            views.passwordEdit.text!!.toString().takeIfNotEmpty()
         } else {
             null
         }
@@ -176,12 +275,45 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
         val totalRam = ActivityManager.MemoryInfo().also {
             requireContext().getSystemService(ActivityManager::class.java)?.getMemoryInfo(it)
         }.totalMem
-        val level = CompressionLevels.libarchiveLevel(selectedLevel, format, filter, totalRam)
-        listener.archive(args.files, name, format, filter, password, level)
+        val level = CompressionLevels.libarchiveLevel(
+            selectedLevel, format.format, format.filter, totalRam
+        )
+        listener.archive(
+            args.files, name, format.format, format.filter, password, level,
+            volumeSize ?: VolumeSizes.NONE
+        )
     }
 
     companion object {
         private const val STATE_LEVEL = "om_create_archive_level"
+        private const val STATE_VOLUME = "om_create_archive_volume"
+        private const val STATE_UNIT = "om_create_archive_volume_unit"
+
+        private const val INSET_DP = 8
+        private const val LIST_WIDTH_DP = 224
+        private const val MAX_WIDTH_DP = 560
+
+        /** In the order of R.array.om_archive_split_units. */
+        private val UNIT_SIZES = listOf(VolumeSizes.KB, VolumeSizes.MB, VolumeSizes.GB)
+
+        private const val VOLUME_OFF = 0
+        private val VOLUME_CUSTOM = VolumeSizes.PRESETS.size + 1
+
+        private val FORMATS = mapOf(
+            R.id.zipRadio to ArchiveFormat.ZIP,
+            R.id.sevenZRadio to ArchiveFormat.SEVEN_Z,
+            R.id.tarRadio to ArchiveFormat.TAR,
+            R.id.tarGzRadio to ArchiveFormat.TAR_GZ,
+            R.id.tarXzRadio to ArchiveFormat.TAR_XZ,
+            R.id.tarZstRadio to ArchiveFormat.TAR_ZST,
+            R.id.tarBz2Radio to ArchiveFormat.TAR_BZ2,
+            R.id.tarLz4Radio to ArchiveFormat.TAR_LZ4,
+            R.id.gzRadio to ArchiveFormat.GZ,
+            R.id.xzRadio to ArchiveFormat.XZ,
+            R.id.zstRadio to ArchiveFormat.ZST,
+            R.id.bz2Radio to ArchiveFormat.BZ2,
+            R.id.lz4Radio to ArchiveFormat.LZ4
+        )
 
         fun show(files: FileItemSet, fragment: Fragment) {
             CreateArchiveDialogFragment().putArgs(Args(files)).show(fragment)
@@ -192,33 +324,21 @@ class CreateArchiveDialogFragment : FileNameDialogFragment() {
     class Args(val files: FileItemSet) : ParcelableArgs
 
     protected class Binding private constructor(
-        root: View,
-        nameLayout: TextInputLayout,
-        nameEdit: EditText,
-        val typeGroup: RadioGroup,
-        val passwordLayout: TextInputLayout,
-        val passwordEdit: TextInputEditText,
-        val levelEdit: MaterialAutoCompleteTextView,
-        val levelLayout: TextInputLayout,
-        val mdictHint: TextView
-    ) : NameDialogFragment.Binding(root, nameLayout, nameEdit) {
+        val views: CreateArchiveDialogBinding,
+        nameBinding: NameDialogNameIncludeBinding
+    ) : NameDialogFragment.Binding(views.root, nameBinding.nameLayout, nameBinding.nameEdit) {
         companion object {
             fun inflate(inflater: LayoutInflater): Binding {
-                val binding = CreateArchiveDialogBinding.inflate(inflater)
-                val bindingRoot = binding.root
-                val nameBinding = NameDialogNameIncludeBinding.bind(bindingRoot)
-                return Binding(
-                    bindingRoot, nameBinding.nameLayout, nameBinding.nameEdit, binding.typeGroup,
-                    binding.passwordLayout, binding.passwordEdit, binding.levelEdit,
-                    binding.levelLayout, binding.mdictHint
-                )
+                val views = CreateArchiveDialogBinding.inflate(inflater)
+                return Binding(views, NameDialogNameIncludeBinding.bind(views.root))
             }
         }
     }
 
     interface Listener : FileNameDialogFragment.Listener {
         fun archive(
-            files: FileItemSet, name: String, format: Int, filter: Int, password: String?, level: Int
+            files: FileItemSet, name: String, format: Int, filter: Int, password: String?, level: Int,
+            volumeSize: Long
         )
     }
 }

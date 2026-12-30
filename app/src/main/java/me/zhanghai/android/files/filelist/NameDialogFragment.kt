@@ -53,6 +53,7 @@ abstract class NameDialogFragment : AppCompatDialogFragment() {
                 binding.nameEdit.hideTextInputLayoutErrorOnTextChange(binding.nameLayout)
                 binding.nameEdit.setOnEditorConfirmActionListener { onOk() }
                 setView(binding.root)
+                onPrepareDialogBuilder(this)
             }
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -71,6 +72,9 @@ abstract class NameDialogFragment : AppCompatDialogFragment() {
                     }, 100)
                 }
             }
+
+    /** The last changes to the dialog before it is created. */
+    protected open fun onPrepareDialogBuilder(builder: MaterialAlertDialogBuilder) {}
 
     @get:StringRes
     protected abstract val titleRes: Int

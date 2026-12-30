@@ -120,8 +120,10 @@ object ArchiveReader {
     ): Pair<Map<Path, ReadArchive.Entry>, Map<Path, List<Path>>> {
         val entries = mutableMapOf<Path, ReadArchive.Entry>()
         val rawEntries = readEntries(file, passwords)
+        val singleFileName = singleFileName(file.fileName?.toString(), rawEntries)
         for (entry in rawEntries) {
-            var path = rootPath.resolve(entry.name)
+            // Only the path changes: the entry keeps the name that finds it in the archive.
+            var path = rootPath.resolve(singleFileName ?: entry.name)
             // Normalize an absolute path to prevent path traversal attack.
             if (!path.isAbsolute) {
                 // TODO: Will this actually happen?
@@ -260,6 +262,13 @@ object ArchiveReader {
             entries[0].size == 0L &&
             entries[0].lastModifiedTime == null &&
             !entries[0].isDirectory
+
+    /** What to call the only file of an "a.txt.xz", which libarchive names "data"; null otherwise. */
+    internal fun singleFileName(archiveName: String?, entries: List<ReadArchive.Entry>): String? {
+        val entry = entries.singleOrNull() ?: return null
+        if (archiveName == null || entry.isDirectory || entry.name != "data") return null
+        return ArchiveFormat.singleFileName(archiveName)
+    }
 
     private fun readEntriesUnsized(file: Path, passwords: List<String>): List<ReadArchive.Entry> {
         val source = sourceOf(file)

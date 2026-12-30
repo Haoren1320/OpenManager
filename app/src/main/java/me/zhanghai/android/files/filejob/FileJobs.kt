@@ -17,6 +17,8 @@ import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.provider.archive.archivePasswords
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveReader
 import me.zhanghai.android.files.provider.archive.archiver.SplitNames
+import me.zhanghai.android.files.provider.archive.archiver.SplitWriteChannel
+import me.zhanghai.android.files.provider.archive.archiver.VolumeSizes
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 import android.os.Environment
@@ -29,6 +31,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
+import java8.nio.channels.SeekableByteChannel
 import java8.nio.file.CopyOption
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.FileAlreadyExistsException
@@ -679,7 +682,9 @@ class ArchiveFileJob(
     private val format: Int,
     private val filter: Int,
     private val password: String?,
-    private val level: Int = me.zhanghai.android.files.provider.archive.archiver.CompressionLevels.LIBARCHIVE_DEFAULT
+    private val level: Int = me.zhanghai.android.files.provider.archive.archiver.CompressionLevels.LIBARCHIVE_DEFAULT,
+    /** Cuts [archiveFile] into volumes of this size, name.7z.001 and on; 0 makes one file. */
+    private val volumeSize: Long = VolumeSizes.NONE
 ) : FileJob() {
     @Throws(IOException::class)
     override fun run() {
@@ -691,9 +696,26 @@ class ArchiveFileJob(
         }
         if (archiveNatively(startedMs)) return
         val scanInfo = scan(sources, R.plurals.file_job_archive_scan_notification_title_format)
-        val channel = archiveFile.newByteChannel(
-            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
-        )
+        // Only what this job made is deleted if it fails.
+        val createdFiles = mutableListOf<Path>()
+        fun create(file: Path): SeekableByteChannel =
+            file.newByteChannel(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+                .also { createdFiles += file }
+        val channel = if (volumeSize > 0) {
+            requireNoVolumes()
+            val name = archiveFile.fileName.toString()
+            SplitWriteChannel(volumeSize) { number ->
+                // The reader does not look for more.
+                if (number == SplitNames.MAX_VOLUMES) {
+                    throw IOException(
+                        getString(R.string.om_archive_split_too_many_format, SplitNames.MAX_VOLUMES)
+                    )
+                }
+                create(archiveFile.resolveSibling(SplitNames.numberedName(name, number)))
+            }
+        } else {
+            create(archiveFile)
+        }
         var successful = false
         try {
             channel.use {
@@ -712,15 +734,33 @@ class ArchiveFileJob(
             }
         } finally {
             if (!successful) {
-                try {
-                    archiveFile.deleteIfExists()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                } catch (e: UnsupportedOperationException) {
-                    e.printStackTrace()
+                for (file in createdFiles) {
+                    try {
+                        file.deleteIfExists()
+                    } catch (e: IOException) {
+                        e.printStackTrace()
+                    } catch (e: UnsupportedOperationException) {
+                        e.printStackTrace()
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * A volume left from another archive with this name would be read as the end of the new one:
+     * a.7z.003 when only two are made now.
+     */
+    @Throws(IOException::class)
+    private fun requireNoVolumes() {
+        val name = archiveFile.fileName.toString()
+        archiveFile.parent.newDirectoryStream().use { files ->
+            try {
+                files.firstOrNull { SplitNames.isNumberedVolumeOf(it.fileName.toString(), name) }
+            } catch (e: DirectoryIteratorException) {
+                throw e.cause!!
+            }
+        }?.let { throw FileAlreadyExistsException(it.toString()) }
     }
 
     /**
@@ -735,6 +775,7 @@ class ArchiveFileJob(
             return false
         }
         if (format != Archive.FORMAT_ZIP || filter != Archive.FILTER_NONE) return skip("not a plain zip")
+        if (volumeSize > 0) return skip("it is split into volumes")
         if (password != null) return skip("a password (AES is written by libarchive)")
         if (!Settings.NATIVE_EXTRACT.valueCompat) return skip("the native setting is off")
         if (BuildConfig.DEBUG && NativeExtractor.debugForceClassicArchive) return skip("E2E asked for it")
