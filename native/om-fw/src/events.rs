@@ -1,10 +1,11 @@
-//! What was blocked lately: the lines that our LOG rules leave in the log of the kernel.
+//! What was blocked lately, and the new connections if the policy asked for them: the lines that our
+//! LOG rules leave in the log of the kernel, also when the app is closed.
 //!
 //! /dev/kmsg gives them one by one with their time; without it, `dmesg` has the same as text.
 
 use crate::exec;
 use crate::json::Value;
-use crate::rules::LOG_PREFIX;
+use crate::rules::{CON_LOG_PREFIX, LOG_PREFIX};
 use crate::sys::{self, Errno};
 use alloc::collections::VecDeque;
 use alloc::format;
@@ -17,12 +18,16 @@ const KMSG: &str = "/dev/kmsg";
 const RECORD: usize = 8192;
 /// More than what fits in any log: something may be writing as fast as this reads.
 const MAX_RECORDS: usize = 200_000;
+/// What each of our rules tells. "allowed" is by us: Android may still have stopped it later.
+const ACTIONS: [(&str, &str); 2] = [(LOG_PREFIX, "blocked"), (CON_LOG_PREFIX, "allowed")];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     /// Microseconds of the clock of the kernel.
     pub at: u64,
     pub uid: u32,
+    /// "blocked" or "allowed".
+    pub action: &'static str,
     pub proto: String,
     /// With port 0 when the protocol has none.
     pub remote: SocketAddr,
@@ -36,7 +41,7 @@ impl Event {
             ("time", Value::Int(started + (self.at / 1000) as i64)),
             ("at", Value::Int(self.at as i64)),
             ("uid", Value::Int(self.uid.into())),
-            ("action", Value::text("blocked")),
+            ("action", Value::text(self.action)),
             ("proto", Value::text(&self.proto)),
             ("remote", Value::Text(self.remote.to_string())),
             ("iface", Value::text(&self.iface)),
@@ -45,7 +50,8 @@ impl Event {
 
     /// From what xt_LOG writes: "OMFW_BLK IN= OUT=wlan0 SRC=... DST=... PROTO=TCP SPT=... DPT=443 ... UID=10147".
     fn from_message(at: u64, message: &str) -> Option<Event> {
-        let fields = message.strip_prefix(LOG_PREFIX)?;
+        let (action, fields) =
+            ACTIONS.iter().find_map(|(prefix, action)| Some((*action, message.strip_prefix(*prefix)?)))?;
         // Only the first one of each: an ICMP error brings inside the packet it is about.
         let find = |key: &str| fields.split_whitespace().find_map(|f| f.strip_prefix(key)?.strip_prefix('='));
         let ip: IpAddr = find("DST")?.parse().ok()?;
@@ -54,6 +60,7 @@ impl Event {
         Some(Event {
             at,
             uid: find("UID")?.parse().ok()?,
+            action,
             proto: if proto == "icmpv6" { "icmp".to_string() } else { Some(proto).filter(|_| is_name)? },
             remote: SocketAddr::new(ip, find("DPT").and_then(|port| port.parse().ok()).unwrap_or(0)),
             iface: find("OUT").unwrap_or_default().to_string(),
@@ -168,6 +175,30 @@ mod tests {
         assert_eq!((plain.at, plain.uid), (98_765_432, 10147));
         assert_eq!(Event::from_dmesg(&format!("[   98.765432][ T4242] {V4}")), Some(plain));
         assert_eq!(Event::from_dmesg(&format!("[    0.005000] {V6}")).unwrap().at, 5000);
+    }
+
+    #[test]
+    fn a_new_connection_is_allowed() {
+        for (line, uid, remote) in [(V4, 10147, "142.250.98.188:443"), (V6, 10180, "[2606:4700:4700::1111]:53")] {
+            let line = line.replace("OMFW_BLK ", "OMFW_CON ");
+            let event = Event::from_kmsg(&format!("4,1234,98765432,-;{line}\n SUBSYSTEM=net\n")).unwrap();
+            assert_eq!((event.action, event.uid, event.remote.to_string().as_str()), ("allowed", uid, remote));
+            assert!(event.to_json(0).to_json().contains(",\"action\":\"allowed\","));
+            // dmesg tells the same.
+            assert_eq!(Event::from_dmesg(&format!("[   98.765432] {line}")), Some(event.clone()));
+            assert_eq!(Event::from_dmesg(&format!("[   98.765432][ T4242] {line}")), Some(event));
+        }
+        assert_eq!(Event::from_message(1, V4).unwrap().action, "blocked");
+        // The prefix is whole and goes first, and there is always a UID.
+        for line in [
+            V4.replace("OMFW_BLK ", "OMFW_CON"),
+            V4.replace("OMFW_BLK ", "omfw_con "),
+            V4.replace("OMFW_BLK ", "OMFW_XXX "),
+            V4.replace("OMFW_BLK ", "x OMFW_CON "),
+            V4.replace("OMFW_BLK ", "OMFW_CON ").replace("UID=", "XID="),
+        ] {
+            assert_eq!(Event::from_message(1, &line), None, "{line}");
+        }
     }
 
     #[test]

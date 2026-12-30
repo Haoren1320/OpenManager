@@ -141,13 +141,65 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
     read_all(open(path, 0)?.number(), usize::MAX)
 }
 
+/// The start of a file. More than `limit` bytes tell that there was more.
+pub fn read_file_up_to(path: &str, limit: usize) -> Result<Vec<u8>> {
+    read_all(open(path, 0)?.number(), limit)
+}
+
+/// Where a link leads, cut to what fits in `buffer`. Returns how much of it was filled.
+pub fn read_link(path: &str, buffer: &mut [u8]) -> Result<usize> {
+    let path = c_path(path)?;
+    // SAFETY: the path ends in zero, and the pointer and the length are those of `buffer`, both
+    // alive during the call.
+    check(|| unsafe { libc::readlink(path.as_ptr(), buffer.as_mut_ptr().cast(), buffer.len()) })
+}
+
+/// The entries of a folder that are numbers: in /proc, the processes and what each one has open.
+pub struct Numbers(*mut libc::DIR);
+
+pub fn numbers_in(path: &str) -> Result<Numbers> {
+    let path = c_path(path)?;
+    // SAFETY: the path ends in zero and is alive during the call.
+    let folder = unsafe { libc::opendir(path.as_ptr()) };
+    if folder.is_null() {
+        return Err(Errno::last());
+    }
+    Ok(Numbers(folder))
+}
+
+impl Iterator for Numbers {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        loop {
+            // SAFETY: the folder is open until this is dropped.
+            let entry = unsafe { libc::readdir(self.0) };
+            if entry.is_null() {
+                return None;
+            }
+            // SAFETY: the entry is valid until the next readdir(), and its name ends in zero.
+            let name = unsafe { CStr::from_ptr((&raw const (*entry).d_name).cast()) };
+            if let Some(number) = name.to_str().ok().and_then(|name| name.parse().ok()) {
+                return Some(number);
+            }
+        }
+    }
+}
+
+impl Drop for Numbers {
+    fn drop(&mut self) {
+        // SAFETY: it is ours, and nobody uses it after this.
+        unsafe { libc::closedir(self.0) };
+    }
+}
+
 /// To read what there is now: after it comes EAGAIN, instead of waiting for more.
 pub fn open_without_waiting(path: &str) -> Result<Fd> {
     open(path, libc::O_NONBLOCK)
 }
 
-/// The kind of what is there (S_IFREG, S_IFCHR...), if there is something.
-fn kind(path: &str) -> Option<u32> {
+/// What the system knows of what is there, if there is something.
+fn look(path: &str) -> Option<libc::stat> {
     let path = c_path(path).ok()?;
     // SAFETY: a stat of zeros is valid, and both pointers are alive during the call.
     let stat = unsafe {
@@ -155,8 +207,18 @@ fn kind(path: &str) -> Option<u32> {
         check(|| libc::stat(path.as_ptr(), &mut stat) as isize).ok()?;
         stat
     };
-    #[allow(clippy::unnecessary_cast)]
-    Some(stat.st_mode as u32 & libc::S_IFMT as u32)
+    Some(stat)
+}
+
+/// Its kind: S_IFREG, S_IFCHR...
+#[allow(clippy::unnecessary_cast)]
+fn kind(path: &str) -> Option<u32> {
+    look(path).map(|stat| stat.st_mode as u32 & libc::S_IFMT as u32)
+}
+
+/// The UID it belongs to.
+pub fn owner(path: &str) -> Option<u32> {
+    look(path).map(|stat| stat.st_uid)
 }
 
 pub fn exists(path: &str) -> bool {
@@ -430,6 +492,27 @@ mod tests {
         assert!(is_char_device("/dev/null") && exists("/dev/null") && !is_file("/dev/null"));
         assert!(is_file("/proc/self/status") && !is_file("/proc") && exists("/proc"));
         assert!(!exists("/om-fw/none"));
+    }
+
+    #[test]
+    fn lists_the_numbers_of_a_folder() {
+        let me = std::process::id();
+        assert!(numbers_in("/proc").unwrap().any(|pid| pid == me));
+        let (from, _to) = pipe().unwrap();
+        assert!(numbers_in("/proc/self/fd").unwrap().any(|fd| fd == from.number() as u32));
+        assert_eq!(numbers_in("/om-fw/none").err(), Some(Errno(libc::ENOENT)));
+    }
+
+    #[test]
+    fn reads_links_and_owners() {
+        let mut buffer = [0; 4096];
+        let size = read_link("/proc/self/exe", &mut buffer).unwrap();
+        assert_eq!(buffer[..size], *std::env::current_exe().unwrap().to_str().unwrap().as_bytes());
+        assert_eq!(read_link("/proc/self/exe", &mut buffer[..5]), Ok(5));
+        assert_eq!(read_link("/proc", &mut buffer), Err(Errno(libc::EINVAL)));
+        // SAFETY: it takes nothing and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        assert_eq!((owner("/proc/self"), owner("/om-fw/none")), (Some(me), None));
     }
 
     #[test]

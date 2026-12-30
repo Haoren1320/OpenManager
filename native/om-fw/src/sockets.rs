@@ -3,10 +3,14 @@
 //! The kernel lists them through NETLINK_SOCK_DIAG, which is what `ss` uses; if it does not have
 //! that, /proc/net has the same as text. Closing is SOCK_DESTROY: the app sees its connection
 //! aborted, as when Android itself changes network.
+//!
+//! The UID says little of a program without an app (root, the shell, a service of the system), so
+//! the connections also tell what process has them open, looking for their inode in /proc.
 
 use crate::exec;
 use crate::json::Value;
 use crate::netlink::{attributes, u32_at, Netlink};
+use crate::policy::FIRST_APP;
 use crate::sys::{self, Errno};
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -35,6 +39,13 @@ const STATES: [&str; 13] = [
 
 /// How many sockets go in one call to `ss`.
 const SS_BATCH: usize = 32;
+
+/// Looking for the processes ends after these milliseconds, with what was found: the list is asked
+/// for again and again while the person looks at it.
+const PROCESSES_TIME: i64 = 300;
+/// And one with too much open does not take the time of the rest.
+const MAX_OPEN: usize = 4096;
+const MAX_PATH: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Proto {
@@ -83,6 +94,10 @@ pub struct Socket {
     pub local: SocketAddr,
     pub remote: SocketAddr,
     pub inode: u64,
+    /// The name of the process that has it, as the kernel keeps it: 15 letters at most.
+    pub proc: Option<String>,
+    /// The program that this process runs.
+    pub exe: Option<String>,
     /// The interface it is tied to, or 0.
     bound: u32,
     /// Tells it from a later socket with the same addresses.
@@ -125,15 +140,20 @@ impl Socket {
         self.proto == other.proto && self.local == other.local && self.remote == other.remote && self.uid == other.uid
     }
 
+    /// "proc" and "exe" only go when they are known.
     pub fn to_json(&self) -> Value {
-        Value::map(vec![
+        let mut fields = vec![
             ("proto", Value::text(self.proto.name())),
             ("state", Value::text(self.state_name())),
             ("uid", Value::Int(self.uid.into())),
             ("local", Value::Text(show(self.local))),
             ("remote", Value::Text(show(self.remote))),
             ("inode", Value::Int(self.inode as i64)),
-        ])
+        ];
+        for (key, known) in [("proc", &self.proc), ("exe", &self.exe)] {
+            fields.extend(known.as_deref().map(|text| (key, Value::text(text))));
+        }
+        Value::map(fields)
     }
 
     /// From a struct inet_diag_msg.
@@ -159,6 +179,8 @@ impl Socket {
             cookie: [u32_at(body, 44)?, u32_at(body, 48)?],
             uid: u32_at(body, 64)?,
             inode: u32_at(body, 68)?.into(),
+            proc: None,
+            exe: None,
         })
     }
 
@@ -175,6 +197,8 @@ impl Socket {
             local: proc_address(proto, local)?,
             remote: proc_address(proto, remote)?,
             inode: inode.parse().ok()?,
+            proc: None,
+            exe: None,
             bound: 0,
             cookie: NO_COOKIE,
         })
@@ -267,8 +291,81 @@ fn list_of(protos: &[Proto]) -> Result<(Vec<Socket>, &'static str), String> {
     }
 }
 
-pub fn list() -> Result<(Vec<Socket>, &'static str), String> {
-    list_of(&ALL)
+/// The ones that are `wanted`, with the processes of those that talk to somebody outside the phone.
+pub fn list(wanted: impl FnMut(&Socket) -> bool) -> Result<(Vec<Socket>, &'static str), String> {
+    let (mut all, backend) = list_of(&ALL)?;
+    all.retain(wanted);
+    find_processes(&mut all);
+    Ok((all, backend))
+}
+
+/// Puts the name and the program of its process in each connection, in one pass over /proc. What
+/// cannot be known stays without them.
+fn find_processes(list: &mut [Socket]) {
+    // The inode of each one and where it is, in order to find it at once.
+    let mut left: Vec<(u64, usize)> = list
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.inode != 0 && s.is_connection() && !s.is_loopback())
+        .map(|(i, s)| (s.inode, i))
+        .collect();
+    if left.is_empty() {
+        return;
+    }
+    left.sort_unstable();
+    let end = sys::now() + PROCESSES_TIME;
+    let Ok(all) = sys::numbers_in("/proc") else {
+        return;
+    };
+    // The system first: the UID of an app already tells which one it is.
+    let mut processes: Vec<(bool, u32, u32)> =
+        all.filter_map(|pid| sys::owner(&format!("/proc/{pid}")).map(|uid| (uid >= FIRST_APP, pid, uid))).collect();
+    processes.sort_unstable();
+    for (_, pid, uid) in processes {
+        if left.is_empty() || sys::now() > end {
+            return;
+        }
+        // It may have ended since.
+        let Ok(open) = sys::numbers_in(&format!("/proc/{pid}/fd")) else {
+            continue;
+        };
+        let mut names: Option<(Option<String>, Option<String>)> = None;
+        for fd in open.take(MAX_OPEN) {
+            let mut link = [0; 64];
+            let Ok(size) = sys::read_link(&format!("/proc/{pid}/fd/{fd}"), &mut link) else {
+                continue;
+            };
+            let Some(at) = socket_inode(&link[..size]).and_then(|n| left.binary_search_by_key(&n, |(inode, _)| *inode).ok())
+            else {
+                continue;
+            };
+            let socket = &mut list[left[at].1];
+            // Several may have the same one, because it was inherited or handed over: the one that
+            // counts is of the UID of the socket, and any other only until that one appears.
+            let is_its_own = socket.uid == uid;
+            if is_its_own || (socket.proc.is_none() && socket.exe.is_none()) {
+                (socket.proc, socket.exe) = names.get_or_insert_with(|| describe(pid)).clone();
+            }
+            if is_its_own {
+                left.remove(at);
+            }
+        }
+    }
+}
+
+/// From "socket:[12345]", which is where the link of an open socket leads.
+fn socket_inode(link: &[u8]) -> Option<u64> {
+    core::str::from_utf8(link).ok()?.strip_prefix("socket:[")?.strip_suffix(']')?.parse().ok()
+}
+
+/// The name of a process, that it chooses itself, and its program, that it does not. A program that
+/// is not there any more ends in " (deleted)".
+fn describe(pid: u32) -> (Option<String>, Option<String>) {
+    let text = |bytes: &[u8]| Some(String::from_utf8_lossy(bytes).trim_end_matches('\n').to_string()).filter(|t| !t.is_empty());
+    let name = sys::read_file(&format!("/proc/{pid}/comm")).ok();
+    let mut path = [0; MAX_PATH];
+    let size = sys::read_link(&format!("/proc/{pid}/exe"), &mut path).unwrap_or(0);
+    (name.and_then(|name| text(&name)), text(&path[..size]))
 }
 
 /// The TCP connections of the apps with somebody outside the phone.
@@ -535,7 +632,7 @@ mod tests {
         let (mine, peer) = (client.local_addr().unwrap(), client.peer_addr().unwrap());
         let proc = |proto: Proto| parse_proc(proto, &std::fs::read_to_string(format!("/proc/net/{}", proto.name())).unwrap());
         let mut lists = vec![proc(Proto::Tcp).into_iter().chain(proc(Proto::Udp)).collect::<Vec<_>>()];
-        lists.push(list().unwrap().0);
+        lists.push(list(|_| true).unwrap().0);
         for all in lists {
             let s = all.iter().find(|s| s.local == mine && s.remote == peer).unwrap();
             assert!(s.is_established() && s.inode != 0 && s.is_loopback());
@@ -544,6 +641,59 @@ mod tests {
         }
         // What does not leave the phone is never there to be closed.
         assert!(connections().unwrap().iter().all(|s| s.local != mine && s.local != peer));
+    }
+
+    #[test]
+    fn the_process_only_goes_when_it_is_known() {
+        let m = diag(libc::AF_INET, 1, (&[192, 168, 1, 5], 40000), (&[142, 250, 1, 2], 443), 0, 777);
+        let mut s = Socket::from_diag(Proto::Tcp, &m).unwrap();
+        let before = s.to_json().to_json();
+        assert!(before.ends_with(",\"inode\":777}"), "{before}");
+        s.exe = Some("/data/local/tmp/miner (deleted)".into());
+        assert!(s.to_json().to_json().ends_with(",\"inode\":777,\"exe\":\"/data/local/tmp/miner (deleted)\"}"));
+        // A process gives itself the name it wants.
+        s.proc = Some("a\",\"uid\":1,\n\\".into());
+        let json = s.to_json().to_json();
+        assert!(json.contains(",\"proc\":\"a\\\",\\\"uid\\\":1,\\n\\\\\",\"exe\":"), "{json}");
+        assert_eq!(crate::json::parse(&json).unwrap(), s.to_json());
+    }
+
+    #[test]
+    fn only_the_link_of_a_socket_has_an_inode() {
+        assert_eq!(socket_inode(b"socket:[12345]"), Some(12345));
+        for link in [&b""[..], b"socket:[]", b"socket:[12345", b"socket:[1x]", b"pipe:[12345]", b"/dev/null", b"\xff"] {
+            assert_eq!(socket_inode(link), None);
+        }
+    }
+
+    /// Our own socket, as if it were with somebody outside: the tests may have no network.
+    #[test]
+    fn finds_the_process_of_a_connection() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+        let mine = client.local_addr().unwrap();
+        let (list, _) = list(|s| s.local == mine).unwrap();
+        // Inside the phone it is not looked for.
+        assert!(list.len() == 1 && list[0].proc.is_none() && list[0].exe.is_none());
+
+        let mut outside = list[0].clone();
+        outside.local = "192.0.2.1:40000".parse().unwrap();
+        outside.remote = "203.0.113.9:443".parse().unwrap();
+        let mut waiting = outside.clone();
+        waiting.state = LISTEN;
+        let mut nobody = outside.clone();
+        nobody.inode = u64::MAX;
+        let mut all = [nobody, waiting, outside];
+        find_processes(&mut all);
+        let name = std::fs::read_to_string("/proc/self/comm").unwrap();
+        assert_eq!(all[2].proc.as_deref(), Some(name.trim_end()));
+        assert_eq!(all[2].exe.as_deref(), std::env::current_exe().unwrap().to_str());
+        assert!(all[..2].iter().all(|s| s.proc.is_none() && s.exe.is_none()));
+    }
+
+    #[test]
+    fn a_process_that_ended_has_no_name() {
+        assert_eq!(describe(u32::MAX), (None, None));
     }
 
     #[test]
