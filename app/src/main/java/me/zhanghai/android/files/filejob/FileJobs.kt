@@ -700,7 +700,7 @@ class ArchiveFileJob(
         val createdFiles = mutableListOf<Path>()
         fun create(file: Path): SeekableByteChannel =
             file.newByteChannel(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-                .also { createdFiles += file }
+                .also { createdFiles.add(file) }
         val channel = if (volumeSize > 0) {
             requireNoVolumes()
             val name = archiveFile.fileName.toString()
