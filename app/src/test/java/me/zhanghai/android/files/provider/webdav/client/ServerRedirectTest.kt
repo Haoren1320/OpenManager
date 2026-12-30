@@ -125,7 +125,9 @@ class ServerRedirectTest {
         assertTrue("layoutError must be declared after swipeRefreshLayout so error buttons stay clickable", errorIdx > swipeIdx)
 
         val archiveDialog = resDir.resolve("layout/create_archive_dialog.xml").readText()
-        assertFalse("Archive format radio buttons must not squeeze 4 items with layout_weight", archiveDialog.contains("layout_weight=\"1\""))
-        assertTrue("Archive format radio buttons should enforce single-line labels", archiveDialog.contains("android:maxLines=\"1\""))
+        val archiveStyles = resDir.resolve("values/styles_archive.xml").readText()
+        assertTrue("Archive formats must use CreateArchiveTypeRadioGroup grid", archiveDialog.contains("CreateArchiveTypeRadioGroup"))
+        assertTrue("Archive format buttons must use CreateArchiveType style", archiveDialog.contains("@style/Widget.OpenManager.CreateArchiveType"))
+        assertTrue("Archive format radio buttons should enforce single-line labels", archiveStyles.contains("<item name=\"android:maxLines\">1</item>"))
     }
 }
