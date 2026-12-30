@@ -21,7 +21,7 @@ object SplitNames {
         "7z", "zip", "rar", "tar", "tgz", "tbz2", "txz", "gz", "bz2", "xz", "zst"
     )
 
-    private const val MAX_VOLUMES = 10_000
+    internal const val MAX_VOLUMES = 10_000
 
     enum class Kind { NUMBERED, RAR_PARTS, RAR_OLD, ZIP_DISKS }
 
@@ -111,6 +111,16 @@ object SplitNames {
     }
 
     private fun isNumber(text: String): Boolean = text.isNotEmpty() && text.all { it in '0'..'9' }
+
+    /** The volume [number], from 0, of an archive cut in pieces: "a.7z.001". */
+    fun numberedName(archiveName: String, number: Int): String =
+        "$archiveName.${(number + 1).toString().padStart(3, '0')}"
+
+    /** Whether [name] is one of the volumes that [numberedName] gives, whatever its number. */
+    fun isNumberedVolumeOf(name: String, archiveName: String): Boolean {
+        val volume = parse(name) ?: return false
+        return volume.kind == Kind.NUMBERED && volume.base.equals(archiveName, true)
+    }
 
     /** Whether the name alone says it is a piece of an archive ("a.zip" and "a.rar" do not). */
     fun isVolume(name: String): Boolean {

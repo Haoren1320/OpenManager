@@ -39,10 +39,16 @@ class WriteArchive @Throws(ArchiveException::class) constructor(
             Archive.writeAddFilter(archive, filter)
             for (option in CompressionLevels.options(format, filter, level)) {
                 if (option.filter) {
-                    Archive.writeSetFilterOption(
-                        archive, option.module.toByteArray(), option.key.toByteArray(),
-                        option.value.toByteArray()
-                    )
+                    try {
+                        Archive.writeSetFilterOption(
+                            archive, option.module.toByteArray(), option.key.toByteArray(),
+                            option.value.toByteArray()
+                        )
+                    } catch (e: ArchiveException) {
+                        // LZ4 HC (levels from 3 on) is an optional part of libarchive: without it
+                        // the archive is made at the default level.
+                        if (filter != Archive.FILTER_LZ4) throw e
+                    }
                 } else {
                     Archive.writeSetFormatOption(
                         archive, option.module.toByteArray(), option.key.toByteArray(),

@@ -43,6 +43,7 @@ private val extensionToMimeTypeOverrideMap = mapOf(
     "tbz2" to "application/x-bzip2",
     "txz" to "application/x-xz",
     "zst" to "application/zstd",
+    "lz4" to "application/x-lz4",
     "iso" to "application/x-iso9660-image",
     "cab" to "application/vnd.ms-cab-compressed",
     "deb" to "application/vnd.debian.binary-package",

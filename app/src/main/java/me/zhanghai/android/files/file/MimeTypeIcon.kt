@@ -77,6 +77,7 @@ private val mimeTypeToIconMap = mapOf(
     "application/x-iso9660-image" to MimeTypeIcon.ARCHIVE,
     "application/x-java-archive" to MimeTypeIcon.ARCHIVE,
     "application/x-lha" to MimeTypeIcon.ARCHIVE,
+    "application/x-lz4" to MimeTypeIcon.ARCHIVE,
     "application/x-lzh" to MimeTypeIcon.ARCHIVE,
     "application/x-lzma" to MimeTypeIcon.ARCHIVE,
     "application/x-lzx" to MimeTypeIcon.ARCHIVE,

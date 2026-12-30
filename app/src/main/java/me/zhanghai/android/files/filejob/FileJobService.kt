@@ -122,9 +122,12 @@ class FileJobService : Service() {
             filter: Int,
             password: String?,
             context: Context,
-            level: Int = me.zhanghai.android.files.provider.archive.archiver.CompressionLevels.LIBARCHIVE_DEFAULT
+            level: Int = me.zhanghai.android.files.provider.archive.archiver.CompressionLevels.LIBARCHIVE_DEFAULT,
+            volumeSize: Long = me.zhanghai.android.files.provider.archive.archiver.VolumeSizes.NONE
         ) {
-            startJob(ArchiveFileJob(sources, archiveFile, format, filter, password, level), context)
+            startJob(
+                ArchiveFileJob(sources, archiveFile, format, filter, password, level, volumeSize), context
+            )
         }
 
         fun copy(sources: List<Path>, targetDirectory: Path, context: Context) {

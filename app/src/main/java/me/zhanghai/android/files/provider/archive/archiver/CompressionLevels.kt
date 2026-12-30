@@ -31,10 +31,33 @@ object CompressionLevels {
         format == Archive.FORMAT_7ZIP || filter == Archive.FILTER_XZ
 
     /**
-     * The libarchive level (0–9) of [choice] for an archive of [format] and [filter] on a device
-     * with [totalRamBytes] of memory: LZMA presets stop at 7 (186 MB) unless the phone has 6 GB.
+     * The libarchive level (0–9, 1–19 for zstd) of [choice] for an archive of [format] and [filter]
+     * on a device with [totalRamBytes] of memory: LZMA presets stop at 7 (186 MB) unless the phone
+     * has 6 GB.
      */
     fun libarchiveLevel(choice: Int, format: Int, filter: Int, totalRamBytes: Long): Int {
+        when (filter) {
+            // Its own scale, with 3 by default. From 20 on, unpacking takes far more memory too.
+            Archive.FILTER_ZSTD -> return when (choice) {
+                STORE, FASTEST -> 1
+                FAST -> 2
+                MAXIMUM -> 12
+                ULTRA -> 19
+                else -> LIBARCHIVE_DEFAULT
+            }
+            // Already 9 by default: the others are only faster.
+            Archive.FILTER_BZIP2 -> return when (choice) {
+                STORE, FASTEST -> 1
+                FAST -> 5
+                else -> LIBARCHIVE_DEFAULT
+            }
+            // 1 by default; from 3 on it is LZ4 HC, slower and smaller.
+            Archive.FILTER_LZ4 -> return when (choice) {
+                MAXIMUM -> 6
+                ULTRA -> 9
+                else -> LIBARCHIVE_DEFAULT
+            }
+        }
         val lzma = isLzma(format, filter)
         return when (choice) {
             STORE -> 0
@@ -51,7 +74,8 @@ object CompressionLevels {
 
     /** The libarchive options that set [level] (from [libarchiveLevel]) for [format]/[filter]. */
     fun options(format: Int, filter: Int, level: Int): List<Option> {
-        if (level !in 0..9) return emptyList()
+        val levels = if (filter == Archive.FILTER_ZSTD) 1..19 else 0..9
+        if (level !in levels) return emptyList()
         return when {
             format == Archive.FORMAT_ZIP -> if (level == 0) {
                 listOf(Option(false, "zip", "compression", "store"))
@@ -66,9 +90,19 @@ object CompressionLevels {
             } else {
                 listOf(Option(false, "7zip", "compression-level", level.toString()))
             }
-            filter == Archive.FILTER_XZ ->
-                listOf(Option(true, "xz", "compression-level", level.toString()))
-            else -> emptyList()
+            else -> {
+                val module = filterModule(filter) ?: return emptyList()
+                listOf(Option(true, module, "compression-level", level.toString()))
+            }
         }
+    }
+
+    private fun filterModule(filter: Int): String? = when (filter) {
+        Archive.FILTER_GZIP -> "gzip"
+        Archive.FILTER_BZIP2 -> "bzip2"
+        Archive.FILTER_XZ -> "xz"
+        Archive.FILTER_LZ4 -> "lz4"
+        Archive.FILTER_ZSTD -> "zstd"
+        else -> null
     }
 }

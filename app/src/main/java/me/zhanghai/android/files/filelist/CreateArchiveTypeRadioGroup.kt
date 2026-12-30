@@ -8,14 +8,16 @@ package me.zhanghai.android.files.filelist
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
+import android.widget.RadioButton
 import android.widget.RadioGroup
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.util.valueCompat
 
 /**
- * Arranges archive format radio buttons in a clean 2-column grid while keeping them as direct
- * [RadioGroup] children so mutual exclusion works natively and labels never wrap or clip on
- * narrow screens or larger font scales.
+ * Arranges archive format radio buttons in a compact 4-column grid, so all of them are seen above
+ * the keyboard, while keeping them as direct [RadioGroup] children so mutual exclusion works
+ * natively.
  */
 class CreateArchiveTypeRadioGroup : RadioGroup {
     private var onCheckedChangeListener: OnCheckedChangeListener? = null
@@ -27,12 +29,20 @@ class CreateArchiveTypeRadioGroup : RadioGroup {
     init {
         check(Settings.CREATE_ARCHIVE_TYPE.valueCompat)
         super.setOnCheckedChangeListener { group, checkedId ->
-            // MDict is chosen for a dictionary at a time: the next archive is a normal one again.
-            if (checkedId != me.zhanghai.android.files.R.id.mdictRadio) {
+            // MDict and the formats of a single file are chosen for that file: the next archive is a
+            // normal one again.
+            if (checkedId !in ONE_TIME_IDS) {
                 Settings.CREATE_ARCHIVE_TYPE.putValue(checkedId)
             }
             onCheckedChangeListener?.onCheckedChanged(group, checkedId)
         }
+    }
+
+    override fun onFinishInflate() {
+        for (i in 0 until childCount) {
+            (getChildAt(i) as? RadioButton)?.buttonDrawable = null
+        }
+        super.onFinishInflate()
     }
 
     override fun setOnCheckedChangeListener(listener: OnCheckedChangeListener?) {
@@ -131,6 +141,10 @@ class CreateArchiveTypeRadioGroup : RadioGroup {
     }
 
     companion object {
-        private const val COLUMNS = 2
+        private const val COLUMNS = 4
+
+        private val ONE_TIME_IDS = setOf(
+            R.id.mdictRadio, R.id.gzRadio, R.id.xzRadio, R.id.zstRadio, R.id.bz2Radio, R.id.lz4Radio
+        )
     }
 }

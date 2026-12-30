@@ -13,7 +13,7 @@ import me.zhanghai.android.files.util.valueCompat
 
 object PathNavigator {
     private val ARCHIVE_EXTENSIONS = setOf(
-        "zip", "apk", "jar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "7z", "rar", "iso"
+        "zip", "apk", "jar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz4", "7z", "rar", "iso"
     )
 
     fun isArchiveFileName(name: String): Boolean {
