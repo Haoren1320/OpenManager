@@ -1,3 +1,30 @@
+# OpenManager v3.8.36: SSH Alpine & SOCKS5, Editor >20MB + Regex `^`/`$` + Favoritos, 13 Formatos & Volúmenes Divididos, Smali → Java, Modo Ventana, Tarea Independiente y Gestos Bidireccionales
+
+### 🖥️ Terminal SSH y Conexiones Remotas (#1311, #1312, #38)
+- **Alpine Linux SSH (`EXIT 255` / `Socket closed`, #1311):** corregido el bucle de autenticación `keyboard-interactive` sin PAM de OpenSSH en Alpine que agotaba `MaxAuthTries` antes de probar contraseña (`SshLogin` + `PromptedPasswordResponseProvider`).
+- **Teclado virtual SSH `Home`/`End` (#1312):** las teclas ahora emiten secuencias estándar `xterm-256color` (`ESC [ H`/`ESC [ F` y modo aplicación `ESC O H`/`ESC O F`) respetando el modo del emulador en lugar de `~`.
+- **Proxy SOCKS5 global (#38):** soporte RFC 1928 / RFC 1929 (usuario/contraseña cifrada con Android Keystore y resolución DNS remota sin fugas) para **SSH, SFTP, FTP/FTPS, WebDAV, SMB y Telnet**, configurable y verificable desde **Conexiones → Proxy SOCKS5**.
+
+### 📝 Editor de Texto y Traductor (#43, #39, #35)
+- **Regex multilínea `^` y `$` (#43):** búsqueda y reemplazo con expresiones regulares ahora activan `MULTILINE` (incluyendo soporte `CRLF` y avance seguro en coincidencias vacías sin bucles infinitos).
+- **Edición de textos > 20 MB + Favoritos e historial de búsqueda (#39):** soporte para editar y guardar archivos de texto muy grandes mediante edición paginada con escritura atómica sin duplicar RAM, además de **favoritos** (palabras clave/regex) e **historial reciente** insertables en Buscar o Reemplazar.
+- **Idioma árabe y 8 idiomas más en el Traductor (#35):** el selector de traducción ahora soporta 20 idiomas incluyendo **Árabe (`ar`)**, turco, italiano, polaco, ucraniano, hindi, tailandés, persa y neerlandés (acompañado del plugin `text-translator 1.5.0`).
+
+### 📦 Comprimidos: Diálogo, 13 Formatos y Volúmenes Divididos (#1302, #1303, #1305)
+- **Diálogo de crear comprimido (#1302):** alineado abajo justo encima del teclado con cuadrícula compacta de 4 columnas para mostrar todas las opciones sin recortes.
+- **13 formatos de compresión (#1305):** soporte completo para `.zip`, `.7z`, `.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst`, `.tar.bz2`, `.tar.lz4`, además de compresores de archivo único `.gz`, `.xz`, `.zst`, `.bz2`, `.lz4` (y `MDict`).
+- **Compresión en volúmenes divididos (#1303):** división opcional en partes (`.zip.001…` y `.7z.001…`) con tamaños predefinidos o personalizados, compatible con el extractor integrado y 7-Zip/MT.
+
+### ☕ DEX Editor+: Convertir clase Smali a Java (#42)
+- Nueva acción **«Convertir a Java» (`转为 Java`)** disponible directamente en el menú `⋮` al abrir cualquier `.smali` en el editor, en `DexClassEditorActivity` y en la pulsación larga de una clase del árbol DEX (incluye automáticamente clases internas `Foo$...`).
+
+### 🪟 Interfaz, Ventanas y Gestos (#41, #36, #40)
+- **Barra superior en modo ventana Android 13 (#41):** `WindowTopInset` ahora respeta `captionBar()` para que los botones de ventana no tapen la ruta superior en tablets/ventanas flotantes.
+- **Tarea independiente al abrir desde otras apps (#36):** nueva opción en Ajustes (activada por defecto) para abrir archivos externos en su propia entrada de Recientes sin romper selectores `GET_CONTENT`/`OPEN_DOCUMENT`.
+- **Acciones personalizables al deslizar izquierda ↔ derecha (#40):** configura de forma independiente la acción al deslizar hacia la derecha y hacia la izquierda en Ajustes (seleccionar, eliminar, copiar/mover al otro panel, compartir, marcador, menú o propiedades) cooperando con el cambio de panel.
+
+---
+
 # OpenManager v3.8.35: Pantalla completa de Conexiones, Inteligencia IP/WHOIS bajo demanda, Trackers Exodus, Listas de bloqueo, DEX Búsqueda profunda (#37) y FTP PC sin texto corrupto (#1309)
 
 ### 🌐 Conexiones a pantalla completa, URLs/rutas, binarios ELF y captura en segundo plano

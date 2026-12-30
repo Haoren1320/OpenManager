@@ -104,6 +104,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private lateinit var binding: TextEditorFragmentBinding
     private lateinit var menuBinding: MenuBinding
+    private var convertToJavaItem: MenuItem? = null
 
     private val viewModel by viewModels { { TextEditorViewModel(argsFile) } }
 
@@ -2139,6 +2140,16 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         super.onCreateOptionsMenu(menu, inflater)
         menuBinding = MenuBinding.inflate(menu, inflater)
+        convertToJavaItem = menu.add(Menu.NONE, Menu.NONE, 59, R.string.om_dex_convert_to_java)
+            .setIcon(R.drawable.ic_code_24dp)
+            .setOnMenuItemClickListener {
+                me.zhanghai.android.files.viewer.dex.DexSmaliToJava.showConvertToJava(
+                    requireActivity(),
+                    documentPath,
+                    editor.text.toString()
+                )
+                true
+            }
         // The ⋮ menu shows its icons, in the menu's own text color (visible on light and dark).
         (menu as? androidx.appcompat.view.menu.MenuBuilder)?.setOptionalIconsVisible(true)
         val iconColor = com.google.android.material.color.MaterialColors.getColor(
@@ -2163,6 +2174,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         updateEditModeIcon()
         menuBinding.previewHtmlItem.isVisible = isHtmlDocument()
         menuBinding.menu.findItem(R.id.action_smali_reference)?.isVisible = currentLanguage == SyntaxLanguage.SMALI
+        convertToJavaItem?.isVisible = viewModel.page.value == null && !viewModel.isPartial.value &&
+            me.zhanghai.android.files.viewer.dex.DexSmaliToJava.canConvert(documentPath, currentLanguage)
         menuBinding.menu.findItem(R.id.action_translation_mode)?.isVisible =
             !isDraft && (isJsonDocument() || isXmlDocument())
         menuBinding.menu.findItem(R.id.action_translation_mode)?.isEnabled = !isReadOnly
