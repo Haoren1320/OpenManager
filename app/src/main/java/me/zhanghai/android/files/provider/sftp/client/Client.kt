@@ -11,6 +11,8 @@ import me.zhanghai.android.files.provider.common.LocalWatchService
 import me.zhanghai.android.files.provider.common.NotifyEntryModifiedSeekableByteChannel
 import me.zhanghai.android.files.provider.common.asFuture
 import me.zhanghai.android.files.provider.common.map
+import me.zhanghai.android.files.terminal.remote.RemoteProxy
+import me.zhanghai.android.files.terminal.remote.Socks5SocketFactory
 import me.zhanghai.android.files.util.closeSafe
 import me.zhanghai.android.files.util.findCauseByClass
 import net.schmizz.sshj.DefaultConfig
@@ -418,9 +420,26 @@ object Client {
         LocalWatchService.onEntryDeleted(path as Java8Path)
     }
 
+    /** [RemoteProxy.version] when the connections in [sshClients] were opened. */
+    private var proxyVersion = 0
+
+    /**
+     * The connections opened here before the proxy settings changed go another way than the user
+     * wants now. Those of a terminal are left alone, like the terminal itself.
+     */
+    private fun closeIfProxyChanged() {
+        val version = RemoteProxy.version
+        if (version == proxyVersion) return
+        proxyVersion = version
+        for (authority in sshClients.keys.toList()) {
+            closeLater(clients.remove(authority), sshClients.remove(authority))
+        }
+    }
+
     @Throws(ClientException::class)
     private fun getClient(authority: Authority): SFTPClient {
         synchronized(clients) {
+            closeIfProxyChanged()
             var client = clients[authority]
             if (client != null) {
                 if (isAlive(authority, client)) {
@@ -459,13 +478,19 @@ object Client {
                 )
             }
             try {
-                sshClient.connect(authority.host, authority.port)
+                val socks = RemoteProxy.socketFactoryFor(authority.host)
+                if (socks == null) {
+                    sshClient.connect(authority.host, authority.port)
+                } else {
+                    sshClient.setSocketFactory(socks)
+                    sshClient.connect(Socks5SocketFactory.addressOf(authority.host), authority.port)
+                }
             } catch (e: IOException) {
                 sshClient.closeSafe()
                 throw ClientException(e)
             }
             try {
-                sshClient.auth(authority.username, authentication.toAuthMethods())
+                SshLogin.authenticate(sshClient, authority.username, authentication.toAuthMethods())
             } catch (e: UserAuthException) {
                 sshClient.closeSafe()
                 throw ClientException(e)

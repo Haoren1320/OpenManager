@@ -47,6 +47,7 @@ class TelnetTransport(
     override fun getDisplayName(): String = profile.endpoint
 
     @Volatile private var connectedAtMs = 0L
+    @Volatile private var proxyEndpoint: String? = null
 
     override val isSecure: Boolean = false
 
@@ -58,6 +59,7 @@ class TelnetTransport(
             context.getString(R.string.om_conn_identity) to context.getString(R.string.om_conn_identity_unverified),
             context.getString(R.string.om_conn_terminal) to SshTransport.TERMINAL_TYPE
         )
+        proxyEndpoint?.let { rows += context.getString(R.string.om_remote_proxy_title) to it }
         if (connectedAtMs > 0) {
             val seconds = (System.currentTimeMillis() - connectedAtMs) / 1000
             rows += context.getString(R.string.om_conn_uptime) to
@@ -97,7 +99,14 @@ class TelnetTransport(
         telnet.connectTimeout = CONNECT_TIMEOUT_MS
         if (closed) throw IOException(appContext.getString(R.string.om_remote_error_cancelled))
         try {
-            telnet.connect(host, profile.port)
+            val socks = RemoteProxy.socketFactoryFor(host)
+            if (socks == null) {
+                telnet.connect(host, profile.port)
+            } else {
+                telnet.setSocketFactory(socks)
+                telnet.connect(Socks5SocketFactory.addressOf(host), profile.port)
+                proxyEndpoint = RemoteProxy.get(appContext).endpoint
+            }
         } catch (e: IOException) {
             throw IOException(
                 when (e) {

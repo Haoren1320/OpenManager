@@ -107,6 +107,8 @@ class ConnectionsActivity : AppActivity() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(Menu.NONE, MENU_LOCAL, Menu.NONE, R.string.om_remote_open_local_terminal)
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        menu.add(Menu.NONE, MENU_PROXY, Menu.NONE, R.string.om_remote_proxy_title)
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         return true
     }
 
@@ -117,6 +119,10 @@ class ConnectionsActivity : AppActivity() {
         }
         MENU_LOCAL -> {
             startActivitySafe(TerminalActivity.createIntent(this))
+            true
+        }
+        MENU_PROXY -> {
+            RemoteProxyDialog.show(this)
             true
         }
         else -> super.onOptionsItemSelected(item)
@@ -444,6 +450,7 @@ class ConnectionsActivity : AppActivity() {
 
     companion object {
         private const val MENU_LOCAL = 100
+        private const val MENU_PROXY = 101
         private const val TYPE_HEADER = 0
         private const val TYPE_ITEM = 1
         private const val EXTRA_OPEN_ADD = "me.zhanghai.android.files.terminal.remote.extra.OPEN_ADD"

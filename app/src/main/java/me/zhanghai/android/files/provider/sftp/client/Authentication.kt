@@ -15,7 +15,6 @@ import net.schmizz.sshj.userauth.method.AuthKeyboardInteractive
 import net.schmizz.sshj.userauth.method.AuthMethod
 import net.schmizz.sshj.userauth.method.AuthPassword
 import net.schmizz.sshj.userauth.method.AuthPublickey
-import net.schmizz.sshj.userauth.method.PasswordResponseProvider
 import net.schmizz.sshj.userauth.password.PasswordUtils
 import java.io.IOException
 
@@ -37,7 +36,7 @@ data class PasswordAuthentication(
     // keyboard-interactive, like the terminal does. Each method gets its own one-off copy.
     override fun toAuthMethods(): List<AuthMethod> = listOf(
         toAuthMethod(),
-        AuthKeyboardInteractive(PasswordResponseProvider(PasswordUtils.createOneOff(password.toCharArray())))
+        AuthKeyboardInteractive(PromptedPasswordResponseProvider(PasswordUtils.createOneOff(password.toCharArray())))
     )
 }
 

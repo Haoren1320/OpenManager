@@ -8,7 +8,9 @@ package me.zhanghai.android.files.terminal.remote
 import android.content.Context
 import com.termux.terminal.RemoteTransport
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.provider.sftp.client.PromptedPasswordResponseProvider
 import me.zhanghai.android.files.provider.sftp.client.SecurityProviderHelper
+import me.zhanghai.android.files.provider.sftp.client.SshLogin
 import me.zhanghai.android.files.terminal.TerminalStatus
 import net.schmizz.keepalive.KeepAliveProvider
 import net.schmizz.sshj.DefaultConfig
@@ -26,7 +28,6 @@ import net.schmizz.sshj.userauth.method.AuthKeyboardInteractive
 import net.schmizz.sshj.userauth.method.AuthMethod
 import net.schmizz.sshj.userauth.method.AuthPassword
 import net.schmizz.sshj.userauth.method.AuthPublickey
-import net.schmizz.sshj.userauth.method.PasswordResponseProvider
 import net.schmizz.sshj.userauth.password.PasswordFinder
 import net.schmizz.sshj.userauth.password.Resource
 import java.io.IOException
@@ -65,6 +66,7 @@ class SshTransport(
     @Volatile private var serverVersion: String? = null
     @Volatile private var connectedAtMs = 0L
     @Volatile private var authMethodUsed: String? = null
+    @Volatile private var proxyEndpoint: String? = null
 
     override val isSecure: Boolean
         get() = shell != null && hostKeyFingerprint != null
@@ -73,6 +75,7 @@ class SshTransport(
         val rows = mutableListOf<Pair<String, String>>()
         rows += context.getString(R.string.om_conn_protocol) to "SSH-2"
         rows += context.getString(R.string.om_conn_server) to profile.endpoint
+        proxyEndpoint?.let { rows += context.getString(R.string.om_remote_proxy_title) to it }
         serverVersion?.let { rows += context.getString(R.string.om_conn_server_software) to it }
         authMethodUsed?.let { rows += context.getString(R.string.om_conn_auth) to it }
         hostKeyType?.let { rows += context.getString(R.string.om_conn_host_key) to it }
@@ -146,7 +149,7 @@ class SshTransport(
         var sshClient = newClient(status)
         while (true) {
             try {
-                sshClient.connect(host, profile.port)
+                openConnection(sshClient)
                 break
             } catch (e: IOException) {
                 runCatching { sshClient.disconnect() }
@@ -191,6 +194,18 @@ class SshTransport(
         connectedAtMs = System.currentTimeMillis()
         localAddress = runCatching { sshClient.socket?.localAddress }.getOrNull()
         status.done(TerminalStatus.Mark.DONE, appContext.getString(R.string.om_remote_status_connected, profile.endpoint))
+    }
+
+    /** Connects straight to the server, or through the SOCKS5 proxy, which also resolves its name. */
+    private fun openConnection(sshClient: SSHClient) {
+        val socks = RemoteProxy.socketFactoryFor(host)
+        if (socks == null) {
+            sshClient.connect(host, profile.port)
+        } else {
+            sshClient.setSocketFactory(socks)
+            sshClient.connect(Socks5SocketFactory.addressOf(host), profile.port)
+            proxyEndpoint = RemoteProxy.get(appContext).endpoint
+        }
     }
 
     /** Listening sockets of the -L tunnels, closed with the session. */
@@ -270,18 +285,24 @@ class SshTransport(
             // Keyboard-interactive first: a server that does not offer it refuses at once without
             // asking for anything, while trying "password" first on a server that only accepts
             // keyboard-interactive (stock Ubuntu cloud images) used up the saved password and
-            // then asked the user for it again.
-            methods += AuthKeyboardInteractive(PasswordResponseProvider(passwordFinder))
+            // then asked the user for it again. A server that offers it but asks nothing (Alpine)
+            // gets it only once, see PromptedPasswordResponseProvider.
+            methods += AuthKeyboardInteractive(PromptedPasswordResponseProvider(passwordFinder))
             methods += AuthPassword(passwordFinder)
         }
         authMethodUsed = appContext.getString(
             if (profile.authType == RemoteAuthType.PRIVATE_KEY) R.string.om_remote_auth_key else R.string.om_remote_auth_password
         )
         try {
-            sshClient.auth(profile.username.trim(), methods)
+            SshLogin.authenticate(sshClient, profile.username.trim(), methods)
         } catch (e: UserAuthException) {
             if (passwordFinder.cancelled) {
                 throw IOException(appContext.getString(R.string.om_remote_error_cancelled), e)
+            }
+            SshLogin.disconnectReason(e)?.let { reason ->
+                throw IOException(
+                    appContext.getString(R.string.om_remote_error_auth_closed, profile.username, reason), e
+                )
             }
             throw IOException(appContext.getString(R.string.om_remote_error_auth, profile.username), e)
         }
@@ -464,7 +485,8 @@ class SshTransport(
     /** Errors of a network that is not ready yet, worth another try during a reconnect. */
     private fun isRetryableConnectError(e: IOException): Boolean =
         e is ConnectException || e is java.net.NoRouteToHostException || e is SocketTimeoutException ||
-            e is UnknownHostException || e is java.net.SocketException || isNetworkError(e)
+            e is UnknownHostException || e is java.net.SocketException ||
+            (e as? Socks5Exception)?.reason in RETRYABLE_PROXY_ERRORS || isNetworkError(e)
 
     private fun describeConnectError(e: IOException): String = when (e) {
         is UnknownHostException -> appContext.getString(R.string.om_remote_error_unknown_host, host)
@@ -567,6 +589,11 @@ class SshTransport(
         private val NETWORK_ERRORS = listOf(
             "connection abort", "econnaborted", "network is unreachable", "enetunreach", "network is down",
             "enetdown", "no route to host", "ehostunreach", "etimedout", "timed out"
+        )
+        /** Not what trying again cannot change, like a wrong password. */
+        private val RETRYABLE_PROXY_ERRORS = setOf(
+            Socks5Exception.Reason.PROXY_UNREACHABLE, Socks5Exception.Reason.TIMEOUT,
+            Socks5Exception.Reason.UNREACHABLE, Socks5Exception.Reason.REFUSED, Socks5Exception.Reason.FAILED
         )
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val MAX_ATTEMPTS = 3

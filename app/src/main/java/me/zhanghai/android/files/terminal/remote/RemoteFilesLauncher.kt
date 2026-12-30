@@ -131,6 +131,8 @@ object RemoteFilesLauncher {
     /** A message the user can act on, instead of the SSH library's internal error. */
     fun describeError(context: Context, profile: RemoteProfile, error: Throwable): String {
         val chain = generateSequence(error) { it.cause }.toList()
+        // First: its cause may be a refusal too, but of the proxy.
+        chain.firstOrNull { it is Socks5Exception }?.message?.let { return it }
         return when {
             chain.any { it is UserAuthException } ->
                 context.getString(R.string.om_remote_error_auth, profile.username)
