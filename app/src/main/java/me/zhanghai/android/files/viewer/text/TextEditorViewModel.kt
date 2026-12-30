@@ -25,6 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import me.zhanghai.android.files.R
 import me.zhanghai.android.files.file.AbxXml
 import me.zhanghai.android.files.file.AxmlDecoder
 import me.zhanghai.android.files.file.NativeAxml
@@ -134,6 +135,19 @@ class TextEditorViewModel(file: Path) : ViewModel() {
     /** Whether this file can be opened in parts: local text bigger than the smallest part. */
     val canOpenInParts = MutableStateFlow(false)
 
+    /** The copy the parts come from, of a file over the limit that is not a local one ([LargeTextCopy]). */
+    private var largeCopy: java.io.File? = null
+
+    /** Size and date of the file when [largeCopy] was made or written back. */
+    private var largeCopyKey: Pair<Long, Long>? = null
+
+    /** Writing [largeCopy] back failed: it is the only place with those edits. */
+    private var isLargeCopyUnsaved = false
+
+    /** UTF-16 when the file on screen in parts is; only its first part has the mark that says so. */
+    @Volatile
+    private var pageCharset: Charset? = null
+
     /** Android Binary XML shown as text: read only, saving would turn it into plain XML. */
     val isAbx = MutableStateFlow(false)
 
@@ -238,16 +252,14 @@ class TextEditorViewModel(file: Path) : ViewModel() {
             return null
         }
         val isChosen = choice != null && choice != WHOLE_FILE
-        val partSize = if (choice != null && isChosen) {
-            choice
-        } else {
-            TextEditorSettings.getPartSize(me.zhanghai.android.files.app.application)
-        }
+        val partSize = partSizeToUse()
+        val utf16 = TextFilePages.utf16Of(local)
         if (size <= if (isChosen) partSize else autoPageThreshold(partSize, maxFileSize)) return null
         // Ordinary text up to the limit (a 9 MB log) still loads whole, with its real line
         // numbers; only a file with a huge line (minified JSON) opens in parts below the limit,
         // unless the user asked for it.
         if (size <= maxFileSize && !isChosen) {
+            if (utf16 != null) return null
             val longKey = size to modTime
             if (longLineKey != longKey) {
                 longLineFound = TextFilePages.hasLongLine(local, LONG_LINE_PAGE_BYTES)
@@ -255,8 +267,55 @@ class TextEditorViewModel(file: Path) : ViewModel() {
             }
             if (!longLineFound) return null
         }
+        val writable = local.canWrite() && local.parentFile?.canWrite() == true || SdCardAccess.isWritable(local)
+        return readPage(local, size, modTime, partSize, utf16, writable)
+    }
+
+    /** The part size chosen for this file, else the one in Settings. */
+    private fun partSizeToUse(): Long = partChoice?.takeIf { it != WHOLE_FILE }
+        ?: TextEditorSettings.getPartSize(me.zhanghai.android.files.app.application)
+
+    /**
+     * Opens in parts, from a copy, a file over the limit that is not a local one; null if it is not
+     * text or too much to copy. Inside an archive the parts are read-only: writing one back takes
+     * the whole entry in memory.
+     */
+    private fun readPageOfCopy(file: Path, size: Long, modTime: Long): ByteArray? {
+        val key = size to modTime
+        val copy = largeCopy?.takeIf { it.isFile && (isLargeCopyUnsaved || largeCopyKey == key) } ?: run {
+            deleteLargeCopy()
+            val directory = java.io.File(me.zhanghai.android.files.app.application.cacheDir, LARGE_COPIES)
+            file.newInputStream().use { LargeTextCopy.create(directory, size, it) }?.also {
+                largeCopy = it
+                largeCopyKey = key
+            }
+        } ?: return null
+        canOpenInParts.value = true
+        return readPage(
+            copy, copy.length(), copy.lastModified(), partSizeToUse(), TextFilePages.utf16Of(copy),
+            writable = !file.isArchivePath
+        )
+    }
+
+    private fun deleteLargeCopy() {
+        largeCopy?.delete()
+        largeCopy = null
+        largeCopyKey = null
+        isLargeCopyUnsaved = false
+    }
+
+    /** The bytes of the part asked for of [local], which becomes the one on screen. */
+    private fun readPage(
+        local: java.io.File,
+        size: Long,
+        modTime: Long,
+        partSize: Long,
+        utf16: Charset?,
+        writable: Boolean
+    ): ByteArray {
+        pageCharset = utf16
         val key = Triple(size, modTime, partSize)
-        val starts = partStarts?.takeIf { partStartsKey == key } ?: TextFilePages.partStarts(local, partSize).also {
+        val starts = partStarts?.takeIf { partStartsKey == key } ?: TextFilePages.partStarts(local, partSize, utf16).also {
             partStarts = it
             partStartsKey = key
         }
@@ -265,7 +324,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
         if (offset != null) requestedPart = starts.indexOfLast { it <= offset }.coerceAtLeast(0)
         if (requestedLine > 0) {
             // Counted only for a jump (search results, a Smali line): one pass over the file.
-            val before = TextFilePages.linesBefore(local, starts)
+            val before = TextFilePages.linesBefore(local, starts, utf16)
             val (part, line) = TextFilePages.partOfLine(before, requestedLine)
             requestedPart = part
             lineInPart = line
@@ -276,7 +335,6 @@ class TextEditorViewModel(file: Path) : ViewModel() {
         val start = starts[index]
         val end = TextFilePages.partEnd(starts, index, size)
         if (offset != null && end > start) placeInText = (offset - start).toDouble() / (end - start)
-        val writable = local.canWrite() && local.parentFile?.canWrite() == true || SdCardAccess.isWritable(local)
         page.value = Page(index, starts.size, start, end, size, writable)
         return TextFilePages.readPart(local, start, end)
     }
@@ -296,9 +354,24 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                     0L
                 }
                 // A local file over the limit opens at once, one part at a time.
-                val pageBytes = readPageIfLarge(file, size, modTime)
+                var pageBytes = readPageIfLarge(file, size, modTime)
+                if (pageBytes == null && !partial && (size > maxFileSize || isLargeCopyUnsaved)) {
+                    pageBytes = readPageOfCopy(file, size, modTime)
+                }
+                var wholeBytes: ByteArray? = null
+                if (pageBytes == null && size <= maxFileSize) {
+                    // Never read a whole stream blindly: content:// and some root paths report a
+                    // size of 0 (or a wrong one), and readAllBytes then filled the heap.
+                    try {
+                        wholeBytes = file.newInputStream().use { readBounded(it, maxFileSize, size) }
+                    } catch (e: FileTooLargeException) {
+                        // Over the limit after all, whatever size it said.
+                        pageBytes = (if (partial) null else readPageOfCopy(file, size, modTime)) ?: throw e
+                    }
+                }
                 if (pageBytes == null) {
                     page.value = null
+                    pageCharset = null
                     // The file loads whole now (it shrank): the jump is to the file line itself.
                     if (requestedLine > 0) {
                         lineInPart = requestedLine
@@ -308,15 +381,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                 if (pageBytes == null && size > maxFileSize && !partial) {
                     throw FileTooLargeException(size, maxFileSize)
                 }
-                // Never read a whole stream blindly: content:// and some root paths report a
-                // size of 0 (or a wrong one), and readAllBytes then filled the heap.
-                val bytes = pageBytes
-                    ?: if (partial && size > maxFileSize) {
-                        readHead(file)
-                    } else {
-                        file.newInputStream().use { readBounded(it, maxFileSize, size) }
-                    }
-                Triple(bytes, size, modTime)
+                Triple(pageBytes ?: wholeBytes ?: readHead(file), size, modTime)
             }
             fileSize.value = size
             lastLoadedFileSize = size
@@ -389,7 +454,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                                 if (AbxXml.isAbx(data) || AxmlDecoder.isAxml(data)) {
                                     null
                                 } else {
-                                    runCatching { TextEncodingDetector.detect(data) }.getOrNull()
+                                    pageCharset ?: runCatching { TextEncodingDetector.detect(data) }.getOrNull()
                                 }
                             }
                             if (detected != null && detected != encoding) {
@@ -680,22 +745,41 @@ class TextEditorViewModel(file: Path) : ViewModel() {
                     }
                     val bytes = textToSave.toByteArray(encoding.value)
                     if (TextEditorSettings.isBackupOnSave(context)) backUpBeforeSave(path)
-                    val file = path.toFile()
-                    TextFilePages.splice(file, page.start, page.end, bytes)
+                    val copy = largeCopy
+                    val file = copy ?: path.toFile()
+                    try {
+                        TextFilePages.splice(file, page.start, page.end, bytes, page.fileSize)
+                    } catch (e: TextFilePages.FileChangedException) {
+                        throw IOException(context.getString(R.string.om_editor_part_file_changed), e)
+                    }
                     val delta = bytes.size - (page.end - page.start)
                     val starts = TextFilePages.shiftAfter(partStarts ?: longArrayOf(0L), page.index, delta)
                     val size = file.length()
                     val modTime = file.lastModified()
                     partStarts = starts
                     partStartsKey = Triple(size, modTime, partStartsKey?.third ?: TextFilePages.DEFAULT_PART_SIZE)
-                    lastLoadedModifiedTime = modTime
-                    lastLoadedFileSize = size
-                    page.copy(end = page.end + delta, fileSize = size)
+                    // Now, not after writing a copy back: if that fails, saving again must replace
+                    // the part as it is in the copy by then.
+                    this@TextEditorViewModel.page.value = page.copy(end = page.end + delta, fileSize = size)
+                    if (copy == null) {
+                        lastLoadedModifiedTime = modTime
+                        lastLoadedFileSize = size
+                    } else {
+                        isLargeCopyUnsaved = true
+                        try {
+                            path.newOutputStream().use { LargeTextCopy.writeBack(copy, it) }
+                            isLargeCopyUnsaved = false
+                        } finally {
+                            // Also after a failure: what changed there was this save.
+                            acknowledgeExternalChange(path)
+                        }
+                        largeCopyKey = runCatching { path.size() }.getOrDefault(size) to lastLoadedModifiedTime
+                    }
+                    size
                 }
             }
             result.onSuccess {
-                this@TextEditorViewModel.page.value = it
-                fileSize.value = it.fileSize
+                fileSize.value = it
                 releaseSavedBytes()
             }.onFailure {
                 me.zhanghai.android.files.app.CrashHandler.logHandledException(it, "EditorPartSave")
@@ -703,7 +787,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
             if (me.zhanghai.android.files.BuildConfig.DEBUG) {
                 android.util.Log.d(
                     "OMEditorPart",
-                    "saved part=${page.index + 1}/${page.count} ok=${result.isSuccess} size=${result.getOrNull()?.fileSize}"
+                    "saved part=${page.index + 1}/${page.count} ok=${result.isSuccess} size=${result.getOrNull()}"
                 )
             }
             isSelfSaving = false
@@ -757,6 +841,7 @@ class TextEditorViewModel(file: Path) : ViewModel() {
     var retainedSelection: IntArray? = null
 
     override fun onCleared() {
+        deleteLargeCopy()
         retainedContent = null
         cachedAxmlBytes = null
         cachedArscBytes = null
@@ -836,6 +921,8 @@ class TextEditorViewModel(file: Path) : ViewModel() {
         const val LONG_LINE_PAGE_BYTES = 64_000
         /** [partChoice]: do not cut the file. */
         const val WHOLE_FILE = 0L
+        /** Folder of the cache for [LargeTextCopy]. */
+        private const val LARGE_COPIES = "editor_large"
 
         /**
          * From which size a file with a huge line opens in parts: the part size of Settings. It

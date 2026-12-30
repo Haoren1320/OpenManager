@@ -307,6 +307,19 @@
                                 android:scaleType="fitCenter"
                                 android:contentDescription="@string/clear"
                                 android:visibility="gone" />
+
+                            <!-- Favorites and history -->
+                            <TextView
+                                android:id="@+id/searchPresetsBtn"
+                                android:layout_width="30dp"
+                                android:layout_height="match_parent"
+                                android:background="?selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="★"
+                                android:textSize="15sp"
+                                android:contentDescription="@string/om_editor_search_presets" />
                         </LinearLayout>
 
                         <ImageButton
@@ -382,6 +395,18 @@
                                 android:scaleType="fitCenter"
                                 android:contentDescription="@string/clear"
                                 android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/replacePresetsBtn"
+                                android:layout_width="30dp"
+                                android:layout_height="match_parent"
+                                android:background="?selectableItemBackgroundBorderless"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="★"
+                                android:textSize="15sp"
+                                android:contentDescription="@string/om_editor_search_presets" />
                         </LinearLayout>
 
                         <TextView

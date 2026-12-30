@@ -69,7 +69,7 @@ class OmBundledPluginsTest {
         assertEquals("pt", languages.resolve(null, "en", "pt-BR"))
         assertEquals("ja", languages.resolve("ja", "en", "ru-RU"))
         // Not offered: the plugin's own.
-        assertEquals("en", languages.resolve(null, "en", "it-IT"))
+        assertEquals("en", languages.resolve(null, "en", "sv-SE"))
         assertEquals("zh-CN", languages.tagOf(Locale.forLanguageTag("zh-Hans-CN")))
         assertEquals("id-ID", languages.tagOf(Locale("in", "ID")))
     }

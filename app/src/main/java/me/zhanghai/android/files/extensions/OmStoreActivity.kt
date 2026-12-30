@@ -1281,10 +1281,11 @@ open class OmStoreActivity : AppActivity() {
                 OmSettingType.SELECT -> {
                     val rg = RadioGroup(this)
                     val optIds = LinkedHashMap<Int, String>()
-                    for (opt in def.options) {
+                    val isLanguage = m.isTranslator && def.key == "default_lang"
+                    for (opt in if (isLanguage) OmTranslateLanguages.settingOptions(def.options) else def.options) {
                         val rb = RadioButton(this).apply {
                             id = View.generateViewId()
-                            text = if (m.isTranslator && def.key == "default_lang") OmTranslateLanguages.displayName(opt)
+                            text = if (isLanguage) OmTranslateLanguages.displayName(opt)
                             else OmBundledPlugins.optionLabel(this@OmStoreActivity, m, def.key, opt) ?: opt
                             setTextColor(palette.textPrimary)
                             isChecked = (opt == value)

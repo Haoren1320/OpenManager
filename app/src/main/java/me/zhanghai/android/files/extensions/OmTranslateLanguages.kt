@@ -11,7 +11,10 @@ import java.util.Locale
 
 /** The target languages offered by the translation dialog of `http_translate` plugins. */
 object OmTranslateLanguages {
-    val CODES = listOf("es", "en", "zh-CN", "ru", "id", "pt", "vi", "ja", "ko", "fr", "de")
+    val CODES = listOf(
+        "es", "en", "zh-CN", "ar", "ru", "id", "pt", "vi", "ja", "ko", "fr", "de",
+        "tr", "it", "pl", "uk", "hi", "th", "fa", "nl"
+    )
 
     private const val PREFS = "om_plugin_translate"
     private const val KEY_TARGET = "target_lang"
@@ -21,6 +24,13 @@ object OmTranslateLanguages {
         val own = pluginDefault?.trim().orEmpty()
         return if (own.isEmpty() || match(own, CODES) != null) CODES else CODES + own
     }
+
+    /**
+     * What the plugin's settings offer: [CODES] too, and not only the languages its package lists,
+     * which are the ones there were when it was published. [declared] keep their exact codes.
+     */
+    fun settingOptions(declared: List<String>): List<String> =
+        declared + CODES.filter { match(it, declared) == null }
 
     /**
      * The last language picked if it is still offered, else the [app]'s, else the plugin's

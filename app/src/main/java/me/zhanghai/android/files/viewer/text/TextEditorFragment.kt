@@ -51,9 +51,11 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java8.nio.file.Path
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -362,6 +364,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             isAlive = { this::binding.isInitialized && view != null }
         )
         editor.subscribeAlways(ContentChangeEvent::class.java) { event ->
+            // The editor's own searcher looks again by itself; ours does it here.
+            if (isSearchRegex && binding.searchPanel.isVisible) startRegexSearch(REGEX_SEARCH_DELAY_MS)
             if (isSettingText || event.action == ContentChangeEvent.ACTION_SET_NEW_TEXT) {
                 return@subscribeAlways
             }
@@ -517,6 +521,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
      */
     private var hasHugeLine = false
 
+    /** Over [VERY_LARGE_TEXT_CHARS]: no colors, and no word wrap until it is asked for. */
+    private var isVeryLargeText = false
+
     private fun longestLine(text: CharSequence?): Int = TextEditorViewModel.longestLineOf(text)
 
     /** Coloring and indentation for [currentLanguage] in [currentTheme], done by the editor. */
@@ -524,7 +531,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         val ctx = context ?: return
         if (!this::binding.isInitialized) return
         val length = editor.text.length
-        val highlighting = TextEditorSettings.isSyntaxHighlighting(ctx)
+        val highlighting = TextEditorSettings.isSyntaxHighlighting(ctx) && !isVeryLargeText
         editor.setEditorLanguage(
             OmCodeLanguage(
                 currentLanguage,
@@ -746,6 +753,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         binding.replaceEdit.setTextColor(colors.textPrimary)
         binding.replaceEdit.setHintTextColor(colors.textSecondary)
         binding.searchCountText.setTextColor(colors.textSecondary)
+        binding.searchPresetsBtn.setTextColor(colors.iconTint)
+        binding.replacePresetsBtn.setTextColor(colors.iconTint)
 
         val iconTint = ColorStateList.valueOf(colors.iconTint)
         for (button in arrayOf(
@@ -1306,6 +1315,12 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
             }
         }
 
+        binding.searchPresetsBtn.setOnClickListener { showSearchPresets(isReplacement = false) }
+        binding.replacePresetsBtn.setOnClickListener { showSearchPresets(isReplacement = true) }
+        for (button in arrayOf(binding.searchPresetsBtn, binding.replacePresetsBtn)) {
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(button, button.contentDescription)
+        }
+
         binding.searchClearBtn.setOnClickListener {
             binding.searchEdit.text.clear()
         }
@@ -1431,6 +1446,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun closeSearchPanel() {
         binding.searchPanel.visibility = View.GONE
         applyBottomBarInsets()
+        stopRegexSearch()
         runCatching { editor.searcher.stopSearch() }
         binding.searchCountText.text = ""
         binding.searchCountText.isVisible = false
@@ -1440,33 +1456,288 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun performSearch(resetCurrent: Boolean) {
         val query = binding.searchEdit.text.toString()
         val searcher = editor.searcher
+        stopRegexSearch()
         if (query.isEmpty()) {
             searcher.stopSearch()
             binding.searchCountText.text = ""
             binding.searchCountText.isVisible = false
             return
         }
-        val type = when {
-            isSearchRegex -> EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION
-            isSearchWholeWord -> EditorSearcher.SearchOptions.TYPE_WHOLE_WORD
-            else -> EditorSearcher.SearchOptions.TYPE_NORMAL
+        if (isSearchRegex) {
+            startRegexSearch()
+            return
+        }
+        val type = if (isSearchWholeWord) {
+            EditorSearcher.SearchOptions.TYPE_WHOLE_WORD
+        } else {
+            EditorSearcher.SearchOptions.TYPE_NORMAL
         }
         try {
             // Runs in the background; PublishSearchResultEvent brings the count.
             searcher.search(query, EditorSearcher.SearchOptions(type, !isSearchCaseSensitive))
         } catch (e: Throwable) {
+            searcher.stopSearch()
+            showNoMatches()
+        }
+    }
+
+    private fun showNoMatches() {
+        binding.searchCountText.text = "0/0"
+        binding.searchCountText.isVisible = true
+    }
+
+    /** What a regular expression found, while the text is still the one it was searched in. */
+    private class RegexResult(val pattern: Pattern, val matches: EditorRegexSearch.Matches, val version: Long)
+
+    private var regexResult: RegexResult? = null
+    private var regexJob: Job? = null
+
+    private val currentRegexResult: RegexResult?
+        get() = regexResult?.takeIf { it.version == editor.text.documentVersion }
+
+    private fun stopRegexSearch() {
+        regexJob?.cancel()
+        regexJob = null
+        regexResult = null
+    }
+
+    private fun compileSearchRegex(): Pattern? {
+        val query = binding.searchEdit.text.toString()
+        if (query.isEmpty()) return null
+        return try {
+            EditorRegexSearch.compile(query, isSearchCaseSensitive)
+        } catch (e: Throwable) {
             // A regular expression that is still being typed, or one so long and nested (a pasted
             // ad-block list, a877) that compiling it overflows the stack: no matches, no crash.
-            searcher.stopSearch()
-            binding.searchCountText.text = "0/0"
-            binding.searchCountText.isVisible = true
+            null
         }
+    }
+
+    /**
+     * Searches for the regular expression of the bar in the background, with our own engine: `^`
+     * and `$` are those of each line, and one that matches no characters does not stop at the
+     * first (see [EditorRegexSearch]). [onFound] runs with the result, if the text has not
+     * changed meanwhile (an edit searches again).
+     */
+    private fun startRegexSearch(delayMillis: Long = 0L, onFound: () -> Unit = {}) {
+        stopRegexSearch()
+        runCatching { editor.searcher.stopSearch() }
+        if (binding.searchEdit.text.isNullOrEmpty()) return
+        val pattern = compileSearchRegex()
+        if (pattern == null) {
+            showNoMatches()
+            return
+        }
+        val query = binding.searchEdit.text.toString()
+        val isIgnoringCase = !isSearchCaseSensitive
+        regexJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (delayMillis > 0) delay(delayMillis)
+            val content = editor.text
+            val version = content.documentVersion
+            val matches = withContext(Dispatchers.Default) {
+                try {
+                    EditorRegexSearch.findAll(pattern, content.toString()) { ensureActive() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // One that needs more stack or memory than there is for this text.
+                    null
+                }
+            }
+            if (editor.text !== content || content.documentVersion != version) return@launch
+            if (matches == null) {
+                showNoMatches()
+                return@launch
+            }
+            regexResult = RegexResult(pattern, matches, version)
+            // The editor marks what its own searcher finds: the same, as long as every match has
+            // characters to mark.
+            if (matches.size > 0 && !matches.hasEmpty && !pattern.matcher("").find()) {
+                runCatching {
+                    editor.searcher.search(
+                        "(?m)$query",
+                        EditorSearcher.SearchOptions(
+                            EditorSearcher.SearchOptions.TYPE_REGULAR_EXPRESSION, isIgnoringCase
+                        )
+                    )
+                }
+            }
+            updateSearchCount()
+            onFound()
+        }
+    }
+
+    /** Selects match [index] and brings it into view; for an empty one, puts the cursor there. */
+    private fun selectRegexMatch(matches: EditorRegexSearch.Matches, index: Int) {
+        val indexer = editor.text.indexer
+        val start = indexer.getCharPosition(matches.start(index))
+        val startLine = start.line
+        val startColumn = start.column
+        if (matches.start(index) == matches.end(index)) {
+            selectAndReveal(startLine, startColumn)
+        } else {
+            val end = indexer.getCharPosition(matches.end(index))
+            editor.setSelectionRegion(startLine, startColumn, end.line, end.column)
+        }
+        updateSearchCount()
+    }
+
+    private fun goToRegexMatch(isNext: Boolean) {
+        val result = currentRegexResult
+        if (result == null) {
+            // Still looking, or the text has just changed.
+            if (regexJob?.isActive == true) startRegexSearch { goToRegexMatch(isNext) }
+            else showToast(getString(R.string.text_editor_no_text_found))
+            return
+        }
+        val matches = result.matches
+        val cursor = editor.cursor
+        val index = if (isNext) matches.next(cursor.left, cursor.right) else matches.previous(cursor.left, cursor.right)
+        if (index < 0) {
+            showToast(getString(R.string.text_editor_no_text_found))
+        } else {
+            selectRegexMatch(matches, index)
+        }
+    }
+
+    private fun replaceRegexMatch(replacement: String) {
+        if (!editor.isEditable) return
+        val result = currentRegexResult
+        if (result == null || result.matches.size == 0) {
+            goToRegexMatch(isNext = true)
+            return
+        }
+        val cursor = editor.cursor
+        val index = result.matches.indexOf(cursor.left, cursor.right)
+        if (index < 0) {
+            goToRegexMatch(isNext = true)
+            return
+        }
+        val content = editor.text
+        val start = result.matches.start(index)
+        val end = result.matches.end(index)
+        val text = try {
+            EditorRegexSearch.replacementAt(result.pattern, content.toString(), start, end, replacement)
+        } catch (e: Throwable) {
+            null
+        } ?: return
+        replaceRange(start, end, text)
+        moveCursorToOffset(start + text.length)
+        startRegexSearch {
+            val matches = regexResult?.matches ?: return@startRegexSearch
+            val next = matches.nextAfterReplacing(editor.cursor.right)
+            if (next >= 0) selectRegexMatch(matches, next)
+        }
+    }
+
+    private fun replaceAllRegexMatches(replacement: String) {
+        val pattern = compileSearchRegex()
+        if (pattern == null) {
+            showToast(getString(R.string.text_editor_no_text_found))
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (true) {
+                // A long text cannot be changed while it is being laid out.
+                while (!editor.isEditable) {
+                    if (isReadOnly) return@launch
+                    delay(REGEX_SEARCH_DELAY_MS)
+                }
+                val content = editor.text
+                val version = content.documentVersion
+                var hasFailed = false
+                val replaced = withContext(Dispatchers.Default) {
+                    try {
+                        EditorRegexSearch.replaceAll(pattern, content.toString(), replacement) { ensureActive() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        hasFailed = true
+                        null
+                    }
+                }
+                if (isReadOnly) return@launch
+                // Typed meanwhile: the places are not those any more.
+                if (editor.text !== content || content.documentVersion != version) continue
+                if (replaced == null) {
+                    showToast(
+                        getString(
+                            if (hasFailed) R.string.om_editor_regex_too_complex
+                            else R.string.text_editor_no_text_found
+                        )
+                    )
+                    return@launch
+                }
+                val cursor = editor.cursor.left
+                replaceRange(replaced.start, replaced.end, replaced.text)
+                moveCursorToOffset(cursor)
+                showToast(getString(R.string.text_editor_replaced_count, replaced.count))
+                return@launch
+            }
+        }
+    }
+
+    /** One edit, so a single undo brings the text back. */
+    private fun replaceRange(start: Int, end: Int, text: String) {
+        val content = editor.text
+        content.beginBatchEdit()
+        try {
+            if (start < end) {
+                content.replace(start, end, text)
+            } else if (text.isNotEmpty()) {
+                val position = content.indexer.getCharPosition(start)
+                content.insert(position.line, position.column, text)
+            }
+        } finally {
+            content.endBatchEdit()
+        }
+    }
+
+    private val searchPresets by lazy { EditorSearchPresetsStore.from(requireContext()) }
+
+    /** When it is used, not on each letter typed. */
+    private fun rememberSearch(withReplacement: Boolean = false) {
+        if (suppressSearchPersistence) return
+        searchPresets.recordSearch(binding.searchEdit.text.toString(), isSearchRegex)
+        if (withReplacement) searchPresets.recordReplacement(binding.replaceEdit.text.toString())
+    }
+
+    private fun showSearchPresets(isReplacement: Boolean) {
+        val field = if (isReplacement) binding.replaceEdit else binding.searchEdit
+        val dialog = EditorSearchPresetsDialog(
+            requireContext(), searchPresets, isReplacement,
+            expression = field.text.toString(), isRegex = isSearchRegex
+        ) { text, isRegex ->
+            // A favorite is searched for the way it was saved; as a replacement it is just text.
+            if (!isReplacement && isRegex != isSearchRegex) {
+                isSearchRegex = isRegex
+                TextEditorSettings.setSearchRegex(requireContext(), isRegex)
+                updateSearchOptionButtons()
+            }
+            field.setText(text)
+            field.setSelection(field.text.length)
+            field.requestFocus()
+        }.show()
+        dialog.bindToLifecycle(viewLifecycleOwner)
     }
 
     private fun updateSearchCount() {
         if (!this::binding.isInitialized || binding.searchPanel.visibility != View.VISIBLE) return
         if (binding.searchEdit.text.isNullOrEmpty()) {
             binding.searchCountText.isVisible = false
+            return
+        }
+        if (isSearchRegex) {
+            // Null while it looks: the last count stays until the new one is known.
+            val matches = currentRegexResult?.matches ?: return
+            if (matches.size == 0) {
+                showNoMatches()
+                return
+            }
+            val index = matches.indexOf(editor.cursor.left, editor.cursor.right)
+            val total = if (matches.isTruncated) "${matches.size}+" else "${matches.size}"
+            binding.searchCountText.text = "${(index + 1).coerceAtLeast(1)}/$total"
+            binding.searchCountText.isVisible = true
             return
         }
         val searcher = editor.searcher
@@ -1481,6 +1752,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     }
 
     private fun nextSearchMatch() {
+        rememberSearch()
+        if (isSearchRegex) {
+            goToRegexMatch(isNext = true)
+            return
+        }
         val searcher = editor.searcher
         if (!searcher.hasQuery() || searcher.matchedPositionCount <= 0) {
             showToast(getString(R.string.text_editor_no_text_found))
@@ -1491,6 +1767,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     }
 
     private fun prevSearchMatch() {
+        rememberSearch()
+        if (isSearchRegex) {
+            goToRegexMatch(isNext = false)
+            return
+        }
         val searcher = editor.searcher
         if (!searcher.hasQuery() || searcher.matchedPositionCount <= 0) {
             showToast(getString(R.string.text_editor_no_text_found))
@@ -1502,6 +1783,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun replaceCurrentMatch() {
         if (isReadOnly) return
+        rememberSearch(withReplacement = true)
+        if (isSearchRegex) {
+            replaceRegexMatch(binding.replaceEdit.text.toString())
+            return
+        }
         val searcher = editor.searcher
         if (!searcher.hasQuery() || searcher.matchedPositionCount <= 0) {
             showToast(getString(R.string.text_editor_no_text_found))
@@ -1518,6 +1804,11 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
 
     private fun replaceAllMatches() {
         if (isReadOnly) return
+        rememberSearch(withReplacement = true)
+        if (isSearchRegex) {
+            replaceAllRegexMatches(binding.replaceEdit.text.toString())
+            return
+        }
         val searcher = editor.searcher
         if (!searcher.hasQuery()) {
             showToast(getString(R.string.text_editor_no_text_found))
@@ -2315,13 +2606,16 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                     if (editor.isBasicDisplayMode != basicDisplay) editor.isBasicDisplayMode = basicDisplay
                     editor.isBlockLineEnabled =
                         !PerformanceModeManager.isEnabled && !huge && newText.length <= 1_000_000
-                    if (huge != hasHugeLine) {
+                    val veryLarge = newText.length > VERY_LARGE_TEXT_CHARS
+                    if (huge != hasHugeLine || veryLarge != isVeryLargeText) {
                         hasHugeLine = huge
+                        isVeryLargeText = veryLarge
                         applyLanguage()
                     }
                     // Word wrap of a huge line is laid out in the background (3.6.0); only a huge
-                    // line in text too big to open in parts (inside an archive, over SAF) skips it.
-                    val effectiveWrap = if (longest > AUTO_DISABLE_WRAP_LINE_CHARS &&
+                    // line in text too big to open in parts (inside an archive, over SAF) skips it,
+                    // and a text so large that the layout alone would take the memory it needs.
+                    val effectiveWrap = if (veryLarge || longest > AUTO_DISABLE_WRAP_LINE_CHARS &&
                         newText.length > TextEditorViewModel.AUTO_PAGE_THRESHOLD
                     ) {
                         if (isWordWrap && this::menuBinding.isInitialized) {
@@ -3349,6 +3643,10 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         const val HUGE_LINE_CHARS = FastSyntaxScanner.HUGE_LINE_CHARS
         // Single lines longer than this skip word wrap when the text is over AUTO_PAGE_THRESHOLD.
         const val AUTO_DISABLE_WRAP_LINE_CHARS = 64_000
+        // A text open whole over this is shown plain. A file opened in parts never gets here.
+        const val VERY_LARGE_TEXT_CHARS = 10 * 1024 * 1024
+        // How long typing must stop before a regular expression is searched for again.
+        private const val REGEX_SEARCH_DELAY_MS = 200L
 
         // Items shown on the toolbar itself keep the toolbar's icon color.
         val TOOLBAR_ITEMS = setOf(

@@ -287,9 +287,9 @@ class OmExtensionIndexTest {
         assertEquals("zh-CN", languages.resolve("zh", null))
         assertEquals("pt", languages.resolve(null, "pt-BR"))
         // A plugin made for another language offers it too; other plugins do not inherit it.
-        assertEquals(languages.CODES + "it", languages.optionsFor("it"))
-        assertEquals("it", languages.resolve(null, "it"))
-        assertEquals("es", languages.resolve("it", "es"))
+        assertEquals(languages.CODES + "sv", languages.optionsFor("sv"))
+        assertEquals("sv", languages.resolve(null, "sv"))
+        assertEquals("es", languages.resolve("sv", "es"))
         assertEquals(languages.CODES, languages.optionsFor("zh-cn"))
         assertEquals("Español", languages.displayName("es"))
     }

@@ -97,7 +97,7 @@ class TextFilePagesTest {
         for (i in index + 1 until shifted.size) {
             assertEquals('\n'.code.toByte(), after[(shifted[i] - 1).toInt()])
         }
-        // Same length: written in place.
+        // Same length.
         val same = ByteArray((shifted[index + 1] - shifted[index]).toInt()) { 'z'.code.toByte() }
         TextFilePages.splice(file, shifted[index], shifted[index + 1], same)
         assertEquals(after.size.toLong(), file.length())

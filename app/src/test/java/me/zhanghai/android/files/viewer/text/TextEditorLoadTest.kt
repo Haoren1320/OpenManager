@@ -80,7 +80,7 @@ class TextEditorLoadTest {
         for (name in listOf(
             "isPartial", "page", "partStarts", "partStartsKey", "requestedPart", "requestedOffset",
             "requestedLine", "lineInPart", "placeInText", "longLineKey", "longLineFound",
-            "partChoice", "canOpenInParts"
+            "partChoice", "canOpenInParts", "largeCopy", "largeCopyKey", "isLargeCopyUnsaved", "pageCharset"
         )) {
             val at = Regex("\n    (private )?va[lr] $name\\b").find(source)?.range?.first ?: -1
             assertTrue("$name must be declared before the init block", at in 0 until init)
