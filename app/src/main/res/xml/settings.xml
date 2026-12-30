@@ -377,6 +377,31 @@
             app:iconSpaceReserved="true" />
 
         <SwitchPreferenceCompat
+            android:key="@string/pref_key_external_intent_new_task"
+            android:title="@string/settings_external_new_task_title"
+            android:summary="@string/settings_external_new_task_summary"
+            android:defaultValue="@bool/pref_default_value_external_intent_new_task"
+            app:iconSpaceReserved="true" />
+
+        <me.zhanghai.android.files.settings.IconMenuPreference
+            android:key="@string/pref_key_file_swipe_left_to_right"
+            android:title="@string/settings_swipe_right_title"
+            android:defaultValue="@string/pref_default_value_file_swipe_left_to_right"
+            android:entries="@array/om_swipe_action_entries"
+            android:entryValues="@array/om_swipe_action_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="true" />
+
+        <me.zhanghai.android.files.settings.IconMenuPreference
+            android:key="@string/pref_key_file_swipe_right_to_left"
+            android:title="@string/settings_swipe_left_title"
+            android:defaultValue="@string/pref_default_value_file_swipe_right_to_left"
+            android:entries="@array/om_swipe_action_entries"
+            android:entryValues="@array/om_swipe_action_values"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="true" />
+
+        <SwitchPreferenceCompat
             android:key="@string/pref_key_generate_backup_file"
             android:title="@string/settings_generate_backup_file_title"
             android:summary="@string/settings_generate_backup_file_summary"

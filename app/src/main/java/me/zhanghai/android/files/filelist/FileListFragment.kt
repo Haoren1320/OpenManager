@@ -31,9 +31,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
@@ -728,7 +726,9 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         adapter = FileListAdapter(this)
         // Select by swiping across a file's icon (a tap on it opens the file).
         binding.recyclerView.addOnItemTouchListener(
-            IconSwipeSelectHelper { if (::adapter.isInitialized) adapter else null }
+            IconSwipeSelectHelper(selects = { dx -> rowSwipeActions().iconSelects(dx) }) {
+                if (::adapter.isInitialized) adapter else null
+            }
         )
         adapter.palette = OpenManagerPalette.from(requireContext())
         adapter.initDateTimeOptions(
@@ -802,112 +802,30 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 )
             }
         })
-        val swipeSelectionCallback = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.RIGHT) {
-            private val backgroundPaint = Paint().apply {
-                color = Color.parseColor("#1565C0")
-                isAntiAlias = true
-            }
-            private var triggeredInCurrentSwipe = false
-            private var swipingPosition = RecyclerView.NO_POSITION
+        FileSwipeCallback(object : FileSwipeCallback.Host {
+            override val palette: OpenManagerPalette
+                get() = adapter.palette ?: OpenManagerPalette.from(requireContext())
 
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean = false
-
-            override fun getSwipeDirs(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder
-            ): Int {
-                val position = viewHolder.bindingAdapterPosition
-                if (position == RecyclerView.NO_POSITION) return 0
-                val file = adapter.getItemOrNull(position) ?: return 0
-                if (file.isParentDirectoryItem || !adapter.isFileSelectable(file)) {
-                    return 0
+            override fun swipeActionsAt(position: Int): FileSwipeActions {
+                val file = adapter.getItemOrNull(position)
+                return if (file == null || file.isParentDirectoryItem || !adapter.isFileSelectable(file)) {
+                    FileSwipeActions(FileSwipeAction.NONE, FileSwipeAction.NONE)
+                } else {
+                    rowSwipeActions()
                 }
-                // One panel at a time: a swipe on the row goes to the other panel; the icon selects.
-                if (Settings.SINGLE_PANEL.valueCompat) return 0
-                return ItemTouchHelper.RIGHT
             }
 
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                val position = viewHolder.bindingAdapterPosition
-                if (position != RecyclerView.NO_POSITION) {
-                    if (!triggeredInCurrentSwipe || swipingPosition != position) {
-                        handleSwipeToSelect(position)
-                    } else {
-                        adapter.notifyItemChanged(position)
-                    }
-                }
-                triggeredInCurrentSwipe = false
-                swipingPosition = RecyclerView.NO_POSITION
+            override fun isGalleryTile(viewHolder: RecyclerView.ViewHolder): Boolean =
+                adapter.isGalleryTile(viewHolder)
+
+            override fun onSwipeSelect(position: Int) = handleSwipeToSelect(position)
+
+            override fun onSwipeAction(action: FileSwipeAction, position: Int) {
+                val file = adapter.getItemOrNull(position) ?: return
+                // Not in the middle of the touch that ItemTouchHelper is still handling.
+                view?.post { performSwipeAction(action, file) }
             }
-
-            // Never let ItemTouchHelper "complete" the swipe: selection is triggered in onChildDraw
-            // once the drag passes triggerDxPx, and the row always springs back to its normal
-            // position (showing the blue selected state) instead of staying shifted/stuck.
-            override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = Float.MAX_VALUE
-
-            override fun getSwipeEscapeVelocity(defaultValue: Float): Float = Float.MAX_VALUE
-
-            override fun getSwipeVelocityThreshold(defaultValue: Float): Float = 0f
-
-            override fun onChildDraw(
-                c: Canvas,
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                dX: Float,
-                dY: Float,
-                actionState: Int,
-                isCurrentlyActive: Boolean
-            ) {
-                val density = recyclerView.resources.displayMetrics.density
-                // Gallery tiles fill the screen and a slanted scroll can start a swipe on one:
-                // there it takes a longer, deliberate swipe to select.
-                val triggerDxPx = (if (adapter.isGalleryTile(viewHolder)) 56f else 22f) * density
-                val maxDx = 32f * density
-                val position = viewHolder.bindingAdapterPosition
-
-                if (isCurrentlyActive && position != RecyclerView.NO_POSITION) {
-                    if (swipingPosition != position) {
-                        swipingPosition = position
-                        triggeredInCurrentSwipe = false
-                    }
-                    if (!triggeredInCurrentSwipe && dX >= triggerDxPx) {
-                        triggeredInCurrentSwipe = true
-                        handleSwipeToSelect(position)
-                    }
-                } else if (!isCurrentlyActive && dX <= 0f) {
-                    triggeredInCurrentSwipe = false
-                    swipingPosition = RecyclerView.NO_POSITION
-                }
-
-                val clampedDx = dX.coerceIn(0f, maxDx)
-                if (clampedDx > 0f) {
-                    val itemView = viewHolder.itemView
-                    c.drawRect(
-                        itemView.left.toFloat(),
-                        itemView.top.toFloat(),
-                        itemView.left + clampedDx,
-                        itemView.bottom.toFloat(),
-                        backgroundPaint
-                    )
-                }
-                super.onChildDraw(c, recyclerView, viewHolder, clampedDx, dY, actionState, isCurrentlyActive)
-            }
-
-            override fun clearView(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder
-            ) {
-                super.clearView(recyclerView, viewHolder)
-                viewHolder.itemView.translationX = 0f
-                triggeredInCurrentSwipe = false
-                swipingPosition = RecyclerView.NO_POSITION
-            }
-        }
-        ItemTouchHelper(swipeSelectionCallback).attachToRecyclerView(binding.recyclerView)
+        }).attachTo(binding.recyclerView)
         val fastScroller = ThemedFastScroller.create(binding.recyclerView)
         binding.recyclerView.setOnApplyWindowInsetsListener(
             ScrollingViewOnApplyWindowInsetsListener(binding.recyclerView, fastScroller)
@@ -2886,7 +2804,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (this::binding.isInitialized) binding.recyclerView.requestFocus()
     }
 
-    fun confirmDeleteFiles(files: FileItemSet) {
+    /** [alwaysAsk] shows the confirmation even if the user turned it off in the settings. */
+    fun confirmDeleteFiles(files: FileItemSet, alwaysAsk: Boolean = false) {
         if (DeadManProtectionManager.isDfrootProtectionActive(requireContext())) {
             val protectedFile = files.firstOrNull { DeadManProtectionManager.isProtectedFromModification(it.path) }
             if (protectedFile != null) {
@@ -2894,11 +2813,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 return
             }
         }
-        proceedConfirmDeleteFiles(files)
+        proceedConfirmDeleteFiles(files, alwaysAsk)
     }
 
-    private fun proceedConfirmDeleteFiles(files: FileItemSet) {
-        if (!Settings.SHOW_DELETION_WARNING.valueCompat) {
+    private fun proceedConfirmDeleteFiles(files: FileItemSet, alwaysAsk: Boolean) {
+        if (!alwaysAsk && !Settings.SHOW_DELETION_WARNING.valueCompat) {
             deleteFiles(files)
         } else {
             ConfirmDeleteFilesDialogFragment.show(files, this)
@@ -3289,6 +3208,51 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val holder = list.getChildViewHolder(child) as? FileListAdapter.ViewHolder ?: return true
         val icon = holder.iconLayout
         return !(icon.isShown && icon.getGlobalVisibleRect(touchRect) && touchRect.contains(x, y))
+    }
+
+    /** What swiping a row does now (issue #40), read every time so that a new choice applies at once. */
+    private fun rowSwipeActions(): FileSwipeActions = FileSwipeActions.fromSettings().effective(
+        singlePanel = Settings.SINGLE_PANEL.valueCompat, picking = viewModel.pickOptions != null
+    )
+
+    /** Whether rows have an action of their own for a swipe of [dx], instead of the other panel. */
+    fun rowTakesSwipe(dx: Float): Boolean = rowSwipeActions().takes(dx)
+
+    /** Whether the touch at screen ([rawX], [rawY]) is on a row that can be swiped. */
+    fun isSwipeRowAt(rawX: Float, rawY: Float): Boolean {
+        if (!this::binding.isInitialized || !this::adapter.isInitialized) return false
+        val list = binding.recyclerView
+        val location = IntArray(2)
+        list.getLocationOnScreen(location)
+        val child = list.findChildViewUnder(rawX - location[0], rawY - location[1]) ?: return false
+        val file = adapter.getItemOrNull(list.getChildAdapterPosition(child)) ?: return false
+        return !file.isParentDirectoryItem && adapter.isFileSelectable(file)
+    }
+
+    private fun performSwipeAction(action: FileSwipeAction, file: FileItem) {
+        if (!isAdded || view == null || childFragmentManager.isStateSaved) return
+        confirmPanelFocus()
+        when (action) {
+            FileSwipeAction.DELETE -> deleteBySwipe(file)
+            FileSwipeAction.COPY_TO_OTHER_PANEL -> copyFileToOppositePanel(file)
+            FileSwipeAction.MOVE_TO_OTHER_PANEL -> moveFileToOppositePanel(file)
+            FileSwipeAction.SHARE -> shareFile(file)
+            FileSwipeAction.BOOKMARK -> addBookmark(file)
+            FileSwipeAction.MENU -> showMtMenu(file)
+            FileSwipeAction.PROPERTIES -> showPropertiesDialog(file)
+            // Selecting happens during the swipe, see handleSwipeToSelect().
+            FileSwipeAction.SELECT, FileSwipeAction.NONE -> Unit
+        }
+    }
+
+    /** Always asks first: a swipe is too easy to make by accident. */
+    private fun deleteBySwipe(file: FileItem) {
+        when {
+            file.path.toString().startsWith("/dev/") -> showToast(R.string.om_sec_cannot_delete_partitions)
+            !canWriteTo(currentPath) && !isEditableArchivePath(currentPath) ->
+                showToast(R.string.om_err_perm_denied_dir_ro)
+            else -> confirmDeleteFiles(fileItemSetOf(file), alwaysAsk = true)
+        }
     }
 
     override fun selectFile(file: FileItem, selected: Boolean) {

@@ -31,6 +31,7 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceScreen
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.filelist.FileSwipeAction
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import java.util.concurrent.ConcurrentHashMap
 
@@ -241,6 +242,9 @@ object SettingsIconHelper {
             "key_generate_backup_file" -> IconSpec(R.drawable.copy_icon_white_24dp, COLOR_BLUE)
             "key_preserve_file_time" -> IconSpec(R.drawable.alarm_icon_white_24dp, COLOR_TEAL)
             "key_open_files_externally" -> IconSpec(R.drawable.ic_apps_white_24dp, COLOR_VIOLET)
+            "key_external_intent_new_task" -> IconSpec(R.drawable.ic_view_mode_24dp, COLOR_CYAN)
+            "key_file_swipe_left_to_right" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_BLUE)
+            "key_file_swipe_right_to_left" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_PINK)
             "key_enable_input_box_favorites" -> IconSpec(R.drawable.bookmark_icon_white_24dp, COLOR_AMBER)
             "key_sort_file_menu" -> IconSpec(R.drawable.sort_icon_control_normal_24dp, COLOR_INDIGO)
             "key_native_extract" -> IconSpec(R.drawable.extract_icon_white_24dp, COLOR_ORANGE)
@@ -351,6 +355,28 @@ object SettingsIconHelper {
                     subtitle = context.getString(R.string.settings_contrast_opt_2_desc)
                 )
             )
+            // In the order of om_swipe_action_values.
+            "key_file_swipe_left_to_right", "key_file_swipe_right_to_left" -> FileSwipeAction.entries.map {
+                ChoiceOptionSpec(
+                    iconRes = it.iconRes,
+                    color = when (it) {
+                        FileSwipeAction.NONE -> COLOR_SLATE
+                        FileSwipeAction.SELECT -> COLOR_BLUE
+                        FileSwipeAction.DELETE -> COLOR_RED
+                        FileSwipeAction.COPY_TO_OTHER_PANEL -> COLOR_EMERALD
+                        FileSwipeAction.MOVE_TO_OTHER_PANEL -> COLOR_AMBER
+                        FileSwipeAction.SHARE -> COLOR_CYAN
+                        FileSwipeAction.BOOKMARK -> COLOR_PINK
+                        FileSwipeAction.MENU -> COLOR_INDIGO
+                        FileSwipeAction.PROPERTIES -> COLOR_TEAL
+                    },
+                    subtitle = when (it) {
+                        FileSwipeAction.SELECT -> context.getString(R.string.om_swipe_action_select_desc)
+                        FileSwipeAction.DELETE -> context.getString(R.string.om_swipe_action_delete_desc)
+                        else -> null
+                    }
+                )
+            }
             "key_file_list_size" -> listOf(
                 ChoiceOptionSpec(
                     iconRes = R.drawable.ic_format_size_24dp,

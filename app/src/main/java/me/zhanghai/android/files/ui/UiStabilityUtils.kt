@@ -19,7 +19,6 @@ import androidx.annotation.ColorInt
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -190,9 +189,7 @@ fun View.applyEdgeToEdgeInsets(
     val baseTop = paddingTop
     val baseRight = paddingRight
     val baseBottom = paddingBottom
-    val typeMask = WindowInsetsCompat.Type.systemBars() or
-        WindowInsetsCompat.Type.displayCutout() or
-        (if (includeIme) WindowInsetsCompat.Type.ime() else 0)
+    val typeMask = WindowTopInset.edgeToEdgeTypes(includeIme)
     ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
         val bars = insets.getInsets(typeMask)
         view.setPadding(

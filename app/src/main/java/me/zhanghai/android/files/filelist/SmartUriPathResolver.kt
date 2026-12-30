@@ -24,6 +24,7 @@ import java8.nio.file.Paths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
@@ -184,7 +185,8 @@ object SmartUriPathResolver {
 
     suspend fun openTargetLocationInExplorer(
         activity: Activity,
-        target: ResolvedIncomingTarget
+        target: ResolvedIncomingTarget,
+        fromOtherApp: Boolean = activity.isOpenedFromOtherApp
     ): Boolean {
         val (browsablePath, wasStaged) = ensureBrowsableFilePath(activity, target)
         withContext(Dispatchers.Main) {
@@ -197,7 +199,11 @@ object SmartUriPathResolver {
                     Toast.LENGTH_LONG
                 ).show()
             }
-            activity.startActivitySafe(FileListActivity.createLocateFileIntent(activity, browsablePath))
+            activity.startActivitySafe(
+                ExternalOpenTask.prepareExplorerIntent(
+                    FileListActivity.createLocateFileIntent(activity, browsablePath), fromOtherApp
+                )
+            )
         }
         return true
     }
@@ -215,7 +221,10 @@ object SmartUriPathResolver {
                 withContext(Dispatchers.Main) {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         activity.startActivitySafe(
-                            FileListActivity.createLocateFileIntent(activity, currentPath)
+                            ExternalOpenTask.prepareExplorerIntent(
+                                FileListActivity.createLocateFileIntent(activity, currentPath),
+                                activity.isOpenedFromOtherApp
+                            )
                         )
                     }
                 }
@@ -225,6 +234,9 @@ object SmartUriPathResolver {
         val target = inspect(activity, intent) ?: return false
         return openTargetLocationInExplorer(activity, target)
     }
+
+    private val Activity.isOpenedFromOtherApp: Boolean
+        get() = (this as? AppActivity)?.openedFromOtherApp == true
 
     private fun extractIncomingUri(intent: Intent): Uri? {
         intent.data?.let { return it }
