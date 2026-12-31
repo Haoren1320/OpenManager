@@ -97,7 +97,7 @@ import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredExcepti
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.common.isWritable
 import me.zhanghai.android.files.provider.linux.LinuxPath
-import me.zhanghai.android.files.viewer.audio.AudioPlayerDialogFragment
+import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
 import me.zhanghai.android.files.viewer.binary.ArscInfoDialogFragment
 import me.zhanghai.android.files.viewer.binary.DexInfoDialogFragment
 import me.zhanghai.android.files.viewer.classfile.ClassFileActions
@@ -3584,7 +3584,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return
         }
         if (file.mimeType.isAudio) {
-            AudioPlayerDialogFragment.show(file.path, childFragmentManager)
+            AudioPlayerActivity.start(requireContext(), file.path)
             return
         }
         if (file.mimeType.isVideo ||

@@ -190,6 +190,9 @@
                 tools:ignore="RtlHardcoded" />
         </FrameLayout>
 
+        <!-- The song playing, only while there is one. -->
+        <include layout="@layout/music_bar" />
+
         <!-- 3. MT-Style Bottom Bar -->
         <LinearLayout
             android:id="@+id/bottomBar"

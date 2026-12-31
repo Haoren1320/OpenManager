@@ -113,6 +113,7 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.valueCompat
+import me.zhanghai.android.files.viewer.audio.MusicBar
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 
 open class FileListActivity : AppActivity() {
@@ -148,6 +149,8 @@ open class FileListActivity : AppActivity() {
     private lateinit var bottomBarNormal: LinearLayout
     private lateinit var bottomBarSelection: LinearLayout
 
+    /** The song playing, over the bottom bar. */
+    private val musicBar by lazy { MusicBar(this, findViewById(R.id.musicBar)) }
     private lateinit var btnBottomBack: ImageButton
     private lateinit var btnBottomForward: ImageButton
     private lateinit var btnBottomAdd: ImageButton
@@ -3641,6 +3644,7 @@ open class FileListActivity : AppActivity() {
         syncPanelColors(palette)
 
         findViewById<View>(R.id.bottomBar)?.setBackgroundColor(palette.bottomBarBg)
+        musicBar.applyPalette(palette)
         listOf(
             btnBottomBack, btnBottomForward, btnBottomAdd, btnBottomSwap, btnBottomHome,
             btnSelectionClose, btnSelectAll, btnCopyOpposite, btnMoveOpposite, btnDeleteSelection, btnMoreSelection

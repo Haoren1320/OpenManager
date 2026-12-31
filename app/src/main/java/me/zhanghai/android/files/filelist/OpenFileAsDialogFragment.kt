@@ -35,7 +35,7 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.withChooser
-import me.zhanghai.android.files.viewer.audio.AudioPlayerDialogFragment
+import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
 import me.zhanghai.android.files.viewer.binary.ArscInfoDialogFragment
 import me.zhanghai.android.files.viewer.binary.DexInfoDialogFragment
 import me.zhanghai.android.files.viewer.dex.DexActionDialogFragment
@@ -256,7 +256,7 @@ class OpenFileAsDialogFragment : AppCompatDialogFragment() {
 
             // 5. Music Player
             ToolItem("music_player", R.string.open_as_music_player, R.drawable.ic_open_as_music) {
-                AudioPlayerDialogFragment.show(path, parentFragmentManager)
+                AudioPlayerActivity.start(requireContext(), path)
                 dismissOrFinishActivity()
             },
 

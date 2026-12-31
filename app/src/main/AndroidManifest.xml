@@ -815,8 +815,9 @@
         <activity
             android:name="me.zhanghai.android.files.viewer.audio.AudioPlayerActivity"
             android:exported="true"
-            android:label="Reproductor de audio"
-            android:theme="@style/Theme.MaterialFiles.Translucent" />
+            android:label="@string/om_audio_player"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.MaterialFiles" />
 
         <activity
             android:name="me.zhanghai.android.files.webaccess.WebAccessActivity"
