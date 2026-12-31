@@ -87,6 +87,11 @@ import me.zhanghai.android.files.settings.PerformanceModeManager
 import me.zhanghai.android.files.navigation.DrawerItems
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.settings.SettingsActivity
+import me.zhanghai.android.files.terminal.remote.ConnectionsActivity
+import me.zhanghai.android.files.terminal.remote.RemoteFilesOpener
+import me.zhanghai.android.files.terminal.remote.RemoteProfile
+import me.zhanghai.android.files.terminal.remote.RemoteProfileEditActivity
+import me.zhanghai.android.files.terminal.remote.RemoteProfileStore
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.compat.getDescriptionCompat
 import me.zhanghai.android.files.compat.isPrimaryCompat
@@ -113,6 +118,7 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
+import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.valueCompat
 import me.zhanghai.android.files.viewer.audio.MusicBar
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
@@ -555,6 +561,7 @@ open class FileListActivity : AppActivity() {
         refreshRootStatusOnResume()
         updateDrawerStats()
         updateDrawerPluginTools()
+        if (RemoteProfileStore.quickAccess(this) != shownQuickAccess) refreshCustomStoragesList()
         handleDemoIntent(intent)
         handleApktoolIntent(intent)
     }
@@ -587,6 +594,7 @@ open class FileListActivity : AppActivity() {
             if (status.isRootGranted && !wasGranted) {
                 withContext(Dispatchers.Main) {
                     updateDrawerStats()
+                    updateMainToolbarNavigationIcon()
                     val path = activeFragment.currentPath.toString()
                     if (path == "/" || path.startsWith("/data") || path.startsWith("/system")) {
                         activeFragment.reload()
@@ -2265,9 +2273,60 @@ open class FileListActivity : AppActivity() {
             layoutCustomStorages.addView(itemView)
         }
         if (Settings.SHOW_DUAL_APP_STORAGE.valueCompat) addDualAppStorages(addedPaths)
+        addQuickAccessServers()
         refreshDrawerBookmarks()
         applyDrawerPalette(OpenManagerPalette.from(this))
         logDrawerFit()
+    }
+
+    /** The SSH profiles in the side menu now, to redo them only on a change. */
+    private var shownQuickAccess: List<RemoteProfile> = emptyList()
+
+    private val quickAccessOpener = RemoteFilesOpener(this) { openInActivePanel(it) }
+
+    /**
+     * SSH profiles with "Quick access" (#61): a tap opens their files in the active panel, with the
+     * connection of their terminal if it is open. Showing them connects to nothing.
+     */
+    private fun addQuickAccessServers() {
+        val profiles = RemoteProfileStore.quickAccess(this)
+        shownQuickAccess = profiles
+        for (profile in profiles) {
+            val itemView = layoutInflater.inflate(R.layout.drawer_custom_storage_item, layoutCustomStorages, false)
+            applyAddedRowIcon(itemView, R.drawable.computer_icon_white_24dp)
+            itemView.findViewById<TextView>(R.id.tvStorageTitle).text = profile.displayName
+            itemView.findViewById<ProgressBar>(R.id.progressCustomStorage)?.isVisible = false
+            itemView.findViewById<TextView>(R.id.tvStorageSubtitle).text = profile.endpoint
+            itemView.setOnClickListener {
+                drawerLayout.closeDrawer(GravityCompat.START)
+                RemoteProfileStore.get(this, profile.id)?.let { quickAccessOpener.open(it) }
+            }
+            itemView.setOnLongClickListener { anchor ->
+                showQuickAccessMenu(anchor, profile.id)
+                true
+            }
+            layoutCustomStorages.addView(itemView)
+        }
+    }
+
+    private fun showQuickAccessMenu(anchor: View, profileId: String) {
+        val popup = androidx.appcompat.widget.PopupMenu(this, anchor)
+        popup.menu.add(0, 1, 1, R.string.om_remote_open_ssh_terminal)
+        popup.menu.add(0, 2, 2, R.string.om_remote_profile_edit)
+        popup.menu.add(0, 3, 3, R.string.om_quick_access_remove)
+        popup.setOnMenuItemClickListener { item ->
+            val profile = RemoteProfileStore.get(this, profileId)
+            when (item.itemId) {
+                1 -> profile?.let { ConnectionsActivity.connect(this, it) }
+                2 -> startActivitySafe(RemoteProfileEditActivity.createIntent(this, profileId))
+                3 -> {
+                    RemoteProfileStore.setQuickAccess(this, profileId, false)
+                    refreshCustomStoragesList()
+                }
+            }
+            true
+        }
+        popup.show()
     }
 
     private fun addDualAppStorages(addedPaths: Set<String>) {
