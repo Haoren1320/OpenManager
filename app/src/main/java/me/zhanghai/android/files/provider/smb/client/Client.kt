@@ -409,11 +409,18 @@ object Client {
                                 throw ClientException(e)
                             }
                         } else {
-                            val sourceInputStream = FileByteChannel(sourceFile, false)
-                                .newInputStream()
-                            val targetOutputStream = FileByteChannel(targetFile, false)
-                                .newOutputStream()
-                            sourceInputStream.copyTo(targetOutputStream, intervalMillis, listener)
+                            val sourceChannel = FileByteChannel(
+                                sourceFile, false,
+                                sourceSession.connection.negotiatedProtocol.maxReadSize
+                            )
+                            val targetChannel = FileByteChannel(
+                                targetFile, false,
+                                targetSession.connection.negotiatedProtocol.maxReadSize
+                            )
+                            sourceChannel.newInputStream()
+                                .copyTo(targetChannel.newOutputStream(), intervalMillis, listener)
+                            // Waits for the writes that the server hasn't confirmed yet.
+                            targetChannel.force(true)
                         }
                         successful = true
                     } finally {
