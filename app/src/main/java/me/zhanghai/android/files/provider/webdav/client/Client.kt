@@ -40,7 +40,6 @@ import java.net.UnknownHostException
 import java.time.Instant
 import java.util.Collections
 import java.util.WeakHashMap
-import java.util.concurrent.TimeUnit
 import java8.nio.channels.SeekableByteChannel
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
@@ -115,8 +114,7 @@ object Client {
                     .cookieJar(MemoryCookieJar())
                     .addNetworkInterceptor(authenticatorInterceptor)
                     .authenticator(authenticatorInterceptor)
-                    // It answers to an upload when the cloud drive has the whole file.
-                    .apply { if (isCloud) readTimeout(30, TimeUnit.MINUTES) }
+                    .setTimeouts(isCloud)
                     .apply { if (socks != null) connectThrough(socks) }
                     .build()
                 clients[authority] = client
