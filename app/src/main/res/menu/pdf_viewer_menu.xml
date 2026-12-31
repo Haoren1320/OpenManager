@@ -7,6 +7,13 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
+        android:id="@+id/action_search"
+        android:icon="@drawable/search_icon_white_24dp"
+        android:orderInCategory="5"
+        android:title="@string/docx_menu_search"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_theme"
         android:icon="@drawable/ic_night_mode_24dp"
         android:orderInCategory="10"

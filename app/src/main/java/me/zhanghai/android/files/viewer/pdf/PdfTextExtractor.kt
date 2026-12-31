@@ -7,6 +7,7 @@ package me.zhanghai.android.files.viewer.pdf
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.charset.Charset
 import java.util.zip.Inflater
 
 /**
@@ -53,6 +54,10 @@ object PdfTextExtractor {
     private val XOBJECT_SECTION = SectionKey("/XObject")
     private val KIDS = arrayKey("/Kids")
     private val FORM_MATRIX = arrayKey("/Matrix")
+    private val MEDIA_BOX = arrayKey("/MediaBox")
+    private val CROP_BOX = arrayKey("/CropBox")
+    private val ROTATE = Regex("""/Rotate\s+(-?\d+)\b(?:\s+\d+\s+(R)\b)?""")
+    private val BASE_FONT = Regex("""/BaseFont\s*/([^\s/<>\[\]()]+)""")
     private val SUBTYPE_FORM = Regex("""/Subtype\s*/Form\b""")
 
     /** Where a dictionary gives a sub-dictionary: by reference or in place. */
@@ -74,8 +79,32 @@ object PdfTextExtractor {
     internal data class PageEntry(
         val id: Int,
         val dict: String,
-        val resources: String
+        val resources: String,
+        val geometry: PdfPageGeometry? = null
     )
+
+    /** What a page takes from the nodes over it when it does not say it itself. */
+    private class Inherited(
+        val resources: String = "",
+        val mediaBox: FloatArray? = null,
+        val cropBox: FloatArray? = null,
+        val rotate: Int = 0
+    ) {
+        fun geometry(): PdfPageGeometry? = PdfPageGeometry.of(mediaBox, cropBox, rotate)
+    }
+
+    private fun Inherited.with(dict: String, objects: Map<Int, RawPdfObject>) = Inherited(
+        resolveResourcesDict(dict, resources, objects),
+        arrayValue(dict, MEDIA_BOX, objects)?.let { parseNumbers(it).toFloatArray() } ?: mediaBox,
+        arrayValue(dict, CROP_BOX, objects)?.let { parseNumbers(it).toFloatArray() } ?: cropBox,
+        rotation(dict, objects) ?: rotate
+    )
+
+    private fun rotation(dict: String, objects: Map<Int, RawPdfObject>): Int? {
+        val m = ROTATE.find(dict) ?: return null
+        val number = m.groupValues[1].toIntOrNull() ?: return null
+        return if (m.groupValues[2].isEmpty()) number else objects[number]?.header?.trim()?.toIntOrNull()
+    }
 
     internal class CMap(
         val oneByte: Map<Int, String>,
@@ -93,9 +122,18 @@ object PdfTextExtractor {
         /** False when the widths are a guess: then a short gap between two strings is no space. */
         val measured: Boolean,
         /** A Type0 font whose codes are the characters themselves (UCS-2 and UTF-16 CMaps). */
-        private val unicodeCodes: Boolean = false
+        private val unicodeCodes: Boolean = false,
+        /** A Type0 font whose codes are in an East Asian encoding, of one or two bytes each. */
+        val charset: Charset? = null
     ) {
-        fun width(code: Int): Float = widths[code] ?: defaultWidth
+        /** These codes are characters, and the widths go by glyph number. */
+        private val codesAreCharacters = unicodeCodes || charset != null
+
+        fun width(code: Int): Float {
+            if (!codesAreCharacters) return widths[code] ?: defaultWidth
+            // Adobe's Chinese, Japanese and Korean collections all start with ASCII, from glyph 1.
+            return if (code in 0x20..0x7E) widths[code - 0x1F] ?: GUESSED_WIDTH else defaultWidth
+        }
 
         /** The characters of one code, empty when nothing tells which they are. */
         fun text(code: Int, twoBytes: Boolean): String {
@@ -127,7 +165,9 @@ object PdfTextExtractor {
     class ParsedPdf internal constructor(
         internal val bytes: ByteArray,
         internal val objects: Map<Int, RawPdfObject>,
-        internal val pages: List<PageEntry>
+        internal val pages: List<PageEntry>,
+        /** Its strings and streams are encrypted: there is no text to read here. */
+        val isEncrypted: Boolean = false
     ) {
         /** Each font read once, by its object number: pages share them. */
         internal val fonts = HashMap<Int, PdfFont>()
@@ -170,12 +210,32 @@ object PdfTextExtractor {
             expandObjectStreams(objects, bytes)
             val pages = collectPages(raw, objects)
             if (pages.isEmpty()) return null
-            ParsedPdf(bytes, objects, pages)
+            ParsedPdf(bytes, objects, pages, isEncrypted(raw))
         } catch (_: Throwable) {
             // OutOfMemoryError or a stack overflow on a broken file: no text rather than a crash.
             null
         }
     }
+
+    /**
+     * The text of a page with the place of each character, or null when it cannot be read. It is
+     * not kept: the places of a whole book would take far more memory than its text.
+     */
+    fun extractPlacedText(parsed: ParsedPdf, pageIndex: Int): PdfPageText? {
+        val page = parsed.pages.getOrNull(pageIndex) ?: return null
+        if (parsed.isEncrypted) return null
+        return try {
+            val places = GlyphPlaces()
+            val text = writePage(parsed, page, places)
+            PdfPageText(text, places.build(text.length))
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** How the page is shown, which is needed to place something on it. */
+    fun pageGeometry(parsed: ParsedPdf, pageIndex: Int): PdfPageGeometry? =
+        parsed.pages.getOrNull(pageIndex)?.geometry
 
     fun extractPageText(parsed: ParsedPdf, pageIndex: Int): String {
         if (pageIndex !in parsed.pages.indices) return ""
@@ -188,17 +248,20 @@ object PdfTextExtractor {
         }
     }
 
-    private fun extractParsedPageText(parsed: ParsedPdf, page: PageEntry): String {
+    private fun extractParsedPageText(parsed: ParsedPdf, page: PageEntry): String =
+        normalizeWhitespace(writePage(parsed, page, null))
+
+    private fun writePage(parsed: ParsedPdf, page: PageEntry, places: GlyphPlaces?): String {
         val contentIds = extractContentObjectIds(page.dict, parsed.objects)
         if (contentIds.isEmpty()) return ""
         // A page's content streams are one stream cut in parts: one writer reads them all.
-        val writer = PageTextWriter(parsed)
+        val writer = PageTextWriter(parsed, places)
         for (cid in contentIds) {
             val obj = parsed.objects[cid] ?: continue
             val streamBytes = readStreamBytes(obj, parsed.objects, parsed.bytes) ?: continue
             writer.run(Latin1Text(streamBytes), page.resources, 0)
         }
-        return normalizeWhitespace(writer.text())
+        return writer.text()
     }
 
     private fun parseIndirectObjects(raw: Latin1Text): MutableMap<Int, RawPdfObject> {
@@ -367,6 +430,19 @@ object PdfTextExtractor {
         return null
     }
 
+    /** Whether the file has an `/Encrypt N G R` or `/Encrypt <<...>>`, which goes in its trailer. */
+    private fun isEncrypted(raw: Latin1Text): Boolean {
+        var at = raw.lastIndexOf("/Encrypt", raw.length)
+        while (at >= 0) {
+            var i = at + 8
+            if (rootReferenceAt(raw, i) != null) return true
+            while (i < raw.length && isPdfSpace(raw[i])) i++
+            if (raw.startsWithAt(i, "<<")) return true
+            at = raw.lastIndexOf("/Encrypt", at - 1)
+        }
+        return false
+    }
+
     private fun rootReferenceAt(raw: Latin1Text, start: Int): String? {
         var i = start
         fun skipSpaces(): Boolean {
@@ -496,15 +572,15 @@ object PdfTextExtractor {
             val rootObj = objects[rootId]
             val pagesId = rootObj?.header?.let { Regex("""/Pages\s+(\d+)\s+\d+\s+R""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
             if (pagesId != null) {
-                walkPageTree(pagesId, "", objects, HashSet(), result)
+                walkPageTree(pagesId, Inherited(), objects, HashSet(), result)
             }
         }
 
         if (result.isEmpty()) {
             for (obj in objects.values) {
                 if (TYPE_PAGE.containsMatchIn(obj.header)) {
-                    val res = resolveResourcesDict(obj.header, "", objects)
-                    result.add(PageEntry(obj.id, obj.header, res))
+                    val own = Inherited().with(obj.header, objects)
+                    result.add(PageEntry(obj.id, obj.header, own.resources, own.geometry()))
                 }
             }
         }
@@ -513,7 +589,7 @@ object PdfTextExtractor {
 
     private fun walkPageTree(
         nodeId: Int,
-        inheritedResources: String,
+        inherited: Inherited,
         objects: Map<Int, RawPdfObject>,
         visited: MutableSet<Int>,
         out: MutableList<PageEntry>
@@ -521,16 +597,16 @@ object PdfTextExtractor {
         if (!visited.add(nodeId)) return
         val obj = objects[nodeId] ?: return
         val dict = obj.header
-        val resources = resolveResourcesDict(dict, inheritedResources, objects)
+        val own = inherited.with(dict, objects)
         // In place or, like any other value, as a reference to an array.
         val kids = arrayValue(dict, KIDS, objects)
         if (kids != null || TYPE_PAGES.containsMatchIn(dict)) {
             for (m in REFERENCE.findAll(kids ?: return)) {
                 val kidId = m.groupValues[1].toIntOrNull() ?: continue
-                walkPageTree(kidId, resources, objects, visited, out)
+                walkPageTree(kidId, own, objects, visited, out)
             }
         } else if (dict.contains("/Contents") || TYPE_PAGE.containsMatchIn(dict)) {
-            out.add(PageEntry(nodeId, dict, resources))
+            out.add(PageEntry(nodeId, dict, own.resources, own.geometry()))
         }
     }
 
@@ -652,7 +728,8 @@ object PdfTextExtractor {
                 widths = widths ?: emptyMap(),
                 defaultWidth = if (descendant != null) defaultWidth / 1000f else GUESSED_WIDTH,
                 measured = descendant != null,
-                unicodeCodes = "UCS2" in encoding || "UTF16" in encoding
+                unicodeCodes = "UCS2" in encoding || "UTF16" in encoding,
+                charset = if (cmap == null) eastAsianCharset(encoding) else null
             )
         }
         // Type3 widths are in glyph space, which the font matrix turns into text space.
@@ -665,11 +742,26 @@ object PdfTextExtractor {
         val firstChar = numberAfter(dict, "/FirstChar")?.toInt()
         val widthList = arrayValue(dict, arrayKey("/Widths"), objects)?.let { parseNumbers(it) }
         if (firstChar == null || widthList == null || firstChar !in 0..0xFFFF) {
-            return PdfFont(cmap, false, emptyMap(), GUESSED_WIDTH, false)
+            val baseFont = BASE_FONT.find(dict)?.groupValues?.get(1) ?: ""
+            val standard = PdfStandardFonts.widths(baseFont)
+            return PdfFont(cmap, false, standard ?: emptyMap(), GUESSED_WIDTH, standard != null)
         }
         val widths = HashMap<Int, Float>(widthList.size * 2)
         for ((i, w) in widthList.withIndex().take(256)) widths[firstChar + i] = w * scale
         return PdfFont(cmap, false, widths, GUESSED_WIDTH, true)
+    }
+
+    /** The predefined CMaps of older Chinese, Japanese and Korean documents, whose codes are text. */
+    private fun eastAsianCharset(encoding: String): Charset? {
+        val name = when {
+            encoding.startsWith("GBK") || encoding.startsWith("GB-") || encoding.startsWith("GBpc") -> "GB18030"
+            encoding.startsWith("ETen") || encoding.startsWith("B5") || encoding.startsWith("HKscs") -> "Big5"
+            "RKSJ" in encoding -> "Shift_JIS"
+            encoding.startsWith("KSC") -> "EUC-KR"
+            encoding.startsWith("EUC-") -> "EUC-JP"
+            else -> return null
+        }
+        return runCatching { Charset.forName(name) }.getOrNull()
     }
 
     /** A Type0 font's CIDFont dictionary, from its one-element `/DescendantFonts` array. */
@@ -936,7 +1028,7 @@ object PdfTextExtractor {
      * may move to each glyph on its own, so spaces and line ends cannot be told from the
      * operators; they come from the glyph widths, the text matrix and the CTM.
      */
-    private class PageTextWriter(private val parsed: ParsedPdf) {
+    private class PageTextWriter(private val parsed: ParsedPdf, private val places: GlyphPlaces?) {
         private val out = StringBuilder()
         private var gs = GraphicsState()
         private val saved = ArrayList<GraphicsState>()
@@ -1026,8 +1118,10 @@ object PdfTextExtractor {
             val upX = tm[2] * ctm[0] + tm[3] * ctm[2]
             val upY = tm[2] * ctm[1] + tm[3] * ctm[3]
             val size = kotlin.math.abs(gs.fontSize) * kotlin.math.sqrt(upX * upX + upY * upY)
+            val textStart: Int
             if (text.isNotEmpty()) {
                 place(x, y, size, measured)
+                textStart = out.length
                 if (text.isBlank()) {
                     ensureSpace()
                 } else {
@@ -1038,8 +1132,16 @@ object PdfTextExtractor {
                         }
                     }
                 }
+            } else {
+                textStart = out.length
             }
             if (runStart || text.isNotEmpty()) moved = false
+            if (places != null && out.length > textStart && !text.isBlank()) {
+                // Only the glyph itself: the space between characters is not part of it.
+                val shift = width * gs.fontSize * gs.hScale
+                val up = kotlin.math.abs(gs.fontSize)
+                places.put(textStart, out.length, x, y, x + shift * dirX, y + shift * dirY, up * upX, up * upY)
+            }
             advance((width * gs.fontSize + gs.charSpacing + if (spaceByte) gs.wordSpacing else 0.0) * gs.hScale)
             val len = kotlin.math.sqrt(dirX * dirX + dirY * dirY)
             if (len > 1e-9) {
@@ -1067,6 +1169,21 @@ object PdfTextExtractor {
             }
             var i = 0
             var first = true
+            val charset = font.charset
+            if (charset != null) {
+                while (i < b.size) {
+                    val lead = b[i].toInt() and 0xFF
+                    // Half width kana are one byte in Shift JIS; any other high byte starts a pair.
+                    val pair = lead > 0x80 && lead != 0xFF && i + 1 < b.size &&
+                        !(charset.name() == "Shift_JIS" && lead in 0xA0..0xDF)
+                    val count = if (pair) 2 else 1
+                    val width = if (pair || lead <= 0x7E) font.width(if (pair) 0xFFFF else lead) else GUESSED_WIDTH
+                    glyph(String(b, i, count, charset), width, !pair && lead == 0x20, font.measured, first)
+                    first = false
+                    i += count
+                }
+                return
+            }
             while (i < b.size) {
                 val two = font.twoByteCodes && i + 1 < b.size
                 val code = if (two) {
@@ -1354,6 +1471,43 @@ object PdfTextExtractor {
                     }
                 }
             }
+        }
+    }
+
+    /** Six numbers for each character written, as [PdfPageText] reads them. */
+    private class GlyphPlaces {
+        private var values = FloatArray(6 * 1024)
+        private var filled = 0
+
+        /** The characters from [start] to [end] share one glyph (a ligature): a part for each. */
+        fun put(
+            start: Int, end: Int, x0: Double, y0: Double, x1: Double, y1: Double, upX: Double, upY: Double
+        ) {
+            reach(end)
+            val count = end - start
+            for (k in 0 until count) {
+                val at = (start + k) * 6
+                values[at] = (x0 + (x1 - x0) * k / count).toFloat()
+                values[at + 1] = (y0 + (y1 - y0) * k / count).toFloat()
+                values[at + 2] = (x0 + (x1 - x0) * (k + 1) / count).toFloat()
+                values[at + 3] = (y0 + (y1 - y0) * (k + 1) / count).toFloat()
+                values[at + 4] = upX.toFloat()
+                values[at + 5] = upY.toFloat()
+            }
+        }
+
+        private fun reach(end: Int) {
+            val needed = end * 6
+            if (needed > values.size) values = values.copyOf(maxOf(needed, values.size * 2))
+            if (needed > filled) {
+                values.fill(Float.NaN, filled, needed)
+                filled = needed
+            }
+        }
+
+        fun build(length: Int): FloatArray {
+            reach(length)
+            return values.copyOf(length * 6)
         }
     }
 

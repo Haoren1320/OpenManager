@@ -13,8 +13,10 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.VelocityTracker
 import android.view.animation.DecelerateInterpolator
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The continuous PDF list zooms as a whole (pinch, double tap), like a document and not page by
@@ -105,6 +107,37 @@ class PdfZoomRecyclerView @JvmOverloads constructor(
         } else {
             animator?.cancel()
             applyTransform(1f, 0f, 0f)
+        }
+    }
+
+    /**
+     * Brings into view a place of the item at [position], given in fractions of it, at the current
+     * zoom. Only the upper part of the list counts: the keyboard can be over the rest.
+     */
+    fun showPlace(position: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        stopScroll()
+        animator?.cancel()
+        if (findViewHolderForAdapterPosition(position) == null) {
+            (layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, 0)
+                ?: scrollToPosition(position)
+        }
+        post {
+            val item = findViewHolderForAdapterPosition(position)?.itemView ?: return@post
+            // In the parent's coordinates, as the zoom.
+            fun placeY(fraction: Float) = (item.top + fraction * item.height) * scale + translationY
+            fun placeX(fraction: Float) = (item.left + fraction * item.width) * scale + translationX
+            val from = paddingTop.toFloat()
+            val to = from + (height - from) * 0.55f
+            if (placeY(top) < from || placeY(bottom) > to) {
+                val wanted = from + (to - from) / 3f
+                scrollBy(0, ((placeY(top) - wanted) / scale).roundToInt())
+                // At the ends of the document the list does not go further, but the zoomed page does.
+                translationY = clampTranslation(translationY - (placeY(top) - wanted), height)
+            }
+            if (placeX(left) < 0f || placeX(right) > width) {
+                translationX = clampTranslation(translationX - (placeX((left + right) / 2f) - width / 2f), width)
+            }
+            onZoomSettled?.invoke(scale)
         }
     }
 

@@ -972,4 +972,6 @@
     <string name="om_mem_not_library">Nenhuma biblioteca começa nesse endereço.</string>
     <string name="om_mem_too_big">Essa biblioteca é grande demais: o limite é %1$s.</string>
     <string name="om_mem_no_space">Não há espaço livre suficiente.</string>
+    <string name="om_pdf_search_no_text">Este documento não tem texto para pesquisar: suas páginas são imagens</string>
+    <string name="om_pdf_search_unreadable">O texto deste documento não pode ser lido aqui: ele está protegido ou é grande demais</string>
 </resources>

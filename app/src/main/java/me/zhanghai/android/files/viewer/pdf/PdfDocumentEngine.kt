@@ -13,11 +13,13 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 import java.lang.ref.SoftReference
@@ -39,15 +41,29 @@ class PdfDocumentEngine private constructor(
     @Volatile
     private var resourcesClosed = false
 
+    private val documentPageCount = renderer.pageCount
+
     val pageCount: Int
-        get() = if (isClosed) 0 else renderer.pageCount
+        get() = if (isClosed) 0 else documentPageCount
 
     private val dimensionsCache = mutableMapOf<Int, PageDimension>()
 
     /** The file parsed for its text, kept while memory allows (search and copy go page by page). */
     private var parsedText: SoftReference<PdfTextExtractor.ParsedPdf>? = null
     /** It had no text we can read: do not parse it again for every page. */
+    @Volatile
     private var parsedTextUnavailable = false
+    /** Its text is encrypted for us. */
+    @Volatile
+    private var parsedTextEncrypted = false
+
+    /**
+     * For the parsed text, so that reading a long page does not stop the pages from being drawn.
+     * It is taken before [mutex], never after.
+     */
+    private val textMutex = Mutex()
+    /** The page whose characters were placed last: marking its text asks for it again and again. */
+    private var lastPlaced: Pair<Int, PlacedPage>? = null
 
     init {
         // Read page 0 dimension synchronously to avoid initial jump
@@ -133,32 +149,111 @@ class PdfDocumentEngine private constructor(
         return bitmap
     }
 
-    suspend fun extractPageText(pageIndex: Int): String = mutex.withLock {
-        if (isClosed || pageIndex !in 0 until pageCount) return ""
+    suspend fun extractPageText(pageIndex: Int): String {
         if (Build.VERSION.SDK_INT >= 35) {
-            val platformText = extractWithRendererApi35(pageIndex)
+            val platformText = mutex.withLock {
+                if (isClosed || pageIndex !in 0 until pageCount) return ""
+                extractWithRendererApi35(pageIndex)
+            }
             if (platformText.isNotEmpty()) return platformText
         }
-        val parsed = parsedTextDocument() ?: return ""
-        return PdfTextExtractor.extractPageText(parsed, pageIndex)
+        return textMutex.withLock {
+            if (isClosed || pageIndex !in 0 until pageCount) return ""
+            withContext(Dispatchers.IO) {
+                parsedTextDocument()?.let { PdfTextExtractor.extractPageText(it, pageIndex) } ?: ""
+            }
+        }
     }
 
-    private fun parsedTextDocument(): PdfTextExtractor.ParsedPdf? {
+    /** The text of a page with the place of each character, and how the page is shown. */
+    class PlacedPage(val text: PdfPageText, val geometry: PdfPageGeometry)
+
+    /** Null when the text of the page cannot be read or placed. */
+    suspend fun placedPage(pageIndex: Int): PlacedPage? = textMutex.withLock {
+        if (isClosed || pageIndex !in 0 until pageCount) return null
+        lastPlaced?.let { (index, page) -> if (index == pageIndex) return page }
+        withContext(Dispatchers.IO) {
+            val parsed = parsedTextDocument() ?: return@withContext null
+            // Another count means that a page here is not the same page there.
+            if (parsed.pageCount != pageCount) return@withContext null
+            val geometry = PdfTextExtractor.pageGeometry(parsed, pageIndex) ?: return@withContext null
+            PdfTextExtractor.extractPlacedText(parsed, pageIndex)?.let { PlacedPage(it, geometry) }
+        }?.also { lastPlaced = pageIndex to it }
+    }
+
+    /**
+     * Where [query] is in a page. Android 15 searches [text] itself in the pages whose text is not
+     * read here, such as those of a document protected only against changes.
+     */
+    suspend fun searchPage(
+        pageIndex: Int, text: String, query: PdfTextSearch.Query, limit: Int
+    ): PdfPageMatches {
+        val page = placedPage(pageIndex)
+        if (page != null && page.text.text.isNotBlank()) {
+            val matches = withContext(Dispatchers.Default) {
+                PdfTextSearch.find(page.text.text, query, limit).map { match ->
+                    page.text.quads(match.start, match.end).map { page.geometry.toPage(it) }
+                }
+            }
+            return PdfPageMatches(true, matches)
+        }
+        if (Build.VERSION.SDK_INT < 35) return PdfPageMatches.NO_TEXT
+        return mutex.withLock {
+            if (isClosed || pageIndex !in 0 until pageCount) return PdfPageMatches.NO_TEXT
+            withContext(Dispatchers.IO) { searchWithRendererApi35(pageIndex, text, limit) }
+        }
+    }
+
+    @RequiresApi(35)
+    private fun searchWithRendererApi35(pageIndex: Int, text: String, limit: Int): PdfPageMatches = try {
+        val page = renderer.openPage(pageIndex)
+        try {
+            val width = page.width.toFloat()
+            val height = page.height.toFloat()
+            val matches = page.searchText(text).take(limit).map { match ->
+                match.bounds.map { area ->
+                    val left = area.left / width
+                    val top = area.top / height
+                    val right = area.right / width
+                    val bottom = area.bottom / height
+                    floatArrayOf(left, top, right, top, left, bottom, right, bottom)
+                }
+            }
+            val hasText = matches.isNotEmpty() || page.textContents.any { !it.text.isNullOrBlank() }
+            PdfPageMatches(hasText, matches)
+        } finally {
+            page.close()
+        }
+    } catch (_: Throwable) {
+        PdfPageMatches.NO_TEXT
+    }
+
+    /** False when a document may have text that cannot be read here, rather than having none. */
+    fun isTextReadable(): Boolean =
+        Build.VERSION.SDK_INT >= 35 || !(parsedTextUnavailable || parsedTextEncrypted)
+
+    private suspend fun parsedTextDocument(): PdfTextExtractor.ParsedPdf? {
         parsedText?.get()?.let { return it }
         if (parsedTextUnavailable) return null
         val startNanos = System.nanoTime()
         val parsed = runCatching {
             val file = sourceFile
             if (file != null) {
-                PdfTextExtractor.parse(file)
+                if (fitsInMemory(file.length())) PdfTextExtractor.parse(file) else null
             } else {
-                val size = pfd.statSize
-                if (size in 1..MAX_PFD_TEXT_BYTES) {
-                    readPfdBytesSafely(size.toInt())?.let { PdfTextExtractor.parse(it) }
-                } else {
-                    null
-                }
+                // The renderer's own file: not while it is being closed.
+                mutex.withLock {
+                    val size = if (isClosed) 0L else pfd.statSize
+                    if (size in 1..MAX_PFD_TEXT_BYTES && fitsInMemory(size)) {
+                        readPfdBytesSafely(size.toInt())
+                    } else {
+                        null
+                    }
+                }?.let { PdfTextExtractor.parse(it) }
             }
+        }.onFailure {
+            // A search stopped here says nothing about the document.
+            if (it is CancellationException) throw it
         }.getOrNull()
         if (me.zhanghai.android.files.BuildConfig.DEBUG) {
             val runtime = Runtime.getRuntime()
@@ -171,8 +266,15 @@ class PdfDocumentEngine private constructor(
             parsedTextUnavailable = true
             return null
         }
+        parsedTextEncrypted = parsed.isEncrypted
         parsedText = SoftReference(parsed)
         return parsed
+    }
+
+    /** The whole file is read at once: not if that would leave the app without memory. */
+    private fun fitsInMemory(size: Long): Boolean {
+        val runtime = Runtime.getRuntime()
+        return size < (runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()) * 6 / 10
     }
 
     @RequiresApi(35)

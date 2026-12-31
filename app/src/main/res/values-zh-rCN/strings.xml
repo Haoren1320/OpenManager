@@ -907,4 +907,6 @@
     <string name="om_mem_not_library">没有库从该地址开始。</string>
     <string name="om_mem_too_big">该库过大：上限为 %1$s。</string>
     <string name="om_mem_no_space">可用空间不足。</string>
+    <string name="om_pdf_search_no_text">此文档没有可搜索的文字：其页面都是图片</string>
+    <string name="om_pdf_search_unreadable">无法在此读取该文档的文字：文档受保护或过大</string>
 </resources>

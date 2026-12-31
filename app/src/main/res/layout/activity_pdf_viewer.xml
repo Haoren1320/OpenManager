@@ -51,6 +51,13 @@
             app:titleTextAppearance="@style/TextAppearance.Widget.AppCompat.Toolbar.Title"
             app:subtitleTextAppearance="@style/TextAppearance.Widget.AppCompat.Toolbar.Subtitle"
             app:popupTheme="@style/ThemeOverlay.OpenManager.DarkPopup" />
+
+        <include
+            android:id="@+id/searchBar"
+            layout="@layout/pdf_search_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
     </FrameLayout>
 
     <ProgressBar

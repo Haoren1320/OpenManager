@@ -29,6 +29,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -70,7 +71,7 @@ import me.zhanghai.android.systemuihelper.SystemUiHelper
 import java.io.File
 import java.io.FileOutputStream
 
-class PdfViewerActivity : AppActivity() {
+class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
 
     private lateinit var binding: ActivityPdfViewerBinding
     private lateinit var systemUiHelper: SystemUiHelper
@@ -78,6 +79,13 @@ class PdfViewerActivity : AppActivity() {
     private var pdfEngine: PdfDocumentEngine? = null
     private var adapter: PdfPageAdapter? = null
     private var snapHelper: PagerSnapHelper = PagerSnapHelper()
+
+    private lateinit var search: PdfSearchController
+
+    /** Back closes the search before it leaves the document. */
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = search.close()
+    }
 
     private var currentPath: Path? = null
     private var tempFile: File? = null
@@ -138,6 +146,8 @@ class PdfViewerActivity : AppActivity() {
 
         binding.btnOpenExternal.setOnClickListener { openExternal() }
         setupReadAloudBar()
+        search = PdfSearchController(binding.searchBar, lifecycleScope, this)
+        onBackPressedDispatcher.addCallback(this, backCallback)
         if (BuildConfig.DEBUG) {
             androidx.core.content.ContextCompat.registerReceiver(
                 this, demoGestureReceiver,
@@ -318,7 +328,8 @@ class PdfViewerActivity : AppActivity() {
             pdfEngine = engine,
             coroutineScope = lifecycleScope,
             renderScale = renderScale,
-            onPageTapListener = { systemUiHelper.toggle() }
+            bindOverlay = ::bindOverlay,
+            onPageTapListener = ::onPageTapped
         ).apply {
             setTheme(currentTheme)
         }
@@ -328,7 +339,7 @@ class PdfViewerActivity : AppActivity() {
             // The whole document zooms (pinch / double tap); pages are rendered again for the
             // zoom once it settles so the text stays sharp.
             zoomEnabled = !isPagedMode
-            onSingleTap = { systemUiHelper.toggle() }
+            onSingleTap = { onPageTapped() }
             onZoomSettled = { zoom -> onDocumentZoomChanged(zoom) }
             layoutManager = LinearLayoutManager(this@PdfViewerActivity, RecyclerView.VERTICAL, false)
             adapter = this@PdfViewerActivity.adapter
@@ -365,6 +376,50 @@ class PdfViewerActivity : AppActivity() {
             }
         }
         restoreLastPage()
+    }
+
+    private fun onPageTapped() {
+        // The search bar is in the bars that a tap hides.
+        if (!search.isOpen) systemUiHelper.toggle()
+    }
+
+    private fun bindOverlay(page: Int, overlay: PdfPageOverlayView) {
+        overlay.setMatches(search.matchesOn(page), search.currentOn(page))
+    }
+
+    // --- Search ---
+
+    override val searchEngine: PdfDocumentEngine?
+        get() = pdfEngine
+
+    override val searchStartPage: Int
+        get() = currentPage - 1
+
+    override fun showMatch(page: Int, area: FloatArray?) {
+        if (isPagedMode || area == null) {
+            if (currentPage != page + 1) jumpToPage(page + 1)
+        } else {
+            showPlace(page, area)
+        }
+    }
+
+    override fun onMatchesChanged() {
+        backCallback.isEnabled = search.isOpen
+        adapter?.refreshOverlays()
+    }
+
+    private fun openSearch() {
+        if (pdfEngine == null || totalPages <= 0) return
+        systemUiHelper.show()
+        search.open()
+        backCallback.isEnabled = true
+    }
+
+    /** Scrolls to [area], four corners in fractions of the page. */
+    private fun showPlace(page: Int, area: FloatArray) {
+        val xs = area.filterIndexed { i, _ -> i % 2 == 0 }
+        val ys = area.filterIndexed { i, _ -> i % 2 == 1 }
+        binding.recyclerView.showPlace(page, xs.min(), ys.min(), xs.max(), ys.max())
     }
 
     /**
@@ -567,6 +622,10 @@ class PdfViewerActivity : AppActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_search -> {
+                openSearch()
+                return true
+            }
             R.id.action_theme -> {
                 showThemeSelectionDialog()
                 return true

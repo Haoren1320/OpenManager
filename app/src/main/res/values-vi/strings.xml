@@ -809,4 +809,6 @@
     <string name="om_mem_not_library">Không có thư viện nào bắt đầu tại địa chỉ đó.</string>
     <string name="om_mem_too_big">Thư viện đó quá lớn: giới hạn là %1$s.</string>
     <string name="om_mem_no_space">Không đủ dung lượng trống.</string>
+    <string name="om_pdf_search_no_text">Tài liệu này không có văn bản để tìm: các trang của nó là hình ảnh</string>
+    <string name="om_pdf_search_unreadable">Không thể đọc văn bản của tài liệu này tại đây: tài liệu được bảo vệ hoặc quá lớn</string>
 </resources>

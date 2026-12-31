@@ -4458,4 +4458,6 @@
     <string name="om_mem_not_library">No library begins at that address.</string>
     <string name="om_mem_too_big">That library is too big: the limit is %1$s.</string>
     <string name="om_mem_no_space">There is not enough free space.</string>
+    <string name="om_pdf_search_no_text">This document has no text to search: its pages are images</string>
+    <string name="om_pdf_search_unreadable">The text of this document cannot be read here: it is protected or too large</string>
 </resources>

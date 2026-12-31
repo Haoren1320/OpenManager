@@ -26,6 +26,8 @@ class PdfPageAdapter(
     private val pdfEngine: PdfDocumentEngine,
     private val coroutineScope: CoroutineScope,
     private val renderScale: Float,
+    /** Puts over a page (from 0) what goes there. */
+    private val bindOverlay: (Int, PdfPageOverlayView) -> Unit,
     private val onPageTapListener: () -> Unit
 ) : RecyclerView.Adapter<PdfPageAdapter.PageViewHolder>() {
 
@@ -63,6 +65,7 @@ class PdfPageAdapter(
         return PageViewHolder(binding).apply {
             binding.photoView.setOnPhotoTapListener { _, _, _ -> onPageTapListener() }
             binding.photoView.setOnViewTapListener { _, _, _ -> onPageTapListener() }
+            binding.photoView.setOnMatrixChangeListener { rect -> binding.pageOverlay.setPageFrame(rect) }
         }
     }
 
@@ -72,6 +75,7 @@ class PdfPageAdapter(
      */
     private fun applyInteraction(holder: PageViewHolder) {
         val photoView = holder.binding.photoView
+        holder.binding.pageOverlay.hasPageFrame = isPagedMode
         if (isPagedMode) {
             photoView.isZoomable = true
             photoView.setOnClickListener { onPageTapListener() }
@@ -96,8 +100,9 @@ class PdfPageAdapter(
         if (isPagedMode) holder.binding.photoView else holder.binding.pageImage
 
     override fun onBindViewHolder(holder: PageViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_THEME || it == PAYLOAD_QUALITY }) {
+        if (payloads.isNotEmpty() && payloads.all { it in PAYLOADS }) {
             if (payloads.contains(PAYLOAD_THEME)) applyThemeToHolder(holder)
+            if (payloads.contains(PAYLOAD_OVERLAY)) bindOverlay(position, holder.binding.pageOverlay)
             if (payloads.contains(PAYLOAD_QUALITY)) renderInto(holder, position, keepCurrent = true)
             return
         }
@@ -107,6 +112,7 @@ class PdfPageAdapter(
     override fun onBindViewHolder(holder: PageViewHolder, position: Int) {
         applyThemeToHolder(holder)
         applyInteraction(holder)
+        bindOverlay(position, holder.binding.pageOverlay)
 
         val context = holder.itemView.context
         val density = context.resources.displayMetrics.density
@@ -281,6 +287,11 @@ class PdfPageAdapter(
         }
     }
 
+    /** What goes over the pages has changed: the pages themselves are not drawn again. */
+    fun refreshOverlays() {
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_OVERLAY)
+    }
+
     fun setPagedMode(paged: Boolean) {
         if (isPagedMode != paged) {
             isPagedMode = paged
@@ -299,5 +310,7 @@ class PdfPageAdapter(
     companion object {
         private const val PAYLOAD_THEME = "PAYLOAD_THEME"
         private const val PAYLOAD_QUALITY = "PAYLOAD_QUALITY"
+        private const val PAYLOAD_OVERLAY = "PAYLOAD_OVERLAY"
+        private val PAYLOADS = setOf<Any>(PAYLOAD_THEME, PAYLOAD_QUALITY, PAYLOAD_OVERLAY)
     }
 }
