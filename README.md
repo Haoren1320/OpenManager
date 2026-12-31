@@ -45,16 +45,22 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/01_home_dark.webp" alt="Doble panel" /><br><sub><b>Doble panel</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/12_drawer.webp" alt="Menú lateral" /><br><sub><b>Menú lateral</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/13_apk_dialog.webp" alt="Información de un APK" /><br><sub><b>Información de un APK</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/14_editor.webp" alt="Editor de código" /><br><sub><b>Editor de código</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/01_dual_panel.webp"><img src="art/screenshots/01_dual_panel.webp" alt="Doble panel" /></a><br><sub><b>Doble panel</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/02_drawer.webp"><img src="art/screenshots/02_drawer.webp" alt="Menú lateral con plugins" /></a><br><sub><b>Menú lateral con plugins</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/03_editor.webp"><img src="art/screenshots/03_editor.webp" alt="Manifiesto de un APK en el editor" /></a><br><sub><b>Manifiesto de un APK en el editor</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/04_dex.webp"><img src="art/screenshots/04_dex.webp" alt="Herramientas DEX" /></a><br><sub><b>Herramientas DEX</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/50_store.webp" alt="Tienda de plugins" /><br><sub><b>Tienda de plugins</b></sub></td>
-    <td align="center" width="25%"><img src="https://raw.githubusercontent.com/uamo11/OpenManager-Plugins/main/plugins/linux-ubuntu/screenshots/ubuntu-1-git.png" alt="Ubuntu en la terminal" /><br><sub><b>Ubuntu en la terminal</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/33_sqlite.webp" alt="Editor de SQLite" /><br><sub><b>Editor de SQLite</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/32_apps_bloatware.webp" alt="Bloatware" /><br><sub><b>Apps y bloatware</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/05_smali.webp"><img src="art/screenshots/05_smali.webp" alt="Editor Smali" /></a><br><sub><b>Editor Smali</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/06_apktool.webp"><img src="art/screenshots/06_apktool.webp" alt="Apktool" /></a><br><sub><b>Apktool</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/07_plugins.webp"><img src="art/screenshots/07_plugins.webp" alt="Plugins y temas" /></a><br><sub><b>Plugins y temas</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/08_opencode.webp"><img src="art/screenshots/08_opencode.webp" alt="OpenCode en la terminal" /></a><br><sub><b>OpenCode en la terminal</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><a href="art/screenshots/09_app_memory.webp"><img src="art/screenshots/09_app_memory.webp" alt="Memoria de una app" /></a><br><sub><b>Memoria de una app</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/10_mcp.webp"><img src="art/screenshots/10_mcp.webp" alt="Servidor MCP" /></a><br><sub><b>Servidor MCP</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/11_connections.webp"><img src="art/screenshots/11_connections.webp" alt="Conexiones" /></a><br><sub><b>Conexiones</b></sub></td>
+    <td align="center" width="25%"><a href="art/screenshots/12_amoled.webp"><img src="art/screenshots/12_amoled.webp" alt="Ajustes en AMOLED" /></a><br><sub><b>Ajustes en AMOLED</b></sub></td>
   </tr>
 </table>
 
