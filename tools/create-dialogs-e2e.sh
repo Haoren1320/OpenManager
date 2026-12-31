@@ -263,7 +263,7 @@ P
 fi
 
 echo "=== The other dialogs ==="
-for case in create_folder: create_file: create_choice: rename_file:$D/$NAME/readme.txt$([ "$API" -ge 30 ] && echo " jump_to_path: search_prompt:"); do
+for case in create_folder: create_file: create_choice: rename_file:$D/$NAME/readme.txt jump_to_path: search_prompt:; do
     adb shell am force-stop $PKG; adb shell am start -W -n "$MAIN" >/dev/null 2>&1; sleep 5
     demo "${case%%:*}" "${case#*:}"; check_position "${case%%:*}"
 done

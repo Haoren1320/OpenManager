@@ -11,7 +11,9 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -94,12 +96,40 @@ class KeyboardDialogPosition private constructor(
         }
         // Before Android 11 the keyboard only moves or resizes the window.
         decorView.viewTreeObserver.addOnGlobalLayoutListener { update() }
+        if (showKeyboard) {
+            showKeyboardOnceFocused()
+        }
+    }
+
+    /**
+     * The state of the window alone is not enough: on Android 10 the keyboard stays down in the
+     * dialogs that are positioned here, as seen in Jump to path and Search.
+     */
+    private fun showKeyboardOnceFocused() {
+        decorView.viewTreeObserver.addOnWindowFocusChangeListener(
+            object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(hasFocus: Boolean) {
+                    if (!hasFocus) {
+                        return
+                    }
+                    decorView.viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    decorView.postDelayed({
+                        val view = dialog.currentFocus
+                        if (dialog.isShowing && view != null && view.onCheckIsTextEditor()) {
+                            view.context.getSystemService(InputMethodManager::class.java)
+                                ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }, SHOW_KEYBOARD_DELAY_MILLIS)
+                }
+            }
+        )
     }
 
     companion object {
         /** More than a navigation bar and the bar of a keyboard, less than any keyboard. */
         private const val MIN_KEYBOARD_HEIGHT_DP = 100
         private const val UPDATE_AGAIN_DELAY_MILLIS = 300L
+        private const val SHOW_KEYBOARD_DELAY_MILLIS = 100L
         private const val VERTICAL_INSET_DP = 8
 
         /** Takes away the 80dp of margin that would be left between the dialog and the keyboard. */
