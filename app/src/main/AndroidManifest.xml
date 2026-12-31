@@ -826,6 +826,11 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name="me.zhanghai.android.files.viewer.audio.OnlineJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <activity
             android:name="me.zhanghai.android.files.viewer.audio.AudioPlayerActivity"
             android:exported="true"
