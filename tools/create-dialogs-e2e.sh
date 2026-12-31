@@ -71,7 +71,7 @@ dump() {
     return 1
 }
 ui() { python3 -I "$W/ui.py" "$W/ui.xml" "$@"; }            # of the last dump
-windows() { adb shell dumpsys window 2>/dev/null | python3 -I "$W/windows.py" "$1"; }
+windows() { adb shell dumpsys window windows 2>/dev/null | python3 -I "$W/windows.py" "$1"; }
 tap_id() { local p; dump; p=$(ui center "$1"); [ -n "$p" ] && adb shell input tap $p; }
 keyboard_shown() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
 wait_keyboard() { # wait_keyboard <yes|no>, and for the dialog to have moved
@@ -157,7 +157,7 @@ fi
 [ -n "$more" ] && adb shell input tap $more; sleep 1; dump; shot types_expanded
 types=$(ui types); again=$(ui center moreTypesButton); desc2=$(ui attr moreTypesButton content-desc)
 log "formats: $types · arrow at ${again:-?} ($desc2)"
-if [ "${types%% *}" -gt 3 ] && [[ ",${types##* }," == *,om,* ]] && [ "$(ui center omRadio | cut -d' ' -f2)" -gt "$row_y" ] \
+if [ "${types%% *}" -gt 3 ] && [[ ",${types##* }," == *,om,* ]] && [ "$(ui center omRadio | cut -d' ' -f2)" -gt "$(ui center zipRadio | cut -d' ' -f2)" ] \
     && [ "${again%% *}" = "${more%% *}" ] && [ -n "$desc2" ] && [ "$desc2" != "$desc" ]; then
     pass "the arrow shows the rest below, .om among them, and says it hides them now"
 else
@@ -176,7 +176,7 @@ echo "=== The list of levels opens at the first tap ==="
 tap_id nameEdit; wait_keyboard yes; check_above create_archive_again
 pos=$(ui center levelEdit); [ -n "$pos" ] && adb shell input tap $pos; sleep 4
 # The keyboard was closed and the dialog moved: only now the positions are the good ones.
-popup=$(windows popup); dump; field=$(ui bounds levelEdit); shot level_list
+adb shell dumpsys window > "$OUT/windows_list.txt" 2>/dev/null; popup=$(windows popup); dump; field=$(ui bounds levelEdit); shot level_list
 log "field at ${field:-?}, list at ${popup:-?}"
 if [ -n "$popup" ] && [ -n "$field" ]; then
     read -r _ ptop _ pbottom <<< "$popup"; read -r fx1 ftop fx2 fbottom <<< "$field"
@@ -267,7 +267,7 @@ for case in create_folder: create_file: create_choice: rename_file:$D/$NAME/read
 done
 echo "=== Turned ==="
 adb shell am force-stop $PKG; adb shell am start -W -n "$MAIN" >/dev/null 2>&1; sleep 5
-demo create_archive $D/$NAME; adb shell input keyevent KEYCODE_BACK; wait_keyboard no
+demo create_archive $D/$NAME; keyboard_shown && adb shell input keyevent KEYCODE_BACK; wait_keyboard no
 tap_id moreTypesButton; sleep 1; dump; before=$(ui types)
 adb shell settings put system user_rotation 1; sleep 5
 keyboard_shown && { adb shell input keyevent KEYCODE_BACK; sleep 2; }
