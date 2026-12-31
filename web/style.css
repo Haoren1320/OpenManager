@@ -192,7 +192,7 @@ html:not(.js) .langpick:focus-within .langmenu { visibility: visible; opacity: 1
 .offer button:hover { color: var(--text); }
 .offer :focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
 /* On a short screen the bottom is where the download button is. */
-@media (max-height: 640px) { .offer { top: 66px; bottom: auto; } }
+@media (max-height: 720px) { .offer { top: 66px; bottom: auto; } }
 
 /* One-line segmented pickers (themes, icon styles, languages): a pill slides under the choice. */
 .seg { position: relative; display: flex; gap: 2px; width: max-content; max-width: 100%; margin: 8px 0 18px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
