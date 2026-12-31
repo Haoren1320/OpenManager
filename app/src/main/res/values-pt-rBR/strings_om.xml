@@ -3060,6 +3060,8 @@
     <string name="om_shizuku_diag_command_failed_format">Um comando de teste falhou pelo Shizuku: %1$s</string>
     <string name="om_shizuku_diag_android_data_ok">Android/data pode ser lido pelo Shizuku</string>
     <string name="om_shizuku_diag_android_data_no">Android/data não pode ser lido pelo Shizuku neste celular</string>
+    <string name="om_shizuku_diag_files_ok_format">O OpenManager lê arquivos pelo Shizuku (%1$d pastas em Android/data)</string>
+    <string name="om_shizuku_diag_files_failed_format">O OpenManager não conseguiu ler arquivos pelo Shizuku: %1$s</string>
     <string name="om_shizuku_diag_adb_limits">No modo adb os dados privados de outros apps (/data/data) precisam de root</string>
     <string name="om_shizuku_diag_how_to_fix">Como corrigir:</string>
     <string name="om_shizuku_diag_all_ok">Tudo funciona. Se uma ação ainda falhar, copie este relatório e envie com os passos que você seguiu.</string>

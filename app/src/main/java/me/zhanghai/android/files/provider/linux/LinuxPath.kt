@@ -89,6 +89,12 @@ internal class LinuxPath : ByteStringListPath<LinuxPath>, RootablePath {
         if (pathStr.startsWith("/dev/block") || pathStr.startsWith("/data/adb") || pathStr.startsWith("/data/data")) {
             return true
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            && AppStoragePaths.isOfAnotherApp(pathStr, application.packageName, isAttributeAccess)
+            && !(AppStoragePaths.isObb(pathStr) && isRequestInstallPackagesAllowed())) {
+            // Some phones say that we can read these folders, and then list them as empty (#51).
+            return true
+        }
         val file = toFile()
         if (isAttributeAccess) {
             if (file.canRead() || (file.isDirectory && file.canExecute())) {

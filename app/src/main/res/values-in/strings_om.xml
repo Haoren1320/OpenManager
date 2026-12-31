@@ -3052,6 +3052,8 @@
     <string name="om_shizuku_diag_command_failed_format">Perintah uji gagal lewat Shizuku: %1$s</string>
     <string name="om_shizuku_diag_android_data_ok">Android/data dapat dibaca lewat Shizuku</string>
     <string name="om_shizuku_diag_android_data_no">Android/data tidak dapat dibaca lewat Shizuku di ponsel ini</string>
+    <string name="om_shizuku_diag_files_ok_format">OpenManager membaca berkas melalui Shizuku (%1$d folder di Android/data)</string>
+    <string name="om_shizuku_diag_files_failed_format">OpenManager tidak dapat membaca berkas melalui Shizuku: %1$s</string>
     <string name="om_shizuku_diag_adb_limits">Dalam mode adb, data pribadi aplikasi lain (/data/data) memerlukan root</string>
     <string name="om_shizuku_diag_how_to_fix">Cara memperbaikinya:</string>
     <string name="om_shizuku_diag_all_ok">Semua berfungsi. Jika suatu tindakan masih gagal, salin laporan ini dan kirim beserta langkah-langkahnya.</string>

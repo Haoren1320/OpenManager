@@ -3051,6 +3051,8 @@
     <string name="om_shizuku_diag_command_failed_format">测试命令通过 Shizuku 运行失败：%1$s</string>
     <string name="om_shizuku_diag_android_data_ok">可通过 Shizuku 读取 Android/data</string>
     <string name="om_shizuku_diag_android_data_no">此手机无法通过 Shizuku 读取 Android/data</string>
+    <string name="om_shizuku_diag_files_ok_format">OpenManager 可通过 Shizuku 读取文件（Android/data 中有 %1$d 个文件夹）</string>
+    <string name="om_shizuku_diag_files_failed_format">OpenManager 无法通过 Shizuku 读取文件：%1$s</string>
     <string name="om_shizuku_diag_adb_limits">adb 模式下，其他应用的私有数据（/data/data）需要 root</string>
     <string name="om_shizuku_diag_how_to_fix">修复方法：</string>
     <string name="om_shizuku_diag_all_ok">一切正常。如果某个操作仍然失败，请复制此报告并连同操作步骤一起发送。</string>

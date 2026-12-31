@@ -1568,7 +1568,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                         binding.ivErrorIcon.setImageResource(R.drawable.directory_icon_white_24dp)
                         binding.ivErrorIcon.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#2196F3"))
                         binding.tvErrorTitle.text = getString(if (isObb) R.string.android_obb_permission_title else R.string.android_data_permission_title)
-                        binding.errorText.text = getString(if (isObb) R.string.android_obb_permission_message else R.string.android_data_permission_message)
+                        binding.errorText.text = if (hasElevatedAccess) {
+                            // The access is there and it didn't work: say why (#51).
+                            cleanErrorMessage(throwable)
+                        } else {
+                            getString(if (isObb) R.string.android_obb_permission_message else R.string.android_data_permission_message)
+                        }
                         binding.btnGrantSafPermission.visibility = View.VISIBLE
                         binding.btnGrantSafPermission.setOnClickListener {
                             launchSafPermissionForAndroidDataOrObb(currentPath)

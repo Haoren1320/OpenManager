@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.Looper
 import android.os.Parcel
 import androidx.annotation.Keep
 import kotlin.coroutines.resume
@@ -31,10 +32,29 @@ import rikka.shizuku.ShizukuApiConstants
 object ShizukuFileServiceLauncher {
     private val lock = Any()
 
+    /** Why the service didn't start the last time, null if it did. */
+    @Volatile
+    var lastError: RemoteFileSystemException? = null
+        private set
+
     fun isAvailable(): Boolean = ShizukuManager.isAvailable()
 
     @Throws(RemoteFileSystemException::class)
-    fun launchService(): IRemoteFileService {
+    fun launchService(): IRemoteFileService =
+        try {
+            startService().also { lastError = null }
+        } catch (e: RemoteFileSystemException) {
+            lastError = e
+            throw e
+        }
+
+    @Throws(RemoteFileSystemException::class)
+    private fun startService(): IRemoteFileService {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            // Shizuku answers on this thread: waiting here for it would only end by timeout, with
+            // everyone else that needs the service waiting as well.
+            throw RemoteFileSystemException("Shizuku service can't be started from the main thread")
+        }
         synchronized(lock) {
             if (!isAvailable()) {
                 throw RemoteFileSystemException("Shizuku isn't available")
@@ -64,7 +84,10 @@ object ShizukuFileServiceLauncher {
                                     ) {
                                         val serviceInterface =
                                             IRemoteFileService.Stub.asInterface(service)
-                                        continuation.resume(serviceInterface)
+                                        // It's called again if the service is restarted.
+                                        if (continuation.isActive) {
+                                            continuation.resume(serviceInterface)
+                                        }
                                     }
 
                                     override fun onServiceDisconnected(name: ComponentName) {

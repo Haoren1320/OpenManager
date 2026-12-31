@@ -9,14 +9,19 @@ import androidx.collection.LruCache
 import java8.nio.file.DirectoryIteratorException
 import java8.nio.file.Path
 import java8.nio.file.Paths
+import me.zhanghai.android.files.app.application
 import me.zhanghai.android.files.file.FileItem
 import me.zhanghai.android.files.file.createFallbackFileItem
 import me.zhanghai.android.files.file.loadFileItem
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newDirectoryStream
 import me.zhanghai.android.files.provider.common.toByteString
+import me.zhanghai.android.files.provider.linux.AppStoragePaths
 import me.zhanghai.android.files.provider.linux.LinuxPath
 import me.zhanghai.android.files.provider.linux.isLinuxPath
+import me.zhanghai.android.files.provider.root.RootFileService
+import me.zhanghai.android.files.provider.root.ShizukuFileServiceLauncher
+import me.zhanghai.android.files.provider.root.ShizukuManager
 import me.zhanghai.android.files.util.CloseableLiveData
 import me.zhanghai.android.files.util.Failure
 import me.zhanghai.android.files.util.IdleThreadPools
@@ -127,6 +132,12 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
             childPath.createFallbackFileItem()
         }
 
+    /** Whether [path] is of another app in Android/data or obb, and Shizuku should read it. */
+    private fun isAppStorageWithAccess(): Boolean =
+        path.isLinuxPath && !path.isArchivePath &&
+            AppStoragePaths.isOfAnotherApp(path.toString(), application.packageName) &&
+            ShizukuManager.ready()
+
     fun loadValue() {
         future?.cancel(true)
         val currentOrCached = value?.value ?: DirectorySnapshotCache.get(path)
@@ -190,6 +201,10 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                         throw t
                     }
                 }
+                if (fileList.isEmpty() && isAppStorageWithAccess() && !RootFileService.isReady()) {
+                    // Without the service this is only what an app can see of it: nothing (#51).
+                    ShizukuFileServiceLauncher.lastError?.let { throw it }
+                }
                 if (fileList.isEmpty() && path.isLinuxPath && !path.isArchivePath) {
                     val virtualEntries = UnprivilegedDirectoryResolver.resolveEntriesForPath(path)
                     if (virtualEntries.isNotEmpty()) {
@@ -233,7 +248,10 @@ class FileListLiveData(private val path: Path) : CloseableLiveData<Stateful<List
                             e.message?.contains("Permission denied", ignoreCase = true) == true ||
                             e.message?.contains("EACCES", ignoreCase = true) == true ||
                             e.message?.contains("Root", ignoreCase = true) == true
-                        if (isAccessDenied) {
+                        if (isAccessDenied && isAppStorageWithAccess()) {
+                            // An empty folder would hide what is wrong.
+                            Failure(value?.value, e)
+                        } else if (isAccessDenied) {
                             // Show read-only empty directory view with ".." navigation instead of a blocking "No tienes acceso" error screen
                             Success(emptyList())
                         } else {

@@ -16,8 +16,11 @@ import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java8.nio.file.Paths
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.provider.common.newDirectoryStream
+import me.zhanghai.android.files.provider.root.ShizukuFileServiceLauncher
 import me.zhanghai.android.files.provider.root.ShizukuManager
 import me.zhanghai.android.files.provider.root.ShizukuShell
 import me.zhanghai.android.files.util.valueCompat
@@ -118,6 +121,16 @@ object ShizukuDiagnosis {
             ok(R.string.om_shizuku_diag_android_data_ok)
         } else {
             info(R.string.om_shizuku_diag_android_data_no)
+        }
+        // Commands and files go through different services of Shizuku: only the first one was
+        // checked, and the report said that all was well while the folders were empty (#51).
+        try {
+            val count = Paths.get("/storage/emulated/0/Android/data").newDirectoryStream().use { it.count() }
+            ShizukuFileServiceLauncher.lastError?.let { throw it }
+            ok(R.string.om_shizuku_diag_files_ok_format, count)
+        } catch (e: Exception) {
+            fail(R.string.om_shizuku_diag_files_failed_format, (e.cause ?: e).toString().take(200))
+            return Report(steps, Fix.OPEN_SHIZUKU, c.getString(R.string.om_shizuku_diag_fix_command))
         }
         if (uid != 0) info(R.string.om_shizuku_diag_adb_limits)
         return Report(steps, Fix.NONE, null)
