@@ -1237,6 +1237,16 @@ open class FileListActivity : AppActivity() {
                     "more_menu" -> findViewById<View>(R.id.btnMainMore)?.performClick()
                     "create_choice" -> showCreateDialog()
                     "duplicate_finder" -> showDuplicateFinderDialog()
+                    // Of DEMO_FILE, or the internal storage.
+                    "disk_analysis" -> demoFile?.let { openDiskAnalysis(it) } ?: openDiskAnalysis()
+                    "export_list" -> ExportFileListHelper.showDialog(
+                        this, activeFragment.currentPath,
+                        activeFragment.viewModel.fileListStateful.value.orEmpty(), null
+                    ) { activeFragment.reload() }
+                    "folder_stats_on", "folder_stats_off" ->
+                        Settings.FOLDER_STATS.putValue(action.endsWith("_on"))
+                    "drawer_swipe_on", "drawer_swipe_off" ->
+                        Settings.DRAWER_SWIPE_ANYWHERE.putValue(action.endsWith("_on"))
                     "jump_to_path" -> showJumpToPathDialog()
                     "delete_selection" -> activeFragment.confirmDeleteFiles(activeFragment.selectedFiles)
                     "archive_selection" -> activeFragment.showCreateArchiveDialog(activeFragment.selectedFiles)
@@ -1247,6 +1257,9 @@ open class FileListActivity : AppActivity() {
                         Settings.FILE_ICON_STYLE.putValue(action.takeLast(1))
                     "ui_style_0", "ui_style_1", "ui_style_2", "ui_style_3", "ui_style_4", "ui_style_5" ->
                         Settings.UI_ICON_STYLE.putValue(action.takeLast(1))
+                    "web_chat" -> startActivity(
+                        Intent(this, me.zhanghai.android.files.webaccess.WebChatActivity::class.java)
+                    )
                     "batch_rename", "compare_files", "web_access", "compare_dex", "shizuku_diag", "script_dfroot",
                     "archive_add" ->
                         handleToolsDemo(action)
