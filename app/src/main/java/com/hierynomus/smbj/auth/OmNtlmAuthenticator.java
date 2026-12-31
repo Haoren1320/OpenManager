@@ -11,9 +11,6 @@ import com.hierynomus.ntlm.functions.NtlmFunctions;
 import com.hierynomus.ntlm.messages.NtlmNegotiate;
 import com.hierynomus.protocol.commons.buffer.Buffer;
 import com.hierynomus.protocol.commons.buffer.Endian;
-import com.hierynomus.security.MessageDigest;
-import com.hierynomus.security.SecurityException;
-import com.hierynomus.security.SecurityProvider;
 import com.hierynomus.smbj.SmbConfig;
 import com.hierynomus.smbj.common.SMBRuntimeException;
 import com.hierynomus.smbj.connection.ConnectionContext;
@@ -23,6 +20,8 @@ import com.hierynomus.spnego.SpnegoException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
@@ -76,7 +75,6 @@ public class OmNtlmAuthenticator implements Authenticator {
     /** For anonymous sessions, which have nothing to sign. */
     private final NtlmAuthenticator anonymousAuthenticator = new NtlmAuthenticator();
 
-    private SecurityProvider securityProvider;
     private NtlmFunctions functions;
     private Random random;
     private String workstation;
@@ -88,9 +86,8 @@ public class OmNtlmAuthenticator implements Authenticator {
     @Override
     public void init(SmbConfig config) {
         anonymousAuthenticator.init(config);
-        securityProvider = config.getSecurityProvider();
         random = config.getRandomProvider();
-        functions = new NtlmFunctions(random, securityProvider);
+        functions = new NtlmFunctions(random, config.getSecurityProvider());
         workstation = config.getWorkStationName();
     }
 
@@ -288,12 +285,13 @@ public class OmNtlmAuthenticator implements Authenticator {
 
     private byte[] deriveKey(byte[] key, String use) {
         try {
-            MessageDigest md5 = securityProvider.getDigest("MD5");
+            // smbj's security provider only knows the digests that it uses, and MD5 isn't one.
+            MessageDigest md5 = MessageDigest.getInstance("MD5");
             md5.update(key);
             md5.update(("session key to client-to-server " + use + " key magic constant\0")
                     .getBytes(StandardCharsets.US_ASCII));
             return md5.digest();
-        } catch (SecurityException e) {
+        } catch (NoSuchAlgorithmException e) {
             throw new SMBRuntimeException(e);
         }
     }
