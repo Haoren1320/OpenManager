@@ -8,6 +8,7 @@ set -u
 PKG=com.y.om; MAIN=$PKG/me.zhanghai.android.files.filelist.FileListActivity
 OUT=out; mkdir -p "$OUT"; FAILED=0; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 S=/storage/emulated/0; D=$S/om_dlg; NAME=om_dlg_src
+adb shell settings put global hide_error_dialogs 1
 pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }; log() { echo "      $*"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
 
