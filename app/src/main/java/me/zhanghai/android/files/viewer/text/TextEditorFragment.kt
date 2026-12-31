@@ -1154,7 +1154,6 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         if (!this::binding.isInitialized) return
         val imeBottom = currentImeBottom
         val navBottom = currentNavBottom
-        val baseSearchBottomPadding = (8 * resources.displayMetrics.density).toInt()
 
         val lp = binding.editorContentLayout.layoutParams as? ViewGroup.MarginLayoutParams
         if (imeBottom > 0) {
@@ -1163,14 +1162,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 lp.bottomMargin = imeBottom
                 binding.editorContentLayout.layoutParams = lp
             }
-            binding.symbolBar.setPadding(0, 0, 0, 0)
-            binding.searchPanel.setPadding(
-                binding.searchPanel.paddingLeft,
-                binding.searchPanel.paddingTop,
-                binding.searchPanel.paddingRight,
-                baseSearchBottomPadding
-            )
-            binding.editorContainer.setPadding(0, 0, 0, 0)
+            setNavigationBarPadding(0)
 
             editor.post {
                 if (this::binding.isInitialized) runCatching { editor.ensureSelectionVisible() }
@@ -1181,35 +1173,33 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 lp.bottomMargin = 0
                 binding.editorContentLayout.layoutParams = lp
             }
-            if (binding.symbolBar.visibility == View.VISIBLE) {
-                binding.symbolBar.setPadding(0, 0, 0, navBottom)
-                binding.searchPanel.setPadding(
-                    binding.searchPanel.paddingLeft,
-                    binding.searchPanel.paddingTop,
-                    binding.searchPanel.paddingRight,
-                    baseSearchBottomPadding
-                )
-                binding.editorContainer.setPadding(0, 0, 0, 0)
-            } else if (binding.searchPanel.visibility == View.VISIBLE) {
-                binding.symbolBar.setPadding(0, 0, 0, 0)
-                binding.searchPanel.setPadding(
-                    binding.searchPanel.paddingLeft,
-                    binding.searchPanel.paddingTop,
-                    binding.searchPanel.paddingRight,
-                    baseSearchBottomPadding + navBottom
-                )
-                binding.editorContainer.setPadding(0, 0, 0, 0)
-            } else {
-                binding.symbolBar.setPadding(0, 0, 0, 0)
-                binding.searchPanel.setPadding(
-                    binding.searchPanel.paddingLeft,
-                    binding.searchPanel.paddingTop,
-                    binding.searchPanel.paddingRight,
-                    baseSearchBottomPadding
-                )
-                binding.editorContainer.setPadding(0, 0, 0, navBottom)
-            }
+            setNavigationBarPadding(navBottom)
         }
+    }
+
+    /** Room for the navigation bar, in the lowest of what is shown: the rest sits right on it. */
+    private fun setNavigationBarPadding(navBottom: Int) {
+        val density = resources.displayMetrics.density
+        val lowest = listOf(binding.symbolBar, binding.partBar, binding.searchPanel)
+            .firstOrNull { it.visibility == View.VISIBLE } ?: binding.editorContainer
+        fun paddingOf(view: View) = if (view === lowest) navBottom else 0
+        binding.symbolBar.setPadding(0, 0, 0, paddingOf(binding.symbolBar))
+        val partPadding = paddingOf(binding.partBar)
+        binding.partBar.setPadding(0, 0, 0, partPadding)
+        // Its height is fixed: the padding would take it from the buttons.
+        val partHeight = (PART_BAR_HEIGHT_DP * density).toInt() + partPadding
+        val partParams = binding.partBar.layoutParams
+        if (partParams.height != partHeight) {
+            partParams.height = partHeight
+            binding.partBar.layoutParams = partParams
+        }
+        binding.searchPanel.setPadding(
+            binding.searchPanel.paddingLeft,
+            binding.searchPanel.paddingTop,
+            binding.searchPanel.paddingRight,
+            (8 * density).toInt() + paddingOf(binding.searchPanel)
+        )
+        binding.editorContainer.setPadding(0, 0, 0, paddingOf(binding.editorContainer))
     }
 
     private fun keyBackground(): Int {
@@ -2836,6 +2826,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
     private fun updatePartBar(page: TextEditorViewModel.Page?) {
         if (!this::binding.isInitialized) return
         binding.partBar.visibility = if (page != null) View.VISIBLE else View.GONE
+        applyBottomBarInsets()
         updateSubtitle()
         if (page == null) return
         val ctx = requireContext()
@@ -3690,6 +3681,8 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // Constants are internal for the unit tests (TextEditorHardFilesTest).
         // Above this size word wrap is laid out in the background.
         const val LONG_TEXT_CHARS = 100_000
+        // The height of partBar in the layout.
+        private const val PART_BAR_HEIGHT_DP = 36
         // Lines over 10 KB (minified JSON/JS): sora's basic display mode, and those lines alone
         // are left uncolored.
         const val HUGE_LINE_CHARS = FastSyntaxScanner.HUGE_LINE_CHARS

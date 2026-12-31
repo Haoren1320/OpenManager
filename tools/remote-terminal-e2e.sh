@@ -77,6 +77,12 @@ for label in sys.argv[2:]:
 sys.exit(1)
 EOF
 }
+# The emulator has a keyboard of its own, and with one the editor hides its symbol bar: shows it anyway.
+symbol_bar_on() {
+    adb shell am force-stop $PKG; sleep 1
+    adb shell "run-as $PKG grep -q text_editor_symbol_bar_with_keyboard shared_prefs/${PKG}_preferences.xml ||
+        run-as $PKG sed -i 's#</map>#<boolean name=\"text_editor_symbol_bar_with_keyboard\" value=\"true\" /></map>#' shared_prefs/${PKG}_preferences.xml"
+}
 
 # open_sessions: long press on the terminal's session badge (SH / SSH ▾) shows the open sessions.
 open_sessions() {
@@ -5985,6 +5991,7 @@ else
 fi
 
 log "=== Text editor: the symbol bar looks like the explorer's bar and is readable (user reports) ==="
+symbol_bar_on
 for apptheme in dark light; do
     adb shell am force-stop $PKG; sleep 1
     adb shell am start -W -n $SETTINGS --es DEMO_MD3 off --es DEMO_THEME_COLOR color_primary --es DEMO_THEME $apptheme >/dev/null 2>&1; sleep 4
@@ -6204,6 +6211,7 @@ if app_crashed "$OUT/logcat_binary.txt"; then fail "crash opening a binary .dat"
 adb shell am force-stop $PKG; sleep 1
 
 log "=== Text editor: big file, line numbers and typing stay right ==="
+symbol_bar_on
 python3 - "$OUT/om_big.txt" <<'PY'
 import sys
 with open(sys.argv[1], "w") as f:
