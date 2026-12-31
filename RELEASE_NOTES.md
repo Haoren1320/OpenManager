@@ -1,3 +1,11 @@
+# OpenManager v3.8.40: la app pesa un 11 % menos y opción para el orden de los nombres
+
+### 📦 Menos peso
+- **El APK baja de 31,0 a 27,6 MB con las mismas funciones** y sin descargar nada aparte. Las 14 versiones del framework de Android que se usan al recompilar APK y XML van juntas en un solo archivo, y se quedan fuera los iconos, textos y código de bibliotecas que la app no usaba.
+
+### 🔤 Orden de los nombres
+- **Nueva opción «Símbolos y A–Z antes que otros alfabetos»** en «Ordenar y vista». Con el móvil en chino, japonés u otros idiomas, los nombres que empiezan por punto, símbolo, número o letra latina van primero. Está apagada: si no la activas, todo sigue igual.
+
 # OpenManager v3.8.39: carpetas compartidas de macOS, Android/data con Shizuku en más móviles y barra lateral a tu gusto
 
 ### 🌐 SMB con macOS (#44)
