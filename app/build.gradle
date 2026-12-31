@@ -155,6 +155,7 @@ android.sourceSets.main.jniLibs.srcDirs += omSentinelOut
 android.sourceSets.test.java.srcDir rootProject.file('tools/java-tools/src')
 // The MCP plugin (tools/mcp) uses the engines of the app: it is compiled with the tests, against it.
 android.sourceSets.test.kotlin.srcDir rootProject.file('tools/mcp/src')
+android.sourceSets.test.kotlin.srcDir rootProject.file('tools/music/src')
 tasks.register('buildOmSentinel') {
     def crateDir = rootProject.file('native/om-sentinel')
     inputs.dir(new File(crateDir, 'src'))
