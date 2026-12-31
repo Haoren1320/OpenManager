@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'web/**'
+      - 'tools/web-build.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -47,10 +48,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download v3.5.9 -R "${{ github.repository }}" -p 'OpenManager-promo-*.mp4' -D web/video && ls -la web/video
 
+      # A page per language (/, /en/, /zh-CN/…), the sitemap and the structured data, with the version
+      # written above. It stops here if a translation or a file is missing.
+      - name: Build the pages
+        run: node tools/web-build.mjs _site --strict
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './web'
+          path: './_site'
 
   deploy:
     needs: build

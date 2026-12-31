@@ -27,7 +27,7 @@ const state = (page) => page.evaluate(() => {
 for (const [lang, w, h, first, second] of cases) {
   const page = await browser.newPage();
   await page.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
-  await page.goto(`${base}?lang=${lang}`, { waitUntil: "networkidle0" });
+  await page.goto(`${base}${lang === "es" ? "" : lang + "/"}`, { waitUntil: "networkidle0" });
   await sleep(400);
   await page.evaluate(() => document.getElementById("video").scrollIntoView());
   await sleep(600);

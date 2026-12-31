@@ -11,6 +11,8 @@
 downloaded_apk/
 build_out/
 /out/
+# The website, built by tools/web-build.mjs
+/_site/
 *.apk
 release.keystore
 
