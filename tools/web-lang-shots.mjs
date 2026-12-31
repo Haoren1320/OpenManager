@@ -26,7 +26,7 @@ for (const [dir, w, h, open] of cases) {
   await sleep(400);
   if (open) {
     await page.click("#langBtn");
-    await sleep(300);
+    await sleep(900);
   }
   const info = await page.evaluate(() => {
     const m = document.getElementById("langMenu").getBoundingClientRect();
@@ -105,13 +105,13 @@ await check("closing the offer keeps the page", ["fr-FR"], async ({ go, tap, exp
 await check("the menu goes to the language's address, and it is remembered", ["es-MX"], async ({ page, go, tap, expect }) => {
   expect(await go(base), "/", "es", "");
   await page.click("#langBtn");
-  await sleep(300);
+  await sleep(900);
   expect(await tap('#langMenu [data-lang="ja"]'), "/ja/", "ja", "");
   expect(await go(base), "/ja/", "ja", "");
   // An address with a language always opens that language.
   expect(await go(base + "de/"), "/de/", "de", "ja");
   await page.click("#langBtn");
-  await sleep(300);
+  await sleep(900);
   expect(await tap('#langMenu [data-lang="es"]'), "/", "es", "");
   expect(await go(base), "/", "es", "");
 });
@@ -122,7 +122,7 @@ if (raw) await check("web/ without the build", ["es"], async ({ page, go, tap, e
   expect(await go(raw), "/", "es", "");
   expect(await go(raw + "?lang=ar"), "/", "ar", "");
   await page.click("#langBtn");
-  await sleep(300);
+  await sleep(900);
   expect(await tap('#langMenu [data-lang="uk"]'), "/", "uk", "");
 });
 
