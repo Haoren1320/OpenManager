@@ -106,7 +106,7 @@ omLang("ko", {
   "privacy": "개인정보 보호",
   "a_hero": "두 폴더를 나란히 연 OpenManager, 어두운 테마",
   "a_smali": "OpenManager 편집기에서 색상으로 강조된 Smali 코드",
-  "a_theme": "선택한 테마의 파일 패널",
+  "a_theme": "선택한 테마의 OpenManager",
   "a_icon": "선택한 아이콘 스타일의 파일 목록",
   "a_lang": "선택한 언어로 표시된 OpenManager 사이드 메뉴",
   "c_blue": "Material 3 파랑",

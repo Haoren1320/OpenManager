@@ -106,7 +106,7 @@ omLang("tr", {
   "privacy": "Gizlilik",
   "a_hero": "Yan yana iki klasör açık OpenManager, koyu tema",
   "a_smali": "OpenManager düzenleyicisinde renklendirilmiş Smali kodu",
-  "a_theme": "Seçilen temada dosya panelleri",
+  "a_theme": "Seçilen temada OpenManager",
   "a_icon": "Seçilen simge stilinde dosya listesi",
   "a_lang": "Seçilen dilde OpenManager yan menüsü",
   "c_blue": "Material 3 mavi",

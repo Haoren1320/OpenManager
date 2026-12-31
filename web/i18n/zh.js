@@ -106,7 +106,7 @@ omLang("zh", {
   "privacy": "隐私",
   "a_hero": "OpenManager 深色主题，并排打开两个文件夹",
   "a_smali": "OpenManager 编辑器中带语法高亮的 Smali 代码",
-  "a_theme": "所选主题下的文件面板",
+  "a_theme": "所选主题下的 OpenManager",
   "a_icon": "所选图标风格的文件列表",
   "a_lang": "所选语言的 OpenManager 侧边菜单",
   "c_blue": "Material 3 蓝色",

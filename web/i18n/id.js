@@ -106,7 +106,7 @@ omLang("id", {
   "privacy": "Privasi",
   "a_hero": "OpenManager dengan dua folder terbuka berdampingan, tema gelap",
   "a_smali": "Kode Smali berwarna di editor OpenManager",
-  "a_theme": "Panel file dengan tema yang dipilih",
+  "a_theme": "OpenManager dengan tema yang dipilih",
   "a_icon": "Daftar file dengan gaya ikon yang dipilih",
   "a_lang": "Menu samping OpenManager dalam bahasa yang dipilih",
   "c_blue": "Material 3 biru",

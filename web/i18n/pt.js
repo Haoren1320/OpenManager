@@ -106,7 +106,7 @@ omLang("pt", {
   "privacy": "Privacidade",
   "a_hero": "OpenManager com duas pastas abertas lado a lado, no tema escuro",
   "a_smali": "Código Smali com cores no editor do OpenManager",
-  "a_theme": "Painéis de arquivos no tema escolhido",
+  "a_theme": "OpenManager no tema escolhido",
   "a_icon": "Lista de arquivos no estilo de ícones escolhido",
   "a_lang": "Menu lateral do OpenManager no idioma escolhido",
   "c_blue": "Material 3 azul",

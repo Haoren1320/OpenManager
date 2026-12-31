@@ -106,7 +106,7 @@ omLang("vi", {
   "privacy": "Quyền riêng tư",
   "a_hero": "OpenManager mở hai thư mục cạnh nhau, giao diện tối",
   "a_smali": "Mã Smali được tô màu trong trình sửa của OpenManager",
-  "a_theme": "Các bảng tệp với giao diện đã chọn",
+  "a_theme": "OpenManager với giao diện đã chọn",
   "a_icon": "Danh sách tệp với kiểu biểu tượng đã chọn",
   "a_lang": "Menu bên của OpenManager bằng ngôn ngữ đã chọn",
   "c_blue": "Material 3 xanh dương",

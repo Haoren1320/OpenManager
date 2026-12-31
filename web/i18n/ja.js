@@ -106,7 +106,7 @@ omLang("ja", {
   "privacy": "プライバシー",
   "a_hero": "2つのフォルダーを並べて開いた OpenManager(ダークテーマ)",
   "a_smali": "OpenManager のエディターで色分けされた Smali コード",
-  "a_theme": "選択したテーマのファイル画面",
+  "a_theme": "選択したテーマの OpenManager",
   "a_icon": "選択したアイコンスタイルのファイル一覧",
   "a_lang": "選択した言語の OpenManager サイドメニュー",
   "c_blue": "Material 3 ブルー",
