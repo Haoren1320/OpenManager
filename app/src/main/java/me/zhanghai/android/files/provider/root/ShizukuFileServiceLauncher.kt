@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
 import androidx.annotation.Keep
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -35,6 +36,13 @@ object ShizukuFileServiceLauncher {
      * it starts, so that a slow phone would never get there (#51).
      */
     private const val START_TIMEOUT_MILLIS = 30 * 1000L
+
+    /** Showing one folder asks for the service several times: only the first one waits in vain. */
+    private const val RETRY_AFTER_TIMEOUT_MILLIS = 10 * 1000L
+    private var lastTimeoutMillis = -RETRY_AFTER_TIMEOUT_MILLIS
+
+    private const val TIMEOUT_MESSAGE =
+        "Shizuku did not start the file service of OpenManager in ${START_TIMEOUT_MILLIS / 1000} s"
 
     private val lock = Any()
 
@@ -68,6 +76,9 @@ object ShizukuFileServiceLauncher {
             }
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                 throw RemoteFileSystemException("Shizuku permission isn't granted")
+            }
+            if (SystemClock.elapsedRealtime() - lastTimeoutMillis < RETRY_AFTER_TIMEOUT_MILLIS) {
+                throw RemoteFileSystemException(TIMEOUT_MESSAGE)
             }
             return try {
                 runBlocking {
@@ -130,10 +141,8 @@ object ShizukuFileServiceLauncher {
                             }
                         }
                     } catch (e: TimeoutCancellationException) {
-                        throw RemoteFileSystemException(
-                            "Shizuku did not start the file service of OpenManager in " +
-                                "${START_TIMEOUT_MILLIS / 1000} s", e
-                        )
+                        lastTimeoutMillis = SystemClock.elapsedRealtime()
+                        throw RemoteFileSystemException(TIMEOUT_MESSAGE, e)
                     }
                 }
             } catch (e: InterruptedException) {

@@ -3,14 +3,14 @@
 ### 🌐 SMB y WebDAV (#44, #45)
 - **Inicio de sesión en carpetas compartidas de macOS (#44):** los Mac actuales rechazaban usuario y contraseña correctos con `STATUS_LOGON_FAILURE`. La autenticación NTLMv2 se ha rehecho según la especificación (MIC, datos del servidor y firma de los mecanismos).
 - **Transferencias SMB más rápidas (#45):** varias lecturas y escrituras a la vez en lugar de esperar la respuesta de cada bloque, envío sin retardo (`TCP_NODELAY`) y firma de paquetes con el cifrado del sistema.
-- **WebDAV (#45):** búfer de subida de 1 MB en lugar de 8 KB y descargas sin compresión intermedia.
+- **WebDAV (#45):** búfer de subida de 1 MB en lugar de 8 KB, que se nota sobre todo en redes rápidas, y descargas sin compresión intermedia.
 - Si el servidor falla al confirmar los últimos datos de una copia, ahora se avisa del error y no se deja un archivo incompleto.
 
 ### 📦 Comprimidos (#50)
 - **Nombres en chino, ruso y otros idiomas:** la codificación de los nombres (GBK, Big5, Shift-JIS, EUC-KR, CP866…) se detecta sola al abrir y al extraer. Si eliges una codificación en Ajustes, se respeta.
 
 ### 🔑 Android/data con Shizuku (#51)
-- En algunos teléfonos con Android 12 las carpetas de otras aplicaciones aparecían vacías aunque Shizuku funcionara: ahora se leen siempre a través de Shizuku o root.
+- **Carpetas vacías en Android/data:** cuando Shizuku tardaba en arrancar el lector de archivos de OpenManager, la carpeta se mostraba vacía. Ahora se espera el tiempo que Shizuku necesita, y las carpetas de otras aplicaciones se leen siempre a través de Shizuku o root.
 - Si Shizuku no consigue abrir la carpeta se muestra el motivo, y el diagnóstico de Shizuku comprueba también la lectura de archivos.
 
 # OpenManager v3.8.36: SSH Alpine & SOCKS5, Editor >20MB + Regex `^`/`$` + Favoritos, 13 Formatos & Volúmenes Divididos, Smali → Java, Modo Ventana, Tarea Independiente y Gestos Bidireccionales
