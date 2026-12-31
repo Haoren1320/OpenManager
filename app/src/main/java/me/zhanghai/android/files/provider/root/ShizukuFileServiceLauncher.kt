@@ -40,21 +40,22 @@ object ShizukuFileServiceLauncher {
     fun isAvailable(): Boolean = ShizukuManager.isAvailable()
 
     @Throws(RemoteFileSystemException::class)
-    fun launchService(): IRemoteFileService =
-        try {
-            startService().also { lastError = null }
-        } catch (e: RemoteFileSystemException) {
-            lastError = e
-            throw e
-        }
-
-    @Throws(RemoteFileSystemException::class)
-    private fun startService(): IRemoteFileService {
+    fun launchService(): IRemoteFileService {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             // Shizuku answers on this thread: waiting here for it would only end by timeout, with
             // everyone else that needs the service waiting as well.
             throw RemoteFileSystemException("Shizuku service can't be started from the main thread")
         }
+        return try {
+            startService().also { lastError = null }
+        } catch (e: RemoteFileSystemException) {
+            lastError = e
+            throw e
+        }
+    }
+
+    @Throws(RemoteFileSystemException::class)
+    private fun startService(): IRemoteFileService {
         synchronized(lock) {
             if (!isAvailable()) {
                 throw RemoteFileSystemException("Shizuku isn't available")
