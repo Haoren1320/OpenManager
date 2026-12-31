@@ -57,6 +57,13 @@ object Settings {
             R.bool.pref_default_value_file_list_persistent_drawer_open
         )
 
+    /** The order of names of MT Manager. */
+    val FILE_LIST_SORT_SYMBOLS_LATIN_FIRST: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_file_list_sort_symbols_latin_first,
+            R.bool.pref_default_value_file_list_sort_symbols_latin_first
+        )
+
     val FILE_LIST_SHOW_HIDDEN_FILES: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_file_list_show_hidden_files,
