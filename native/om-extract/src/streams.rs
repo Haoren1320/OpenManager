@@ -101,6 +101,11 @@ fn unpack(reader: impl Read, ctx: &Ctx) -> Result<(), ExtractError> {
             return Err(ctx.stop_error());
         }
         let mut entry = entry.map_err(read_error)?;
+        // The app's extractor tells the encoding (GBK…) from all the names (#50). What came out
+        // before this one is deleted with the destination.
+        if std::str::from_utf8(&entry.path_bytes()).is_err() {
+            return Err(ExtractError::Unsupported("names not in UTF-8".into()));
+        }
         let rel = match safe::sanitize(&entry.path_bytes()) {
             Some(r) => r,
             None => {

@@ -78,6 +78,23 @@ fn symlinks_leaving_the_destination_are_refused() {
 }
 
 #[test]
+fn tar_names_not_in_utf8_go_to_the_app() {
+    let dir = tmp("tar-names");
+    let mut raw = tar_bytes(&[("first.txt", b"1"), ("NAMENAME.txt", b"2")], &[]);
+    let gbk = [0xD7, 0xBC, 0xBF, 0xBC, 0xD6, 0xA4, 0xCE, 0xC4];
+    // The second header: 512 of the first one and 512 of its data.
+    raw[1024..1032].copy_from_slice(&gbk);
+    raw[1024 + 148..1024 + 156].fill(b' ');
+    let sum: u32 = raw[1024..1536].iter().map(|b| *b as u32).sum();
+    raw[1024 + 148..1024 + 156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let src = dir.join("gbk.tar");
+    fs::write(&src, &raw).unwrap();
+    let out = dir.join("out");
+    assert!(matches!(run(&src, &out, &Options::default()), Err(ExtractError::Unsupported(_))));
+    assert!(!out.exists(), "nothing is left for the app's extractor to find");
+}
+
+#[test]
 fn tar_formats_round_trip_and_refuse_slip() {
     let dir = tmp("tars");
     let big = noise(1_500_000, 3);
