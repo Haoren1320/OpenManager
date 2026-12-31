@@ -33,6 +33,9 @@
 ### 🌐 WebDAV en conexiones lentas (#54)
 - Más tiempo de espera: 15 segundos para conectar y 60 para leer y escribir, y varios minutos para que el servidor confirme una subida grande, una copia o un borrado.
 
+### 📝 Editor
+- **Archivos grandes por partes:** la barra para cambiar de parte quedaba tapada por la barra de navegación del teléfono cuando la barra de símbolos estaba oculta (modo solo lectura o desactivada en Ajustes).
+
 ### 🎨 Iconos
 - **Todos los iconos del menú lateral cambian con el estilo elegido**, también «Plugins y temas», la tarjeta microSD, los marcadores y los servidores, que se quedaban fijos.
 
