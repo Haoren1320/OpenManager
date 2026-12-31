@@ -1,3 +1,28 @@
+# OpenManager v3.8.41: OM Music, un reproductor de YouTube Music, y color de fondo
+
+### 🎵 OM Music (#55)
+- **Plugin nuevo en la tienda: YouTube Music con tu cuenta o sin ella.** Busca canciones, álbumes, artistas y listas, o empieza por la página de inicio. Se instala desde Plugins y Temas › Tienda y necesita Android 7 o posterior.
+- **Selección rápida en columnas de cuatro canciones** que se pasan de lado, con **«Reproducir todo»**; este botón está también en álbumes, artistas y listas. Cuando se acaban tus canciones sigue una radio de otras parecidas; se puede apagar.
+- **Inicio de sesión opcional**, en la página de Google: la selección rápida pasa a ser la tuya y aparecen tus listas, tus álbumes y las canciones que te gustan. La app no ve tu contraseña; la sesión se guarda en el teléfono y solo se envía a YouTube.
+- **Descargas automáticas:** dos veces al día, con Wi-Fi y batería suficiente, y sin notificaciones, deja en el teléfono las canciones que más probablemente pongas y quita las que dejas de escuchar. Eliges el espacio, y vienen apagadas.
+- **Sin conexión:** lo que escuchas entero se queda para volver a oírlo sin gastar datos, y puedes descargar una canción o una lista completa.
+- **Favoritas, listas propias e historial** en el teléfono, junto a la música que ya tienes en él. Letra sincronizada de LRCLIB, cola, temporizador de apagado, velocidad y controles en la notificación.
+- No es oficial. Está basado en [Prism](https://github.com/Yigder/Prism) (GPL-3.0).
+
+### 🎨 Apariencia (#56)
+- **Color de fondo:** en Ajustes, da color a los paneles, el menú lateral y las pantallas con los mismos 20 colores del tema, sin perder contraste. El negro AMOLED sigue negro.
+
+### 📌 Acceso rápido a tus servidores (#61)
+- **Un perfil SSH en la barra lateral:** en Conexiones › ⋮ del perfil › «Acceso rápido». Al tocarlo se abren sus archivos por SFTP en el panel activo, con la sesión de la terminal si está abierta o con los datos guardados. Abrir la app o la barra no conecta con nada.
+
+### 🔙 Atrás con root (#59)
+- **Con acceso root, Atrás sigue subiendo** desde el almacenamiento interno o la SD hasta `/`. Desde la 3.6.0 se paraba ahí y solo subía la fila «..». Sin root no cambia nada.
+
+### 🛠️ Corregido
+- **Instalar OpenManager desde OpenManager con root o Shizuku** ya no parece un cierre inesperado: avisa, termina la instalación y se vuelve a abrir. Antes la app se cerraba al actualizarse y no volvía.
+- Un plugin o un tema (`.omplugin`, `.omtheme`) dentro de un ZIP o en un servidor se abre en la tienda, y no en «Abrir con…».
+- En el aviso de actualización ya no se cortan los botones «Omitir versión» y «Ver en GitHub».
+
 # OpenManager v3.8.40: la app pesa un 11 % menos y opción para el orden de los nombres
 
 ### 📦 Menos peso
