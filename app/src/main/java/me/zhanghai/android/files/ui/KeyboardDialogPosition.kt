@@ -35,23 +35,55 @@ class KeyboardDialogPosition private constructor(
     private val activityDecorView: View = activity.window.decorView
     private val minKeyboardHeight = activity.dpToDimensionPixelSize(MIN_KEYBOARD_HEIGHT_DP)
 
-    private val updateRunnable = Runnable { update() }
+    private val updateRunnable = Runnable {
+        // If it is moved now, this runs again once it has.
+        if (!update()) {
+            syncLocation()
+        }
+    }
+
+    /** Whether the window may have been moved since it last asked where it is. */
+    private var isLocationStale = false
+    private var lastInsets: WindowInsetsCompat? = null
 
     /** Whether the dialog was put above the keyboard the last time that something changed. */
     var isAboveKeyboard = false
         private set
 
-    private fun update() {
+    /** Whether the dialog has been moved. */
+    private fun update(): Boolean {
         isAboveKeyboard = isKeyboardShown()
         val gravity = if (isAboveKeyboard) {
             Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         } else {
             Gravity.CENTER
         }
-        val window = dialog.window ?: return
-        if (window.attributes.gravity != gravity) {
-            window.setGravity(gravity)
+        val window = dialog.window ?: return false
+        if (window.attributes.gravity == gravity) {
+            return false
         }
+        window.setGravity(gravity)
+        isLocationStale = true
+        updateAgainLater()
+        return true
+    }
+
+    private fun updateAgainLater() {
+        decorView.removeCallbacks(updateRunnable)
+        decorView.postDelayed(updateRunnable, UPDATE_AGAIN_DELAY_MILLIS)
+    }
+
+    /**
+     * Android 11 leaves the views of a window that was moved together with the keyboard with their
+     * old location on the screen, the one that accessibility services are given: a tap on OK of
+     * theirs would be on another button. Setting the attributes again makes the window ask for it.
+     */
+    private fun syncLocation() {
+        if (!isLocationStale || !dialog.isShowing) {
+            return
+        }
+        isLocationStale = false
+        dialog.window?.let { it.attributes = it.attributes }
     }
 
     /**
@@ -88,10 +120,14 @@ class KeyboardDialogPosition private constructor(
         }
         window.setSoftInputMode(state or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         ViewCompat.setOnApplyWindowInsetsListener(decorView) { view, insets ->
+            // Not for the same ones again, which asking for the location may bring.
+            if (insets != lastInsets) {
+                lastInsets = insets
+                isLocationStale = true
+            }
             update()
             // The window behind may hear of the keyboard a little later.
-            view.removeCallbacks(updateRunnable)
-            view.postDelayed(updateRunnable, UPDATE_AGAIN_DELAY_MILLIS)
+            updateAgainLater()
             ViewCompat.onApplyWindowInsets(view, insets)
         }
         // Before Android 11 the keyboard only moves or resizes the window.
