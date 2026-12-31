@@ -500,14 +500,21 @@
 
   // Swap a phone screenshot without a blank or a stutter: load and decode the new one first,
   // fade it in over the old one, then put it in place.
+  const hd = (src) => src.replace("screenshots/", "screenshots/hd/");
+  const srcset = (src) => `${src} 540w, ${hd(src)} 1080w`;
+  function setShot(img, src, sizes) {
+    img.sizes = sizes;
+    img.srcset = srcset(src);
+    img.src = src;
+  }
   function swapShot(img, src) {
     if (img.getAttribute("src") === src) return;
     const token = (img._swap = (img._swap || 0) + 1);
     const next = new Image();
-    next.src = src;
+    setShot(next, src, img.sizes);
     (next.decode ? next.decode() : Promise.resolve()).catch(() => {}).then(() => {
       if (img._swap !== token) return;
-      if (reduceMotion) { img.src = src; return; }
+      if (reduceMotion) { setShot(img, src, img.sizes); return; }
       for (const old of img.parentNode.querySelectorAll(".shot-top")) old.remove();
       next.className = "shot-top";
       next.alt = "";
@@ -516,7 +523,7 @@
       next.classList.add("on");
       setTimeout(() => {
         if (img._swap !== token) return;
-        img.src = src;
+        setShot(img, src, img.sizes);
         const done = () => { if (img._swap === token) next.remove(); };
         (img.decode ? img.decode() : Promise.resolve()).then(done, done);
       }, 170);
@@ -528,7 +535,7 @@
     for (const b of group.querySelectorAll("[data-src]")) {
       if (prefetched.has(b.dataset.src)) continue;
       prefetched.add(b.dataset.src);
-      new Image().src = b.dataset.src;
+      setShot(new Image(), b.dataset.src, document.getElementById(group.dataset.target).sizes);
     }
   }
 
@@ -637,7 +644,7 @@
     document.addEventListener("click", (e) => {
       const img = e.target.closest(".strip img, .phone img");
       if (!img) return;
-      big.src = img.currentSrc || img.src;
+      big.src = hd(img.getAttribute("src"));
       big.alt = img.alt;
       viewer.showModal();
     });

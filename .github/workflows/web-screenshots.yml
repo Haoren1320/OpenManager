@@ -61,14 +61,16 @@ jobs:
         python3 - <<'PY'
         import glob, os
         from PIL import Image
-        os.makedirs("web-shots/webp", exist_ok=True)
-        for png in sorted(glob.glob("web-shots/*.png")):
-            img = Image.open(png).convert("RGB")
-            w = 540
-            img = img.resize((w, round(img.height * w / img.width)), Image.LANCZOS)
-            out = "web-shots/webp/" + os.path.basename(png)[:-4] + ".webp"
-            img.save(out, "WEBP", quality=80, method=6)
-            print(out, os.path.getsize(out))
+        # 540 px for the page, and the full width for sharp screens and the viewer.
+        for folder, w, quality in (("web-shots/webp", 540, 80), ("web-shots/webp/hd", 1080, 82)):
+            os.makedirs(folder, exist_ok=True)
+            for png in sorted(glob.glob("web-shots/*.png")):
+                img = Image.open(png).convert("RGB")
+                if img.width != w:
+                    img = img.resize((w, round(img.height * w / img.width)), Image.LANCZOS)
+                out = folder + "/" + os.path.basename(png)[:-4] + ".webp"
+                img.save(out, "WEBP", quality=quality, method=6)
+                print(out, os.path.getsize(out))
         PY
     - name: Upload screenshots
       if: always()
