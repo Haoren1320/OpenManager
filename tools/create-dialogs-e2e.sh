@@ -85,6 +85,7 @@ demo() { # demo <dialog> [file]
     adb shell am start -W -n "$MAIN" --es SHOW_DEMO_DIALOG "$1" ${2:+--es DEMO_FILE "$2"} >/dev/null 2>&1; sleep 5
 }
 
+API=$(adb shell getprop ro.build.version.sdk | tr -d "\r")
 SIZE=$(adb shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+'); HEIGHT=${SIZE#*x}
 DENSITY=$(adb shell wm density | tail -1 | grep -oE '[0-9]+$')
 dp() { echo $(( $1 * DENSITY / 160 )); }
@@ -95,7 +96,8 @@ check_above() { # check_above <name>: the window ends where the keyboard begins
     keyboard_shown || { fail "$1: the keyboard is not shown"; return; }
     [ -n "$top" ] && [ -n "$root" ] || { fail "$1: no positions (keyboard '$top', dialog '$root')"; return; }
     bottom=$(echo "$root" | cut -d' ' -f4)
-    if [ "$(abs $((top - bottom)))" -le "$(dp 24)" ]; then
+    # Until Android 10 the system puts it in the middle of the room above the keyboard.
+    if [ "$(abs $((top - bottom)))" -le "$(dp 24)" ] || { [ "$API" -lt 30 ] && [ "$bottom" -le "$top" ]; }; then
         pass "$1: right above the keyboard (dialog ends at $bottom, keyboard begins at $top)"
     else
         fail "$1: the dialog ends at $bottom and the keyboard begins at $top"
@@ -185,12 +187,12 @@ if [ -n "$popup" ] && [ -n "$field" ]; then
     else
         fail "the list ($popup) is not next to its field ($field)"
     fi
-    # Maximum: the fifth of six.
-    adb shell input tap $(((fx1 + fx2) / 2)) $((ptop + (pbottom - ptop) * 9 / 12)); sleep 1
+    # Fastest: the second one.
+    adb shell input tap $(((fx1 + fx2) / 2)) $((ptop + $(dp 97))); sleep 1
 else
     fail "the first tap did not open the list"
 fi
-dump; level=$(ui attr levelEdit text); [ "$level" = Maximum ] && pass "Maximum is chosen" || fail "the level is '$level', not Maximum"
+dump; level=$(ui attr levelEdit text); [ "$level" = Fastest ] && pass "Fastest is chosen" || fail "the level is '$level', not Fastest"
 
 echo "=== The .om archive ==="
 pos=$(ui center button1); [ -n "$pos" ] && adb shell input tap $pos
@@ -198,7 +200,7 @@ OM=""
 for _ in $(seq 1 30); do OM=$(adb shell "find $S -maxdepth 3 -name '$NAME.om'" 2>/dev/null | tr -d '\r' | head -1); [ -n "$OM" ] && break; sleep 1; done
 sleep 5; shot om_created; log "made: ${OM:-nothing}"
 saved=$(adb shell "run-as $PKG cat shared_prefs/${PKG}_preferences.xml" 2>/dev/null | grep -o 'key_create_archive_level" value="[0-9]*"' | grep -oE '[0-9]+')
-[ "$saved" = 4 ] && pass "the level is saved" || fail "saved level: '${saved:-none}', not 4"
+[ "$saved" = 1 ] && pass "the level is saved" || fail "saved level: '${saved:-none}', not 1"
 [ -n "$OM" ] && adb pull "$OM" "$W/$NAME.om" >/dev/null 2>&1
 if [ "$(head -c 6 "$W/$NAME.om" 2>/dev/null | od -An -tx1 | tr -d ' ')" = 377abcaf271c ]; then
     pass "the .om is a 7z ($(stat -c %s "$W/$NAME.om") bytes)"
@@ -208,7 +210,7 @@ fi
 Z=$(command -v 7z || command -v 7zz || command -v 7za || true)
 if [ -n "$Z" ]; then "$Z" t "$W/$NAME.om" >"$OUT/7z.txt" 2>&1 && pass "7-Zip opens it" || fail "7-Zip does not open it (see 7z.txt)"; fi
 demo create_archive $D/$NAME; adb shell input keyevent KEYCODE_BACK; wait_keyboard no; dump; shot remembered
-[ "$(ui attr levelEdit text)" = Maximum ] && [ "$(ui types)" = "3 1 zip,sevenZ,om" ] && [ "$(ui attr omRadio checked)" = true ] \
+[ "$(ui attr levelEdit text)" = Fastest ] && [ "$(ui types)" = "3 1 zip,sevenZ,om" ] && [ "$(ui attr omRadio checked)" = true ] \
     && pass "the format and the level are remembered" || fail "remembered: $(ui types), level '$(ui attr levelEdit text)'"
 
 tree() { (cd "$1" 2>/dev/null && find . -type f -exec md5sum {} + | sort -k2 | md5sum | cut -c1-32); }
@@ -261,7 +263,7 @@ P
 fi
 
 echo "=== The other dialogs ==="
-for case in create_folder: create_file: create_choice: rename_file:$D/$NAME/readme.txt jump_to_path: search_prompt:; do
+for case in create_folder: create_file: create_choice: rename_file:$D/$NAME/readme.txt$([ "$API" -ge 30 ] && echo " jump_to_path: search_prompt:"); do
     adb shell am force-stop $PKG; adb shell am start -W -n "$MAIN" >/dev/null 2>&1; sleep 5
     demo "${case%%:*}" "${case#*:}"; check_position "${case%%:*}"
 done

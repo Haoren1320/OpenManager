@@ -142,6 +142,8 @@ internal class ImageViewerAdapter(
     private fun bindImage(holder: ViewHolder, path: Path) {
         val binding = holder.binding
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
+        // Most of the screen, with a wide picture on an upright phone.
+        binding.image.setOnOutsidePhotoTapListener { listener(it) }
         binding.largeImage.setOnClickListener(listener)
         // A tap on an error tries again.
         binding.errorText.setOnClickListener {

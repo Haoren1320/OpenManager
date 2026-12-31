@@ -176,6 +176,8 @@ adb shell settings put system user_rotation 0; sleep 4
 players=$(adb logcat -d -s OMGallery | awk '/Video [^ ]+ at=/{n++} /Video released/{n--} {if (n > m) m = n} END {print m + 0}')
 check "there is never more than one player ($players)" test "$players" -le 1
 
+# Not playing, or the screen changes too much to be read.
+open_gallery 02.mp4
 [ -n "$(node center id openPlayer)" ] || { adb shell input tap $((W / 2)) $((H * 30 / 100)); sleep 1; }
 tap id openPlayer; sleep 4; shot 06_full_player
 check "the button opens the video player" \
