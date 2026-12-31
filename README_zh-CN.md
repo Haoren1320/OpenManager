@@ -45,16 +45,16 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/01_home_dark.webp" alt="双面板" /><br><sub><b>双面板</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/20_lang_zh.webp" alt="侧边菜单" /><br><sub><b>侧边菜单</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/13_apk_dialog.webp" alt="APK 信息" /><br><sub><b>APK 信息</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/14_editor.webp" alt="代码编辑器" /><br><sub><b>代码编辑器</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/01_home_dark.webp"><img src="web/screenshots/hd/01_home_dark.webp" alt="双面板" /></a><br><sub><b>双面板</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/20_lang_zh.webp"><img src="web/screenshots/hd/20_lang_zh.webp" alt="侧边菜单" /></a><br><sub><b>侧边菜单</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/13_apk_dialog.webp"><img src="web/screenshots/hd/13_apk_dialog.webp" alt="APK 信息" /></a><br><sub><b>APK 信息</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/14_editor.webp"><img src="web/screenshots/hd/14_editor.webp" alt="代码编辑器" /></a><br><sub><b>代码编辑器</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/50_store.webp" alt="插件商店" /><br><sub><b>插件商店</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/50_store.webp"><img src="web/screenshots/hd/50_store.webp" alt="插件商店" /></a><br><sub><b>插件商店</b></sub></td>
     <td align="center" width="25%"><img src="https://raw.githubusercontent.com/uamo11/OpenManager-Plugins/main/plugins/linux-ubuntu/screenshots/ubuntu-1-git.png" alt="终端里的 Ubuntu" /><br><sub><b>终端里的 Ubuntu</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/33_sqlite.webp" alt="SQLite 编辑器" /><br><sub><b>SQLite 编辑器</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/32_apps_bloatware.webp" alt="预装软件" /><br><sub><b>应用与预装软件</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/33_sqlite.webp"><img src="web/screenshots/hd/33_sqlite.webp" alt="SQLite 编辑器" /></a><br><sub><b>SQLite 编辑器</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/32_apps_bloatware.webp"><img src="web/screenshots/hd/32_apps_bloatware.webp" alt="预装软件" /></a><br><sub><b>应用与预装软件</b></sub></td>
   </tr>
 </table>
 

@@ -45,16 +45,16 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/01_home_dark.webp" alt="Dual panel" /><br><sub><b>Dual panel</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/12_drawer.webp" alt="Side menu" /><br><sub><b>Side menu</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/13_apk_dialog.webp" alt="APK information" /><br><sub><b>APK information</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/14_editor.webp" alt="Code editor" /><br><sub><b>Code editor</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/01_home_dark.webp"><img src="web/screenshots/hd/01_home_dark.webp" alt="Dual panel" /></a><br><sub><b>Dual panel</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/12_drawer.webp"><img src="web/screenshots/hd/12_drawer.webp" alt="Side menu" /></a><br><sub><b>Side menu</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/13_apk_dialog.webp"><img src="web/screenshots/hd/13_apk_dialog.webp" alt="APK information" /></a><br><sub><b>APK information</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/14_editor.webp"><img src="web/screenshots/hd/14_editor.webp" alt="Code editor" /></a><br><sub><b>Code editor</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="web/screenshots/50_store.webp" alt="Plugin store" /><br><sub><b>Plugin store</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/50_store.webp"><img src="web/screenshots/hd/50_store.webp" alt="Plugin store" /></a><br><sub><b>Plugin store</b></sub></td>
     <td align="center" width="25%"><img src="https://raw.githubusercontent.com/uamo11/OpenManager-Plugins/main/plugins/linux-ubuntu/screenshots/ubuntu-1-git.png" alt="Ubuntu in the terminal" /><br><sub><b>Ubuntu in the terminal</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/33_sqlite.webp" alt="SQLite editor" /><br><sub><b>SQLite editor</b></sub></td>
-    <td align="center" width="25%"><img src="web/screenshots/32_apps_bloatware.webp" alt="Bloatware" /><br><sub><b>Apps and bloatware</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/33_sqlite.webp"><img src="web/screenshots/hd/33_sqlite.webp" alt="SQLite editor" /></a><br><sub><b>SQLite editor</b></sub></td>
+    <td align="center" width="25%"><a href="web/screenshots/hd/32_apps_bloatware.webp"><img src="web/screenshots/hd/32_apps_bloatware.webp" alt="Bloatware" /></a><br><sub><b>Apps and bloatware</b></sub></td>
   </tr>
 </table>
 
