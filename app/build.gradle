@@ -113,6 +113,8 @@ android {
                     // What ANTLR's tool writes parsers in other languages with: smali only runs one.
                     '/org/antlr/codegen/**',
                     '/org/antlr/tool/templates/**',
+                    // All of them are in assets/frameworks.xz (PackedFrameworks.kt), in a quarter of the room.
+                    '/frameworks/android/**',
             ]
             pickFirsts += [
                     '**/*.txt',
@@ -603,6 +605,9 @@ dependencies {
     implementation "org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark_version"
     implementation "org.commonmark:commonmark-ext-task-list-items:$commonmark_version"
     implementation "org.commonmark:commonmark-ext-autolink:$commonmark_version"
+
+    // Reads assets/frameworks.xz.
+    implementation 'org.tukaani:xz:1.10'
 
     // Dex Editor Plus: smali-dexlib2, smali-baksmali, and smali
     def smali_version = '3.0.9'
