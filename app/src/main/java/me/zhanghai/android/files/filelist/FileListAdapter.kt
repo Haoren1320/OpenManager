@@ -265,6 +265,67 @@ class FileListAdapter(
             }
         }
 
+    /** Folders show how many items they hold and their size, measured while they are on screen (#46). */
+    var showFolderStats: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) for (holder in attachedHolders) cancelFolderStats(holder)
+            if (itemCount > 0) refreshVisibleItems()
+        }
+
+    /** The rows on screen: the only ones whose folder is measured. */
+    private val attachedHolders = LinkedHashSet<ViewHolder>()
+
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        super.onViewAttachedToWindow(holder)
+        attachedHolders.add(holder)
+        if (showFolderStats) requestFolderStats(holder)
+    }
+
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        super.onViewDetachedFromWindow(holder)
+        attachedHolders.remove(holder)
+        cancelFolderStats(holder)
+    }
+
+    /** Not while the list flings by: [updateFlingState] asks for the rows where it stops. */
+    private fun requestFolderStats(holder: ViewHolder) {
+        val file = holder.boundFile
+        if (!showFolderStats || isFlinging || isSearching || file == null || holder.descriptionText == null ||
+            !LocalFolderStats.isMeasured(file)
+        ) {
+            cancelFolderStats(holder)
+            return
+        }
+        val path = file.path.toString()
+        if (holder.measuredFolder != path) cancelFolderStats(holder)
+        holder.measuredFolder = path
+        LocalFolderStats.stats.request(holder, path, file.attributes.lastModifiedTime().toMillis()) {
+            if (holder.measuredFolder == path) drawFolderStats(holder, path)
+        }
+    }
+
+    private fun cancelFolderStats(holder: ViewHolder) {
+        val path = holder.measuredFolder ?: return
+        holder.measuredFolder = null
+        LocalFolderStats.stats.cancel(holder, path)
+    }
+
+    private fun drawFolderStats(holder: ViewHolder, path: String) {
+        val stats = LocalFolderStats.stats.get(path) ?: return
+        holder.descriptionText?.let { view ->
+            val description = holder.folderDescription ?: return
+            view.text = stats.items?.let {
+                "$description  " + view.resources.getQuantityString(R.plurals.om_folder_items, it, it)
+            } ?: description
+        }
+        holder.sizeText?.let { view ->
+            view.isVisible = stats.bytes != null
+            stats.bytes?.let { view.text = FileListEngine.formatCompactFileSize(it) }
+        }
+    }
+
     var thumbnailLoadMode: Int = 0
         set(value) {
             if (field != value) {
@@ -286,6 +347,9 @@ class FileListAdapter(
         if (_isFlinging == flinging) return
         val stoppedFlinging = _isFlinging && !flinging
         _isFlinging = flinging
+        if (stoppedFlinging && showFolderStats) {
+            for (holder in attachedHolders) requestFolderStats(holder)
+        }
         if (stoppedFlinging && FileListEngine.shouldDeferThumbnailsDuringFling(
                 thumbnailLoadMode, itemCount, visualPerformanceMode
             ) && thumbnailLoadMode != 2
@@ -729,6 +793,7 @@ class FileListAdapter(
         if (isParent) {
             holder.isParentItem = true
             holder.boundFile = null
+            cancelFolderStats(holder)
             if (!holder.itemLayout.isEnabled) {
                 holder.itemLayout.isEnabled = true
             }
@@ -890,6 +955,14 @@ class FileListAdapter(
                 sizeView.isVisible = true
                 sizeView.text = FileListEngine.formatCompactFileSize(attributes.size())
             }
+        }
+        if (showFolderStats) {
+            holder.folderDescription = holder.descriptionText?.text
+            if (isDirectory && !isSearching && holder.descriptionText != null && LocalFolderStats.isMeasured(file)) {
+                drawFolderStats(holder, path.toString())
+            }
+            // Bound again while on screen (the list was loaded again): no attaching will ask for it.
+            if (holder in attachedHolders) requestFolderStats(holder)
         }
 
         val iconRes = iconResOf(file)
@@ -1171,6 +1244,7 @@ class FileListAdapter(
 
     override fun onViewRecycled(holder: ViewHolder) {
         super.onViewRecycled(holder)
+        cancelFolderStats(holder)
         holder.boundFile = null
         holder.isParentItem = false
         if (holder.hasActiveThumbnail) {
@@ -1451,6 +1525,9 @@ class FileListAdapter(
         var nameBar: View? = null
         var resolutionBadge: TextView? = null
         var boundFile: FileItem? = null
+        /** The folder being measured for this row ([FolderStats]), and its description without that. */
+        var measuredFolder: String? = null
+        var folderDescription: CharSequence? = null
         var isParentItem: Boolean = false
         var appliedStyleVersion: Int = -1
         var appliedIsParentStyle: Boolean = false

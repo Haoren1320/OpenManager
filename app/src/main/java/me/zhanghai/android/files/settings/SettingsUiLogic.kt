@@ -51,6 +51,7 @@ object SettingsUiLogic {
         "key_file_list_animation" to "animacion animaciones lista transicion smooth fps",
         "key_file_list_size" to "tamano lista compacto mediano grande fila densidad densidad size compact",
         "key_file_list_dividers" to "lineas divisoras separadores lista dividers separator lines",
+        "key_folder_stats" to "carpetas numero archivos elementos tamano peso ocupa folder size count items",
         "key_max_lines_file_name" to "lineas nombre archivo truncar wrap lines filename",
         "key_file_name_ellipsize" to "marquesina elipsis nombre largo marquee ellipsize filename",
         "key_file_list_time_preference" to "hora segundos anio fecha lista time date",

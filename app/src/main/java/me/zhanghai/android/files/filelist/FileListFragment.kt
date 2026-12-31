@@ -1024,6 +1024,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         Settings.DISABLE_PERMISSION_IN_FILE_LIST.observe(viewLifecycleOwner) {
             adapter.disablePermissionInFileList = it
         }
+        Settings.FOLDER_STATS.observe(viewLifecycleOwner) { adapter.showFolderStats = it }
         Settings.THUMBNAIL_LOAD_MODE.observe(viewLifecycleOwner) {
             adapter.thumbnailLoadMode = it.toIntOrNull() ?: 0
         }
@@ -1456,6 +1457,10 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
         val isLoading = stateful is Loading
+        if (stateful is Success && !isSearching && currentPath.isLinuxPath && Settings.FOLDER_STATS.valueCompat) {
+            // It also loads again when something in it changes: the folders above changed size.
+            LocalFolderStats.stats.invalidate(currentPath.toString())
+        }
         val subtitle = when {
             stateful is Failure -> getString(R.string.error)
             isLoading && (files == null || !isSearching) -> getString(R.string.loading)
@@ -2326,6 +2331,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     private fun refresh() {
+        // Asked by the user: the folders' sizes too.
+        if (Settings.FOLDER_STATS.valueCompat) LocalFolderStats.stats.invalidateAll()
         viewModel.reload()
     }
 

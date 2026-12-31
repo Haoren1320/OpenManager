@@ -364,6 +364,10 @@ object Settings {
             R.bool.pref_default_value_file_list_dividers
         )
 
+    /** Folders show how many items they hold and their size (#46). */
+    val FOLDER_STATS: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(R.string.pref_key_folder_stats, R.bool.pref_default_value_folder_stats)
+
     val MOVE_TO_RECYCLE_BIN_ON_DELETE: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_move_to_recycle_bin_on_delete,

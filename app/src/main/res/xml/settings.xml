@@ -304,6 +304,13 @@
             android:defaultValue="@bool/pref_default_value_file_list_dividers"
             app:iconSpaceReserved="true" />
 
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_folder_stats"
+            android:title="@string/settings_folder_stats_title"
+            android:summary="@string/settings_folder_stats_summary"
+            android:defaultValue="@bool/pref_default_value_folder_stats"
+            app:iconSpaceReserved="true" />
+
         <Preference
             android:key="@string/pref_key_bottom_bar_long_press"
             android:title="@string/om_long_press_title"

@@ -229,6 +229,7 @@ object SettingsIconHelper {
             "key_visual_performance_mode" -> IconSpec(R.drawable.ic_perf_bolt_24dp, COLOR_EMERALD)
             "key_thumbnail_load_mode" -> IconSpec(R.drawable.image_icon_white_24dp, COLOR_BLUE)
             "key_file_list_dividers" -> IconSpec(R.drawable.ic_list_dividers_24dp, COLOR_SLATE)
+            "key_folder_stats" -> IconSpec(R.drawable.directory_icon_white_24dp, COLOR_AMBER)
             "key_file_list_size" -> IconSpec(R.drawable.ic_format_size_24dp, COLOR_TEAL)
             "key_max_lines_file_name" -> IconSpec(R.drawable.ic_list_dividers_24dp, COLOR_INDIGO)
             "key_file_list_time_preference" -> IconSpec(R.drawable.alarm_icon_white_24dp, COLOR_CYAN)

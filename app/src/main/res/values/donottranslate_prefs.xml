@@ -73,6 +73,8 @@
     </string-array>
     <string name="pref_key_file_list_dividers">key_file_list_dividers</string>
     <bool name="pref_default_value_file_list_dividers">false</bool>
+    <string name="pref_key_folder_stats">key_folder_stats</string>
+    <bool name="pref_default_value_folder_stats">false</bool>
     <string name="pref_key_file_list_animation">key_file_list_animation</string>
     <bool name="pref_default_value_file_list_animation">true</bool>
     <string name="pref_key_file_name_ellipsize">key_file_name_ellipsize</string>
