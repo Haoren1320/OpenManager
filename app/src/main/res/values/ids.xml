@@ -3,6 +3,7 @@
     <item name="tag_palette_role" type="id" />
     <item name="diskAnalysisContainer" type="id" />
     <item name="diskAnalysisList" type="id" />
+    <item name="webChatInput" type="id" />
     <item name="tag_ui_icon_tint" type="id" />
     <item name="tag_ui_icon_bg" type="id" />
     <item name="tag_ui_icon_size" type="id" />

@@ -38,14 +38,17 @@ import java.util.zip.ZipOutputStream
  *   server locks itself after [MAX_FAILED_CODES] wrong codes, so it cannot be guessed;
  * - paths are resolved inside [root] only (no `..` or symlink escapes);
  * - uploaded pages are never served inline, so a file cannot run script with the code's rights;
- * - with [shared], names in [root], only those can be seen and nothing can be changed.
+ * - with [shared], names in [root], only those can be seen and nothing can be changed;
+ * - with [chat], messages and files go both ways behind the same code: the files received get a
+ *   safe name in its folder and are never replaced nor shown inline.
  */
 class WebAccessServer(
     private val root: File,
     private val code: String,
     private val indexHtml: String,
     private val deviceName: String = "Android",
-    private val shared: Set<String>? = null
+    private val shared: Set<String>? = null,
+    private val chat: WebChat? = null
 ) {
     private var serverSocket: ServerSocket? = null
     private var pool: ExecutorService? = null
@@ -181,6 +184,10 @@ class WebAccessServer(
                 "GET" to "/api/ls" -> sendJson(out, listJson(resolve(request.query["p"])))
                 "GET" to "/api/dl" -> download(request, out)
                 "GET" to "/api/zip" -> downloadFolder(request, out)
+                "GET" to "/api/chat" -> sendJson(out, chat().toJson(request.query["since"]?.toLongOrNull() ?: 0))
+                "POST" to "/api/chat" -> receiveMessage(request, out)
+                "PUT" to "/api/chat/up" -> receiveFile(request, out)
+                "GET" to "/api/chat/dl" -> sendAttachment(request, out)
                 else -> if (shared == null) handleChange(request, out) else throw ApiError(404, "not found")
             }
         } catch (e: ApiError) {
@@ -376,6 +383,70 @@ class WebAccessServer(
         sendJson(out, """{"ok":true}""")
     }
 
+    private fun chat(): WebChat = chat ?: throw ApiError(404, "not found")
+
+    private fun receiveMessage(request: Request, out: OutputStream) {
+        val chat = chat()
+        val length = request.headers["content-length"]?.toLongOrNull() ?: throw ApiError(411, "length required")
+        // Up to 3 bytes for each character, and some room for what is trimmed.
+        if (length < 0 || length > WebChat.MAX_TEXT * 4) {
+            if (length <= MAX_DRAIN_BYTES) copy(request.body, NullOutputStream, length)
+            throw ApiError(413, "too long")
+        }
+        val body = ByteArrayOutputStream()
+        copy(request.body, body, length)
+        if (body.size().toLong() != length) throw ApiError(400, "incomplete")
+        val message = try {
+            chat.send(false, body.toString(Charsets.UTF_8.name()))
+        } catch (_: WebChat.TooLongException) {
+            throw ApiError(413, "too long")
+        } ?: throw ApiError(400, "empty")
+        sendJson(out, """{"id":${message.id}}""")
+    }
+
+    private fun receiveFile(request: Request, out: OutputStream) {
+        val chat = chat()
+        val length = request.headers["content-length"]?.toLongOrNull()?.takeIf { it >= 0 }
+            ?: throw ApiError(411, "length required")
+        val folder = chat.folder
+        if (folder == null || !folder.isDirectory && !folder.mkdirs() || folder.usableSpace - length < MIN_FREE_BYTES) {
+            // Read first, as in [upload].
+            if (length <= MAX_DRAIN_BYTES) copy(request.body, NullOutputStream, length)
+            throw if (folder == null) ApiError(403, "read only") else ApiError(507, "no space")
+        }
+        val name = WebChat.safeName(request.query["n"].orEmpty())
+        val temp = File.createTempFile(".chat", ".omupload", folder)
+        val target = try {
+            temp.outputStream().use { copy(request.body, it, length) }
+            if (temp.length() != length) throw ApiError(400, "incomplete")
+            // One at a time: two files with the same name must not take the same place.
+            synchronized(chat) {
+                WebChat.freeFile(folder, name).also { if (!temp.renameTo(it)) throw ApiError(500, "save failed") }
+            }
+        } finally {
+            temp.delete()
+        }
+        onChange?.invoke(folder)
+        val message = chat.send(false, WebChat.Attachment(target.name, length, target.path) { FileInputStream(target) })
+        sendJson(out, """{"id":${message.id}}""")
+    }
+
+    private fun sendAttachment(request: Request, out: OutputStream) {
+        val attachment = chat().attachment(request.query["id"]?.toLongOrNull() ?: 0) ?: throw ApiError(404, "missing")
+        val input = try {
+            attachment.open()
+        } catch (_: Exception) {
+            throw ApiError(404, "missing")
+        }
+        input.use {
+            writeHead(
+                out, 200, "application/octet-stream", attachment.size,
+                mapOf("Content-Disposition" to disposition(attachment.name, false))
+            )
+            copy(it, out, attachment.size)
+        }
+    }
+
     /** A symlink's real path differs from its own place in the folder. */
     private fun isSymlink(file: File): Boolean = runCatching {
         val parent = file.absoluteFile.parentFile?.canonicalFile ?: return false
@@ -440,6 +511,8 @@ class WebAccessServer(
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val SOCKET_TIMEOUT_MS = 60_000
         private const val MAX_DRAIN_BYTES = 64L * 1024 * 1024
+        /** A phone without any free space stops working well: files of the chat leave this much. */
+        private const val MIN_FREE_BYTES = 64L * 1024 * 1024
 
         private object NullOutputStream : OutputStream() {
             override fun write(b: Int) = Unit
@@ -483,6 +556,8 @@ class WebAccessServer(
                     c == '\n' -> sb.append("\\n")
                     c == '\r' -> sb.append("\\r")
                     c == '\t' -> sb.append("\\t")
+                    // Harmless even if it ever ended up inside a page.
+                    c == '<' || c == '>' || c == '&' -> sb.append(String.format("\\u%04x", c.code))
                     c < ' ' || c == ' ' || c == ' ' -> sb.append(String.format("\\u%04x", c.code))
                     else -> sb.append(c)
                 }
@@ -502,8 +577,10 @@ class WebAccessServer(
             404 -> "Not Found"
             409 -> "Conflict"
             411 -> "Length Required"
+            413 -> "Content Too Large"
             416 -> "Range Not Satisfiable"
             423 -> "Locked"
+            507 -> "Insufficient Storage"
             else -> "Error"
         }
 

@@ -46,6 +46,7 @@ If Android's own backup is on in your phone, Android may include the app's setti
 | Usage access (optional) | Size and last use of each app |
 | Notifications and work in the background | Copies, downloads, servers, terminal and audio playback |
 | Network | What the table above says |
+| Nearby devices or, until Android 12, location (optional) | Only asked for by the button that creates a hotspot in Browser access, because Android requires it. The app does not read your location |
 | Start with the phone | To put back what you left on, such as protections or servers |
 | Change protected settings (optional) | Only if you grant it with ADB, for the editor of Android's settings database |
 | Root and Shizuku (optional) | Only if you grant them, for what needs them |
@@ -102,6 +103,7 @@ Si la copia de seguridad de Android está activada en tu teléfono, Android pued
 | Acceso de uso (opcional) | Tamaño y último uso de cada app |
 | Notificaciones y trabajo en segundo plano | Copias, descargas, servidores, terminal y audio |
 | Red | Lo que dice la tabla de arriba |
+| Dispositivos cercanos o, hasta Android 12, ubicación (opcional) | Solo los pide el botón que crea un punto de acceso en Acceso desde el navegador, porque Android lo exige. La app no lee tu ubicación |
 | Iniciarse con el teléfono | Volver a poner lo que dejaste activado, como protecciones o servidores |
 | Cambiar ajustes protegidos (opcional) | Solo si lo concedes con ADB, para el editor de la base de datos de ajustes de Android |
 | Root y Shizuku (opcionales) | Solo si los concedes, para lo que los necesita |
