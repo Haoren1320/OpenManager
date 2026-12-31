@@ -71,7 +71,7 @@ X
         || stop "can't build $(basename "$1")"
 }
 mkdir "$W/in" "$W/bundle"
-make_apk "$W/in/probe1.apk" 1 one; make_apk "$W/in/probe2.apk" 2 one; make_apk "$W/in/othersign.apk" 3 other
+make_apk "$W/in/probe1.apk" 1 one; make_apk "$W/in/probe2.apk" 2 one; make_apk "$W/in/othersign.apk" 5 other
 make_apk "$W/bundle/base.apk" 4 one; make_apk "$W/bundle/split_extra.apk" 4 one extra
 (cd "$W/bundle" && zip -q "$W/in/bundle.apks" base.apk split_extra.apk) || stop "zip"
 (cd "$W/in" && zip -q packed.zip probe1.apk) || stop "zip"
