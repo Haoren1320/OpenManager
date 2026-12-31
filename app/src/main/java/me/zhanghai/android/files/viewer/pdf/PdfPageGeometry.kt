@@ -196,6 +196,20 @@ class PdfPageText(val text: String, private val glyphs: FloatArray) {
         return best
     }
 
+    /** The word that the character [index] is in. A Chinese or Japanese character is one by itself. */
+    fun wordAt(index: Int): IntRange {
+        if (!isPartOfWord(text[index])) return index..index
+        var first = index
+        var last = index
+        while (first > 0 && isPartOfWord(text[first - 1])) first--
+        while (last + 1 < text.length && isPartOfWord(text[last + 1])) last++
+        return first..last
+    }
+
+    private fun isPartOfWord(c: Char): Boolean =
+        (c.isLetterOrDigit() || c == '\'' || c == '\u2019' || c == '\u00AD' || c in '\u0300'..'\u036F') &&
+            c !in '\u2E80'..'\u9FFF' && c !in '\uF900'..'\uFAFF'
+
     private fun outside(value: Float, from: Float, to: Float): Float = when {
         value < from -> from - value
         value > to -> value - to

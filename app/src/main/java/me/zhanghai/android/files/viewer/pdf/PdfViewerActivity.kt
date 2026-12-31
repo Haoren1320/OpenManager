@@ -30,6 +30,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -53,9 +54,12 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.databinding.ActivityPdfViewerBinding
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.filelist.SmartUriPathResolver
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.content.ContentPath
+import me.zhanghai.android.files.provider.root.DeadManProtectionManager
 import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.provider.linux.isLinuxPath
@@ -71,7 +75,7 @@ import me.zhanghai.android.systemuihelper.SystemUiHelper
 import java.io.File
 import java.io.FileOutputStream
 
-class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
+class PdfViewerActivity : AppActivity(), PdfSearchController.Host, PdfAnnotationController.Host {
 
     private lateinit var binding: ActivityPdfViewerBinding
     private lateinit var systemUiHelper: SystemUiHelper
@@ -82,9 +86,18 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
 
     private lateinit var search: PdfSearchController
 
-    /** Back closes the search before it leaves the document. */
+    private lateinit var annotations: PdfAnnotationController
+    private val viewModel by viewModels<PdfViewerViewModel>()
+    private val copyLauncher = registerForActivityResult(FileListActivity.CreateFileContract()) { target ->
+        target?.let { annotations.saveCopy(it) }
+    }
+
+    /** The height of the navigation bar, under which the pages go too. */
+    private var navigationBarHeight = 0
+
+    /** Back closes the search or the annotations before it leaves the document. */
     private val backCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = search.close()
+        override fun handleOnBackPressed() = if (search.isOpen) search.close() else annotations.close()
     }
 
     private var currentPath: Path? = null
@@ -126,7 +139,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { leaveToIncomingFile() }
+        binding.toolbar.setNavigationOnClickListener { annotations.close { leaveToIncomingFile() } }
 
         setupSystemUi()
         setupWindowInsets()
@@ -147,6 +160,8 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
         binding.btnOpenExternal.setOnClickListener { openExternal() }
         setupReadAloudBar()
         search = PdfSearchController(binding.searchBar, lifecycleScope, this)
+        annotations = PdfAnnotationController(this, binding.annotateBar, binding.recyclerView, viewModel, this)
+        binding.annotateBar.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateListBottom() }
         onBackPressedDispatcher.addCallback(this, backCallback)
         if (BuildConfig.DEBUG) {
             androidx.core.content.ContextCompat.registerReceiver(
@@ -190,9 +205,14 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
                 leftInset + barPadding, barPadding / 2, rightInset + barPadding, navBarHeight + barPadding
             )
 
+            binding.annotateBar.root.setPadding(
+                leftInset + barPadding, barPadding / 2, rightInset + barPadding, navBarHeight + barPadding / 2
+            )
+            navigationBarHeight = navBarHeight
+
             // Tall enough for the title and the page subtitle (44 dp cut the subtitle in half).
             val actionBarHeight = (56 * resources.displayMetrics.density).toInt()
-            binding.recyclerView.setPadding(leftInset, statusBarHeight + actionBarHeight, rightInset, navBarHeight)
+            binding.recyclerView.setPadding(leftInset, statusBarHeight + actionBarHeight, rightInset, listBottom())
 
             val badgeMargin = (16 * resources.displayMetrics.density).toInt() + navBarHeight
             (binding.pageBadge.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
@@ -203,6 +223,20 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
             }
             insets
         }
+    }
+
+    /** The end of the last page can be seen over the bar of the annotations. */
+    private fun listBottom(): Int {
+        val bar = binding.annotateBar.root
+        return if (bar.visibility == View.VISIBLE) maxOf(bar.height, navigationBarHeight) else navigationBarHeight
+    }
+
+    private fun updateListBottom() {
+        val list = binding.recyclerView
+        val bottom = listBottom()
+        if (list.paddingBottom == bottom) return
+        // Not in the middle of the layout that says how tall the bar is.
+        list.post { list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, listBottom()) }
     }
 
     private fun loadThemePreference() {
@@ -339,7 +373,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
             // The whole document zooms (pinch / double tap); pages are rendered again for the
             // zoom once it settles so the text stays sharp.
             zoomEnabled = !isPagedMode
-            onSingleTap = { onPageTapped() }
+            onSingleTap = { x, y -> if (!annotations.showNoteAt(x, y)) onPageTapped() }
             onZoomSettled = { zoom -> onDocumentZoomChanged(zoom) }
             layoutManager = LinearLayoutManager(this@PdfViewerActivity, RecyclerView.VERTICAL, false)
             adapter = this@PdfViewerActivity.adapter
@@ -376,15 +410,86 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
             }
         }
         restoreLastPage()
+        annotations.load(engine)
     }
 
     private fun onPageTapped() {
-        // The search bar is in the bars that a tap hides.
-        if (!search.isOpen) systemUiHelper.toggle()
+        // The search bar is in the bars that a tap hides, and the annotations need them too.
+        if (!search.isOpen && !annotations.isOpen) systemUiHelper.toggle()
     }
 
     private fun bindOverlay(page: Int, overlay: PdfPageOverlayView) {
+        overlay.setMarks(annotations.marksOn(page))
         overlay.setMatches(search.matchesOn(page), search.currentOn(page))
+    }
+
+    // --- Annotations ---
+
+    override val documentPath: Path?
+        get() = currentPath?.takeIf { it !is ContentPath }
+
+    override val documentUri: Uri?
+        get() = externalUri ?: (currentPath as? ContentPath)?.uri
+
+    override fun onMarksChanged(page: Int) {
+        if (page == PdfAnnotationController.ALL_PAGES) adapter?.refreshOverlays() else adapter?.refreshOverlay(page)
+    }
+
+    override fun onAnnotatingChanged() {
+        updateBackCallback()
+        updateListBottom()
+        invalidateOptionsMenu()
+        if (!annotations.isOpen) return
+        search.close()
+        closeReadAloud()
+        systemUiHelper.show()
+        // One finger draws, so the pages have to move and zoom all together with two.
+        if (isPagedMode) toggleViewMode()
+    }
+
+    override fun canModifyDocument(): Boolean {
+        val path = currentPath ?: return true
+        if (!DeadManProtectionManager.isDfrootProtectionActive(this) ||
+            !DeadManProtectionManager.isProtectedFromModification(path)
+        ) {
+            return true
+        }
+        DeadManProtectionManager.showDirtyFlagProtectionDialog(this)
+        return false
+    }
+
+    override fun chooseCopy() {
+        val name = fileName.removeSuffix(".pdf").removeSuffix(".PDF") + "-annotated.pdf"
+        copyLauncher.launch(Triple(MimeType.PDF, name, documentPath?.takeIf { PdfDocumentSaver.isFile(it) }?.parent))
+    }
+
+    override suspend fun onDocumentSaved(file: File, isTemporary: Boolean, copy: Path?) {
+        val engine = withContext(Dispatchers.IO) { PdfDocumentEngine.open(file) }.getOrThrow()
+        val old = pdfEngine
+        old?.let { engine.takePageDimensions(it) }
+        pdfEngine = engine
+        adapter?.replaceEngine(engine)
+        old?.close()
+        tempFile?.delete()
+        tempFile = if (isTemporary) file else null
+        localFile = file
+        if (copy != null) {
+            currentPath = copy
+            externalUri = null
+            fileName = copy.fileName.toString()
+            filePathString = copy.toUri().toString()
+            binding.toolbar.title = fileName
+        } else {
+            resumeKey?.let { PdfResumeStore(this).remove(it) }
+        }
+        fileSize = file.length()
+        resumeKey = PdfResumeStore.keyFor(filePathString, fileSize)
+        saveLastPage()
+        annotations.load(engine)
+    }
+
+    private fun updateBackCallback() {
+        backCallback.isEnabled = search.isOpen || annotations.isOpen
     }
 
     // --- Search ---
@@ -404,7 +509,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
     }
 
     override fun onMatchesChanged() {
-        backCallback.isEnabled = search.isOpen
+        updateBackCallback()
         adapter?.refreshOverlays()
     }
 
@@ -412,7 +517,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
         if (pdfEngine == null || totalPages <= 0) return
         systemUiHelper.show()
         search.open()
-        backCallback.isEnabled = true
+        updateBackCallback()
     }
 
     /** Scrolls to [area], four corners in fractions of the page. */
@@ -462,6 +567,12 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
      */
     private fun runDemoGesture(gesture: String) {
         if (!BuildConfig.DEBUG) return
+        // adb cannot type every script.
+        if (gesture.startsWith("search:")) {
+            openSearch()
+            binding.searchBar.pdfSearchQuery.setText(gesture.substringAfter(':'))
+            return
+        }
         val list = binding.recyclerView
         // From the parent: the list's own location moves with its zoom translation.
         val parent = list.parent as View
@@ -512,6 +623,16 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
                 send(MotionEvent.ACTION_UP, floatArrayOf(0f)); time += 120
                 send(MotionEvent.ACTION_DOWN, floatArrayOf(0f)); time += 50
                 send(MotionEvent.ACTION_UP, floatArrayOf(0f))
+            }
+            // Where the pages are on the screen, to touch a known place of one.
+            "places" -> for (i in 0 until list.childCount) {
+                val child = list.getChildAt(i)
+                val place = IntArray(2).also { child.getLocationOnScreen(it) }
+                android.util.Log.i(
+                    "OMPdf",
+                    "place page=${list.getChildAdapterPosition(child) + 1} left=${place[0]} top=${place[1]} " +
+                        "width=${(child.width * list.scaleX).toInt()} height=${(child.height * list.scaleY).toInt()}"
+                )
             }
         }
     }
@@ -600,6 +721,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         val viewModeItem = menu.findItem(R.id.action_view_mode)
         if (viewModeItem != null) {
+            viewModeItem.isEnabled = !annotations.isOpen
             viewModeItem.title = if (isPagedMode) {
                 getString(R.string.pdf_view_continuous)
             } else {
@@ -624,6 +746,10 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
         when (item.itemId) {
             R.id.action_search -> {
                 openSearch()
+                return true
+            }
+            R.id.action_annotate -> {
+                if (annotations.isOpen) annotations.close() else if (pdfEngine != null) annotations.open()
                 return true
             }
             R.id.action_theme -> {
@@ -663,7 +789,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
                 return true
             }
             R.id.action_open_location -> {
-                openLocationInExplorer()
+                annotations.close { openLocationInExplorer() }
                 return true
             }
             R.id.action_open_external -> {
@@ -1018,7 +1144,8 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
     }
 
     private fun startReadAloud() {
-        if (pdfEngine == null || totalPages <= 0) return
+        // Both bars go in the same place.
+        if (pdfEngine == null || totalPages <= 0 || annotations.isOpen) return
         if (readAloud == null) {
             readAloud = ReadAloudPlayer(
                 this, ReadAloudPlayer.savedEngine(this), ReadAloudPlayer.savedRate(this), readAloudCallback
@@ -1187,6 +1314,7 @@ class PdfViewerActivity : AppActivity(), PdfSearchController.Host {
         readAloudJob?.cancel()
         readAloud?.shutdown()
         readAloud = null
+        if (::annotations.isInitialized) annotations.release()
         try {
             pdfEngine?.close()
         } catch (e: Exception) {

@@ -871,7 +871,7 @@
             android:name="me.zhanghai.android.files.viewer.pdf.PdfViewerActivity"
             android:exported="false"
             android:label="@string/pdf_viewer_title"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.MaterialFiles.Immersive" />
 
         <activity

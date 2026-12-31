@@ -14,6 +14,13 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/action_annotate"
+        android:icon="@drawable/ic_pdf_highlight_24dp"
+        android:orderInCategory="7"
+        android:title="@string/om_pdf_annotate"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/action_theme"
         android:icon="@drawable/ic_night_mode_24dp"
         android:orderInCategory="10"

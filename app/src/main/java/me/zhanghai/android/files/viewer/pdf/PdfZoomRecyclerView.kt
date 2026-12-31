@@ -40,7 +40,29 @@ class PdfZoomRecyclerView @JvmOverloads constructor(
             if (!value) resetZoom(animate = false)
         }
 
-    var onSingleTap: (() -> Unit)? = null
+    /** Called with the place touched, in this list's own coordinates. */
+    var onSingleTap: ((Float, Float) -> Unit)? = null
+
+    /** What one finger does instead of moving the pages. Two fingers move and zoom them. */
+    interface StrokeListener {
+        /** False when nothing can be done at this place: the finger moves the pages then. */
+        fun onStrokeStart(x: Float, y: Float): Boolean
+        fun onStrokeMove(x: Float, y: Float)
+        fun onStrokeEnd()
+        fun onStrokeCancel()
+    }
+
+    /** Only while the whole document zooms ([zoomEnabled]). */
+    var strokeListener: StrokeListener? = null
+        set(value) {
+            if (isStroking) field?.onStrokeCancel()
+            isStroking = false
+            field = value
+        }
+
+    private var isStroking = false
+    /** A stroke that ended up with two fingers: they have the rest of the gesture. */
+    private var isTwoFingerGesture = false
 
     /** Called when a zoom gesture or animation ends, with the final scale. */
     var onZoomSettled: ((Float) -> Unit)? = null
@@ -87,7 +109,7 @@ class PdfZoomRecyclerView @JvmOverloads constructor(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                onSingleTap?.invoke()
+                onSingleTap?.invoke((e.x - translationX) / scale, (e.y - translationY) / scale)
                 return true
             }
 
@@ -208,6 +230,10 @@ class PdfZoomRecyclerView @JvmOverloads constructor(
         toParentMatrix.postTranslate(translationX, translationY)
         val parentEvent = MotionEvent.obtain(ev)
         parentEvent.transform(toParentMatrix)
+        if (handleStroke(ev, parentEvent)) {
+            parentEvent.recycle()
+            return true
+        }
         // Pan first: its ACTION_DOWN stops a running animation, and must not stop the zoom a
         // double tap starts on that same ACTION_DOWN.
         trackPan(parentEvent)
@@ -224,6 +250,68 @@ class PdfZoomRecyclerView @JvmOverloads constructor(
             return true
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** Gives [ev] to the [strokeListener]; [parentEvent] is the same in the parent's coordinates. */
+    private fun handleStroke(ev: MotionEvent, parentEvent: MotionEvent): Boolean {
+        val listener = strokeListener
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                isTwoFingerGesture = false
+                if (listener == null) return false
+                animator?.cancel()
+                stopScroll()
+                isStroking = listener.onStrokeStart(ev.x, ev.y)
+                return isStroking
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> if (isStroking) {
+                isStroking = false
+                isTwoFingerGesture = true
+                listener?.onStrokeCancel()
+            }
+            MotionEvent.ACTION_MOVE -> if (isStroking) {
+                for (h in 0 until ev.historySize) listener?.onStrokeMove(ev.getHistoricalX(h), ev.getHistoricalY(h))
+                listener?.onStrokeMove(ev.x, ev.y)
+                return true
+            }
+            MotionEvent.ACTION_UP -> if (isStroking) {
+                isStroking = false
+                listener?.onStrokeEnd()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> if (isStroking) {
+                isStroking = false
+                listener?.onStrokeCancel()
+                return true
+            }
+        }
+        if (!isTwoFingerGesture) return false
+        moveWithFingers(parentEvent)
+        scaleDetector.onTouchEvent(parentEvent)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            isTwoFingerGesture = false
+        }
+        return true
+    }
+
+    /** The pages follow the middle point of the fingers. */
+    private fun moveWithFingers(ev: MotionEvent) {
+        var x = 0f
+        var y = 0f
+        for (i in 0 until ev.pointerCount) {
+            x += ev.getX(i) / ev.pointerCount
+            y += ev.getY(i) / ev.pointerCount
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_MOVE && ev.pointerCount > 1) {
+            val dy = y - lastParentY
+            translationX = clampTranslation(translationX + (x - lastParentX), width)
+            scrollBy(0, (-dy / scale).roundToInt())
+            if (dy != 0f && !canScrollVertically(if (dy > 0) -1 else 1)) {
+                translationY = clampTranslation(translationY + dy, height)
+            }
+        }
+        lastParentX = x
+        lastParentY = y
     }
 
     /**

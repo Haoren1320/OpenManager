@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.lang.ref.SoftReference
+import java.util.concurrent.ConcurrentHashMap
 
 data class PageDimension(val width: Int, val height: Int) {
     val aspectRatio: Float
@@ -46,7 +48,7 @@ class PdfDocumentEngine private constructor(
     val pageCount: Int
         get() = if (isClosed) 0 else documentPageCount
 
-    private val dimensionsCache = mutableMapOf<Int, PageDimension>()
+    private val dimensionsCache = ConcurrentHashMap<Int, PageDimension>()
 
     /** The file parsed for its text, kept while memory allows (search and copy go page by page). */
     private var parsedText: SoftReference<PdfTextExtractor.ParsedPdf>? = null
@@ -93,6 +95,20 @@ class PdfDocumentEngine private constructor(
         } catch (e: Exception) {
             dimensionsCache[0] ?: PageDimension(595, 842)
         }
+    }
+
+    /** Null until the page has been measured. */
+    fun knownPageDimension(pageIndex: Int): PageDimension? = dimensionsCache[pageIndex]
+
+    /** This is another version of the document of [other], with the same pages. */
+    fun takePageDimensions(other: PdfDocumentEngine) {
+        for ((page, dimension) in other.dimensionsCache) dimensionsCache.putIfAbsent(page, dimension)
+    }
+
+    /** The bytes of the document, for as long as they are not closed. */
+    suspend fun openSource(): PdfDescriptorSource = mutex.withLock {
+        if (isClosed) throw IOException("The document is closed")
+        PdfDescriptorSource(ParcelFileDescriptor.dup(pfd.fileDescriptor))
     }
 
     fun getCachedPageDimension(pageIndex: Int): PageDimension {

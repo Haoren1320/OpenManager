@@ -23,7 +23,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ItemPdfPageBinding
 
 class PdfPageAdapter(
-    private val pdfEngine: PdfDocumentEngine,
+    private var pdfEngine: PdfDocumentEngine,
     private val coroutineScope: CoroutineScope,
     private val renderScale: Float,
     /** Puts over a page (from 0) what goes there. */
@@ -287,9 +287,19 @@ class PdfPageAdapter(
         }
     }
 
+    /** The document is another version of the same one: what is drawn stays, the rest comes from it. */
+    fun replaceEngine(engine: PdfDocumentEngine) {
+        pdfEngine = engine
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_QUALITY)
+    }
+
     /** What goes over the pages has changed: the pages themselves are not drawn again. */
     fun refreshOverlays() {
         notifyItemRangeChanged(0, itemCount, PAYLOAD_OVERLAY)
+    }
+
+    fun refreshOverlay(page: Int) {
+        notifyItemChanged(page, PAYLOAD_OVERLAY)
     }
 
     fun setPagedMode(paged: Boolean) {
