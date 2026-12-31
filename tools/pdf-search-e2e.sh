@@ -202,6 +202,7 @@ PY
 [ "${GENERATE_ONLY:-}" = 1 ] && exit 0
 
 [ "$APK" = - ] || adb install -r -t "$APK" | tail -1
+adb shell settings put global hide_error_dialogs 1
 for p in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow 2>/dev/null
 adb shell "rm -rf $DIR; mkdir -p $DIR"

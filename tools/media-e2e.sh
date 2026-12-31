@@ -136,6 +136,9 @@ done
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow 2>/dev/null
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
+# Dialogs of the system that would cover the app: other apps not responding, "Viewing full screen".
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c; adb logcat -b crash -c
 
 echo "== Gallery"
@@ -295,9 +298,11 @@ check "its button pauses" state_is 2
 tap id btnMusicBarPlayPause; sleep 1
 check "and plays" state_is 3
 tap id tvMusicBarTitle; sleep 3; shot 30_player_from_bar
+pause  # The screen changes all the time while it plays, and then it cannot be read.
 check "a tap on it opens the player" test -n "$(node center id btnAudioPlayPause)"
 tap id btnAudioMinimize; sleep 3
 check "the arrow goes back to the files" test -n "$(node center id tvMusicBarTitle)"
+play; check "it plays again" state_is 3
 tap id btnMusicBarClose; sleep 3; shot 31_bar_closed
 check "its X stops the music" test "$(music_state)" != 3
 check "and the bar goes away" test -z "$(node center id tvMusicBarTitle)"

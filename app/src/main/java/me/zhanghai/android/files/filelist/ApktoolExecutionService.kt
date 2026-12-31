@@ -355,7 +355,10 @@ class ApktoolExecutionService : Service() {
     }
 
     private fun showCompletionNotification(title: String, packageName: String, outputPath: String) {
-        val clickIntent = Intent(this, FileListActivity::class.java).apply {
+        // The folder too: the panels start there when the app was closed.
+        val output = File(outputPath)
+        val folder = if (output.isDirectory) output else output.parentFile ?: output
+        val clickIntent = FileListActivity.createViewIntent(Paths.get(folder.path)).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(FileListActivity.EXTRA_NAVIGATE_TO_PATH, outputPath)
         }

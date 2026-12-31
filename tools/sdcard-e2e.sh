@@ -212,7 +212,7 @@ bad=$(adb logcat -d -s OMSdCard | grep -c "Failure(" || true)
 
 log "=== From the screen: + and the panel ==="
 open_folder "$SD/App/Game"
-pos=$(wait_node 10 ".*btnBottomAdd") && adb shell input tap $pos; sleep 2
+pos=$(wait_node 10 ".*btnBottomAdd") && adb shell input tap $pos; sleep 5
 adb shell input text "ui_folder"; sleep 1; tap_node 5 "OK"
 until_ok 15 on_card "$G/ui_folder" && pass "+ makes a folder on the card" || { shot 10_create; fail "+ did not make the folder"; }
 wait_node 15 "ui_folder" >/dev/null && pass "and it appears in the list by itself" || { shot 11_list; fail "the new folder is not in the list"; }

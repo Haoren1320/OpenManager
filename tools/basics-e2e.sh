@@ -5,7 +5,6 @@
 set -u
 PKG=com.y.om; MAIN=$PKG/me.zhanghai.android.files.filelist.FileListActivity
 APK=${1:-}; D=/storage/emulated/0/om46; PORT=18088; FAILED=0; mkdir -p out
-EXTRA=me.zhanghai.android.files.filelist.extra.NAVIGATE_TO_PATH
 pass() { echo "PASS  $*"; }; fail() { echo "FAIL  $*"; FAILED=1; }
 shot() { adb exec-out screencap -p > "out/$1.png" 2>/dev/null; }
 dump() { timeout 45 adb shell "uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; cat /data/local/tmp/ui.xml" > out/ui.xml 2>/dev/null; }
@@ -27,8 +26,10 @@ tap() { dump; local p; p=$(at "$1"); [ -n "$p" ] || { echo "      nothing says \
 wait_for() { local end=$((SECONDS + $2)); while [ $SECONDS -lt $end ]; do dump; has "$1" && return 0; sleep 1; done; return 1; }
 # scroll_to <text>: down the screen until it is there.
 scroll_to() { for _ in 1 2 3 4 5 6 7 8; do dump; has "$1" && return 0; adb shell input swipe $((W / 2)) $((H * 3 / 4)) $((W / 2)) $((H * 2 / 5)) 400; sleep 1; done; return 1; }
+# option <name>: closing the app at once would lose what it is still saving.
+option() { demo "$1"; sleep 3; }
 demo() { adb shell am start -W -n $MAIN --es SHOW_DEMO_DIALOG "$@" >/dev/null 2>&1; }
-open_folder() { adb shell am force-stop $PKG; adb shell am start -W -n $MAIN --es $EXTRA "$1" >/dev/null 2>&1; sleep 6; }
+open_folder() { adb shell am force-stop $PKG; adb shell am start -W -n $MAIN -a android.intent.action.VIEW --es $PKG.extra.PATH_URI "file://$1" >/dev/null 2>&1; sleep 6; }
 drawer_open() { dump; grep -q "drawerItemDiskAnalysis\|drawerScrollView" out/ui.xml; }
 
 [ -z "$APK" ] || adb install -r -t "$APK" | tail -1
@@ -36,6 +37,7 @@ SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 for p in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
 [ "$SDK" -lt 30 ] || adb shell appops set --uid $PKG MANAGE_EXTERNAL_STORAGE allow
 read -r W H < <(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*' | tr 'x' ' ')
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c 2>/dev/null
 adb shell "rm -rf $D /storage/emulated/0/Download/OpenManager; mkdir -p $D/big/deep/deeper $D/pictures $D/empty
 dd if=/dev/zero of=$D/big/movie.mp4 bs=1024 count=6144 2>/dev/null; dd if=/dev/zero of=$D/big/deep/deeper/song.mp3 bs=1024 count=2048 2>/dev/null
@@ -51,22 +53,22 @@ if tap "Include everything inside"; then
 else shot export; fail "there is no option for all levels"; fi
 
 echo "== 2. Items and size of folders"
-demo folder_stats_off; open_folder $D; dump; shot stats-off
+option folder_stats_off; open_folder $D; dump; shot stats-off
 has "2 items" && fail "they show while the option is off" || pass "nothing shows while the option is off"
-demo folder_stats_on; open_folder $D
+option folder_stats_on; open_folder $D
 if wait_for "2 items" 20; then pass "the items of a folder show"; else fail "the items do not show"; fi
 wait_for "8.00 MB" 15 && pass "its size counts what is inside its folders" || fail "the size does not show"
-shot stats-on; demo folder_stats_off
+shot stats-on; option folder_stats_off
 
 echo "== 3. Side menu with a swipe"
 swipe_right() { adb shell input swipe $((W / 5)) $((H * 3 / 5)) $((W / 5 + W / 4)) $((H * 3 / 5)) 180; sleep 2; }
-demo drawer_swipe_off; open_folder $D; swipe_right
+option drawer_swipe_off; open_folder $D; swipe_right
 drawer_open && fail "it opens while the option is off" || pass "it stays closed while the option is off"
-demo drawer_swipe_on; open_folder $D; swipe_right; shot drawer
+option drawer_swipe_on; open_folder $D; swipe_right; shot drawer
 drawer_open && pass "a swipe to the right opens it" || fail "the swipe does not open it"
 adb shell input keyevent BACK; sleep 1; adb shell input swipe $((W / 4)) $((H * 3 / 4)) $((W / 4)) $((H / 3)) 300; sleep 2
 drawer_open && fail "scrolling opens it" || pass "scrolling does not open it"
-demo drawer_swipe_off
+option drawer_swipe_off
 
 echo "== 4. Disk analysis"
 adb shell am force-stop $PKG; demo disk_analysis --es DEMO_FILE $D
@@ -104,7 +106,7 @@ print(next(iter(re.findall(r" text=\"([A-HJ-NP-Z2-9]{8})\"", open("out/ui.xml", 
     web POST /api/chat --data-binary '<b>from the browser</b>' > out/chat-send.json
     printf 'file from the browser' | web PUT '/api/chat/up?n=..%2F..%2Fsent.txt' --data-binary @- > out/chat-file.json
     [ "$(adb shell cat /storage/emulated/0/Download/OpenManager/sent.txt | tr -d '\r')" = "file from the browser" ] && pass "a file arrives, only in its folder" || fail "the file did not arrive"
-    demo web_chat; wait_for "from the browser" 15; shot chat
+    scroll_to "Chat with the browser"; tap "Chat with the browser"; wait_for "from the browser" 15; shot chat
     has "<b>from the browser</b>" && pass "the message shows in the phone as it was written" || fail "the message does not show"
     has "sent.txt" && pass "the file shows in the phone" || fail "the file does not show"
     tap "=Message"; sleep 1; adb shell input text "hello_browser"; sleep 1; tap "=Send"; sleep 2; shot chat-sent
