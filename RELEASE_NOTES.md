@@ -1,3 +1,22 @@
+# OpenManager v3.8.39: carpetas compartidas de macOS, Android/data con Shizuku en más móviles y barra lateral a tu gusto
+
+### 🌐 SMB con macOS (#44)
+- **Ya se ven las carpetas compartidas de un Mac** sin tener que escribir el nombre de cada una, y se puede subir a la lista desde dentro de una carpeta. Antes se iniciaba sesión y el listado fallaba con `STATUS_ACCESS_DENIED`.
+- Si el servidor había cerrado la conexión, se abre una nueva en lugar de mostrar el error.
+
+### 🔓 Shizuku (#51)
+- **Android/data en móviles donde Shizuku no llega a arrancar el servicio de archivos** (visto en un Xiaomi con MIUI): si tarda demasiado, OpenManager lo arranca con un comando de Shizuku.
+
+### 🗜️ Comprimidos
+- **Añadir, borrar, renombrar y editar dentro de un ZIP o APK que está en una carpeta de root o de Shizuku.** Antes solo funcionaba en el almacenamiento interno. Con root, el archivo conserva su propietario y sus permisos.
+- **El diálogo para crear un comprimido no salta:** las listas de nivel y de partes se abren al instante sin cerrar el teclado, y al cambiar de formato lo que no admite se desactiva en su sitio. Junto al nombre se ve la extensión que tendrá.
+
+### 📂 Paneles y barra lateral
+- **Cada panel vuelve a la carpeta en la que estaba** si Android cierra la app en segundo plano, por ejemplo mientras editas un APK. Antes los dos volvían al inicio.
+- **Las carpetas con miles de fotos se abren antes (#56):** con 3000 fotos, la lista tarda en aparecer alrededor de la mitad en Android 14 y un tercio menos en Android 11.
+- **Elige qué muestra la barra lateral (#57):** en Ajustes, o manteniendo pulsado «Local» o «Herramientas» en la propia barra.
+- **Renombrar varios archivos a la vez (#56)** también desde el menú de la pulsación larga.
+
 # OpenManager v3.8.38: análisis de disco, anotaciones y búsqueda en PDF, Markdown como página, reproductor de música nuevo, Dhizuku y formato .om
 
 ### 📊 Archivos (#46)
