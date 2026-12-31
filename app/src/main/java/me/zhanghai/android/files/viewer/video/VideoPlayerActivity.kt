@@ -51,7 +51,6 @@ import androidx.annotation.OptIn
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.MenuItemCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -64,13 +63,8 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.Renderer
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -90,7 +84,6 @@ import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.provider.root.DeadManProtectionManager
-import me.zhanghai.android.files.settings.PerformanceModeManager
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.isUiAlive
@@ -147,6 +140,9 @@ open class VideoPlayerActivity : AppActivity() {
 
     /** The folder's videos (a770/a858): null in the vault and for URIs from other apps. */
     private var playlist: VideoPlaylist<Path>? = null
+
+    /** Opened from the gallery, which wants to know where the video was left. */
+    private var returnsPosition = false
 
     /** Videos marked with Select, in the order marked; returned to the file list. */
     private val selectedPaths = LinkedHashSet<Path>()
@@ -356,6 +352,7 @@ open class VideoPlayerActivity : AppActivity() {
             }
         }
         resumeStore = VideoResumeStore(this)
+        returnsPosition = intent.getBooleanExtra(EXTRA_RETURNS_POSITION, false)
         currentPath = intent.extraPath
         externalUri = intent.data
         val customSource = createCustomSource()
@@ -443,64 +440,9 @@ open class VideoPlayerActivity : AppActivity() {
     }
 
     private fun initPlayer() {
-        val ultraRam = PerformanceModeManager.isEnabled
-        val renderersFactory = object : DefaultRenderersFactory(this) {
-            override fun buildVideoRenderers(
-                context: Context,
-                extensionRendererMode: Int,
-                mediaCodecSelector: MediaCodecSelector,
-                enableDecoderFallback: Boolean,
-                eventHandler: Handler,
-                eventListener: VideoRendererEventListener,
-                allowedVideoJoiningTimeMs: Long,
-                out: ArrayList<Renderer>
-            ) {
-                // First in the list: AV1 goes to dav1d on every core when there is no AV1
-                // hardware decoder; every other format falls through to MediaCodec.
-                if (Av1SoftwareDecoder.shouldUse()) {
-                    out.add(Av1SoftwareDecoder.createRenderer(allowedVideoJoiningTimeMs, eventHandler, eventListener))
-                }
-                super.buildVideoRenderers(
-                    context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
-                    eventHandler, eventListener, allowedVideoJoiningTimeMs, out
-                )
-            }
-        }
-            // If the preferred (hardware) decoder cannot be configured for this stream, try the
-            // next one instead of failing: the main reason 4K files "don't play" on some devices.
-            .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-        // Over the network there are pauses to cover: more seconds ahead, within the same memory.
         val isRemote = currentPath?.let { !it.isLinuxPath && !it.isArchivePath } == true
-        // Sources are local, so a few MB of queued samples are plenty. ExoPlayer's default video
-        // target (~128 MB) kept ~40 MB of 4K samples on the Java heap, which on low-RAM devices
-        // means GC pauses and dropped frames.
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                if (isRemote) 20_000 else if (ultraRam) 2_500 else 5_000,
-                if (isRemote) 50_000 else if (ultraRam) 8_000 else 15_000,
-                if (isRemote) 1_500 else 1_000,
-                if (isRemote) 4_000 else 2_000
-            )
-            .setTargetBufferBytes(sampleBufferBytes(Runtime.getRuntime().maxMemory(), ultraRam))
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
-        val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this, IndexingExtractorsFactory()))
-            .setLoadControl(loadControl)
-            .setSeekBackIncrementMs(SEEK_STEP_MS)
-            .setSeekForwardIncrementMs(SEEK_STEP_MS)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .build()
+        val exoPlayer = VideoPlayerFactory.create(this, isRemote, SEEK_STEP_MS)
         exoPlayer.setVideoSurfaceView(surfaceView)
-        exoPlayer.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
         exoPlayer.addListener(playerListener)
         exoPlayer.addAnalyticsListener(analyticsListener)
         player = exoPlayer
@@ -1263,6 +1205,13 @@ open class VideoPlayerActivity : AppActivity() {
     private fun maybeResume(p: ExoPlayer, durationMs: Long) {
         if (resumeChecked) return
         resumeChecked = true
+        // Handed over by the gallery, which was already playing it: just goes on, without a message.
+        val asked = intent.getLongExtra(EXTRA_POSITION_MS, -1L)
+        if (asked >= 0) {
+            intent.removeExtra(EXTRA_POSITION_MS)
+            if (asked in 1..<durationMs) p.seekTo(asked)
+            return
+        }
         val key = resumeKey ?: return
         val saved = resumeStore.get(key) ?: return
         if (!shouldRememberPosition(saved, durationMs) || p.currentPosition > RESUME_EDGE_MS) return
@@ -2189,11 +2138,27 @@ open class VideoPlayerActivity : AppActivity() {
             else R.drawable.ic_check_box_outline_blank_control_normal_24dp
         )
         btnSelect.isSelected = selected
-        if (selectedPaths.isNotEmpty()) {
-            setResult(Activity.RESULT_OK, Intent().apply { extraPathList = selectedPaths.toList() })
-        } else {
-            setResult(Activity.RESULT_CANCELED)
+        updateResult()
+    }
+
+    private fun updateResult() {
+        val data = Intent()
+        if (selectedPaths.isNotEmpty()) data.extraPathList = selectedPaths.toList()
+        if (returnsPosition) {
+            val path = currentPath
+            val p = player
+            if (path != null && p != null) {
+                data.extraPath = path
+                data.putExtra(EXTRA_POSITION_MS, if (p.playbackState == Player.STATE_ENDED) 0L else p.currentPosition)
+            }
         }
+        setResult(if (selectedPaths.isNotEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, data)
+    }
+
+    override fun finish() {
+        // The gallery goes on where the video was left here.
+        if (returnsPosition) updateResult()
+        super.finish()
     }
 
     private fun locateVideoInExplorer() {
@@ -2246,6 +2211,8 @@ open class VideoPlayerActivity : AppActivity() {
         private const val PIP_REWIND = 1
         private const val PIP_PLAY_PAUSE = 2
         private const val PIP_FORWARD = 3
+        private const val EXTRA_RETURNS_POSITION = "me.zhanghai.android.files.viewer.video.extra.RETURNS_POSITION"
+        private const val EXTRA_POSITION_MS = "me.zhanghai.android.files.viewer.video.extra.POSITION_MS"
         const val EXTRA_DISPLAY_NAME = "me.zhanghai.android.files.viewer.video.extra.DISPLAY_NAME"
         private const val TAG = "OMVideoPlayer"
         private const val SEEK_STEP_MS = 10_000L
@@ -2266,10 +2233,21 @@ open class VideoPlayerActivity : AppActivity() {
         /**
          * An intent for [path] with the folder's [videos] in the list's order as the playlist (as
          * the image viewer gets the images). Started for a result: the videos marked with Select.
+         * With [positionMs] it starts there instead of where it was left, and the result says where
+         * the last video was left ([returnedPosition]).
          */
-        fun intentWithPlaylist(context: Context, path: Path, videos: List<Path>): Intent =
+        fun intentWithPlaylist(
+            context: Context,
+            path: Path,
+            videos: List<Path>,
+            positionMs: Long = -1
+        ): Intent =
             Intent(context, VideoPlayerActivity::class.java).apply {
                 extraPath = path
+                if (positionMs >= 0) {
+                    putExtra(EXTRA_POSITION_MS, positionMs)
+                    putExtra(EXTRA_RETURNS_POSITION, true)
+                }
                 val (window, index) = VideoPlaylist.window(videos, path, PLAYLIST_SIZE_MAX)
                 if (window.size > 1) {
                     extraPathList = window
@@ -2277,5 +2255,10 @@ open class VideoPlayerActivity : AppActivity() {
                 }
             }
 
+        /** The video on screen when a player opened with a position closed, and where it was. */
+        fun returnedPosition(data: Intent?): Pair<Path, Long>? {
+            val path = data?.takeIf { it.hasExtra(EXTRA_POSITION_MS) }?.extraPath ?: return null
+            return path to data.getLongExtra(EXTRA_POSITION_MS, 0L)
+        }
     }
 }

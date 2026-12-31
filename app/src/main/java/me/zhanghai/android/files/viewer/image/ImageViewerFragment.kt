@@ -15,6 +15,8 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.Fragment
@@ -22,19 +24,24 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
+import java8.nio.file.Files
 import java8.nio.file.Path
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.databinding.ImageViewerFragmentBinding
 import me.zhanghai.android.files.file.MimeType
+import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
 import me.zhanghai.android.files.fileaction.ArchivePasswordDialogActivity
 import me.zhanghai.android.files.fileaction.ArchivePasswordDialogFragment
 import me.zhanghai.android.files.provider.archive.ArchivePageCache
 import me.zhanghai.android.files.provider.archive.ArchiveShareHelper
 import me.zhanghai.android.files.provider.common.delete
+import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.ui.DepthPageTransformer
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableState
@@ -52,6 +59,7 @@ import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.putState
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.startActivitySafe
+import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
 import me.zhanghai.android.systemuihelper.SystemUiHelper
 import java.io.IOException
 import java.util.UUID
@@ -84,6 +92,17 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
 
     private lateinit var archivePages: ArchivePageCache
 
+    private lateinit var videoPlayer: GalleryVideoPlayer
+
+    /** The video that was on screen when the gallery was hidden or recreated. */
+    private var hiddenVideo: GalleryVideoPlayer.Snapshot? = null
+
+    /** The video player, with its own gestures; it comes back to the same page of the gallery. */
+    private val videoPlayerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            onVideoPlayerClosed(it)
+        }
+
     private var isAskingPassword = false
     private var isPasswordDeclined = false
 
@@ -101,6 +120,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         state?.selectedUris?.let { savedSelected ->
             val validUris = paths.mapTo(HashSet()) { it.toUri().toString() }
             selectedUris += UriListCodec.decode(savedSelected).filter { it in validUris }
+        }
+        state?.videoUri?.let { uri ->
+            hiddenVideo = paths.find { it.toUri().toString() == uri }?.let {
+                GalleryVideoPlayer.Snapshot(it, state.videoPositionMs, state.isVideoPlaying)
+            }
         }
 
         setHasOptionsMenu(true)
@@ -130,6 +154,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // Our app bar will draw the status bar background.
         activity.window.statusBarColor = Color.TRANSPARENT
         binding.appBarLayout.applySystemWindowInsetsToPadding(left = true, top = true, right = true)
+        videoPlayer = GalleryVideoPlayer(
+            activity, { if (isResumed) systemUiHelper.hide() }, { openVideoPlayer(it) }
+        )
         systemUiHelper = SystemUiHelper(
             activity, SystemUiHelper.LEVEL_IMMERSIVE, SystemUiHelper.FLAG_IMMERSIVE_STICKY
         ) { visible: Boolean ->
@@ -139,11 +166,12 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
                 .setDuration(mediumAnimTime.toLong())
                 .setInterpolator(FastOutSlowInInterpolator())
                 .start()
+            videoPlayer.setChromeVisible(visible)
         }
         // This will set up window flags.
         systemUiHelper.show()
         adapter = ImageViewerAdapter(
-            viewLifecycleOwner, archivePages, { resolvePasswordFailure(it) }
+            viewLifecycleOwner, archivePages, videoPlayer, { resolvePasswordFailure(it) }
         ) { systemUiHelper.toggle() }.apply { replace(paths) }
         binding.viewPager.apply {
             // 1 is the default for the old androidx.viewpager.widget.ViewPager.
@@ -154,6 +182,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             setPageTransformer(DepthPageTransformer)
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
+                    // The page of the video has been left.
+                    if (videoPlayer.path != null && videoPlayer.path != currentPath) videoPlayer.release()
                     updateTitle()
                     resolvePasswordFailure()
                 }
@@ -183,12 +213,30 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             isPasswordDeclined = true
         }
         resolvePasswordFailure()
+        hiddenVideo?.let {
+            hiddenVideo = null
+            if (paths.isNotEmpty() && this::adapter.isInitialized) {
+                adapter.pendingVideo = it
+                adapter.playPendingVideo()
+            }
+        }
     }
 
     override fun onStop() {
         super.onStop()
 
+        if (this::videoPlayer.isInitialized) {
+            // Frees the decoder. After a rotation the video goes on, after anything else it waits.
+            hiddenVideo = videoPlayer.snapshot(requireActivity().isChangingConfigurations) ?: hiddenVideo
+            videoPlayer.release()
+        }
         archivePages.releaseReader()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+
+        if (this::videoPlayer.isInitialized) videoPlayer.release()
     }
 
     override fun onDestroy() {
@@ -219,10 +267,17 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
+        // Called before onStop() or after it, depending on the version of Android.
+        val video = (if (this::videoPlayer.isInitialized) {
+            videoPlayer.snapshot(requireActivity().isChangingConfigurations)
+        } else {
+            null
+        }) ?: hiddenVideo
         outState.putState(
             State(
                 UriListCodec.encode(removedUris), UriListCodec.encode(selectedUris),
-                archivePages.name
+                archivePages.name, video?.path?.toUri()?.toString(), video?.positionMs ?: 0,
+                video?.isPlaying ?: false
             )
         )
     }
@@ -336,7 +391,9 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     private fun confirmDelete() {
         val selected = selectedPaths()
         if (selected.size > 1) {
-            ConfirmDeleteDialogFragment.show(selected.first(), selected.size, this)
+            ConfirmDeleteDialogFragment.show(
+                selected.first(), selected.size, this, selected.any { it.isGalleryVideo }
+            )
         } else {
             ConfirmDeleteDialogFragment.show(selected.singleOrNull() ?: currentPath, 1, this)
         }
@@ -348,6 +405,7 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         } else {
             listOf(path)
         }
+        if (videoPlayer.path in targets) videoPlayer.release()
         val deletedPaths = mutableListOf<Path>()
         for (target in targets) {
             try {
@@ -358,6 +416,11 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
                 showToast(e.toString())
             }
         }
+        removePages(deletedPaths)
+    }
+
+    /** Takes out the pages of files that are gone. */
+    private fun removePages(deletedPaths: List<Path>) {
         if (deletedPaths.isEmpty()) return
         val deletedUris = deletedPaths.mapTo(HashSet()) { it.toUri().toString() }
         paths.removeAll(deletedPaths)
@@ -378,6 +441,44 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         // Work around blank screen due to ViewPager2.PageTransformer not being called (and thus the
         // next item keeps its 0 alpha) when we have offscreenPageLimit = 1.
         binding.viewPager.doOnPreDraw { binding.viewPager.requestTransform() }
+    }
+
+    private fun openVideoPlayer(path: Path) {
+        val positionMs = videoPlayer.snapshot(false)?.takeIf { it.path == path }?.positionMs
+            ?: videoPlayer.savedPosition(path)
+        val videos = paths.filter { it.isGalleryVideo }
+        val intent = VideoPlayerActivity.intentWithPlaylist(requireContext(), path, videos, positionMs)
+        try {
+            videoPlayerLauncher.launch(intent)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            startActivitySafe(intent)
+        }
+    }
+
+    private fun onVideoPlayerClosed(result: ActivityResult) {
+        if (paths.isEmpty() || !this::videoPlayer.isInitialized) return
+        VideoPlayerActivity.returnedPosition(result.data)?.let { (path, positionMs) ->
+            videoPlayer.setSavedPosition(path, positionMs)
+            hiddenVideo?.takeIf { it.path == path }?.let {
+                hiddenVideo = GalleryVideoPlayer.Snapshot(path, positionMs, false)
+            }
+        }
+        if (result.resultCode == Activity.RESULT_OK) {
+            // The videos marked there with Select.
+            val validUris = paths.mapTo(HashSet()) { it.toUri().toString() }
+            result.data?.extraPathList.orEmpty().map { it.toUri().toString() }
+                .filterTo(selectedUris) { it in validUris }
+            updateActivityResult()
+            updateTitle()
+        }
+        // It can delete videos too.
+        val videos = paths.filter { it.isLinuxPath && it.isGalleryVideo }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val deletedPaths = withContext(Dispatchers.IO) { videos.filter { Files.notExists(it) } }
+            if (hiddenVideo?.path in deletedPaths) hiddenVideo = null
+            removePages(deletedPaths)
+        }
     }
 
     private fun updateTitle() {
@@ -410,16 +511,24 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
         }
         if (selected.size > 1) {
             val intent = selected.map { it.fileProviderUri }
-                .createSendStreamIntent(listOf(MimeType.IMAGE_ANY))
+                .createSendStreamIntent(selected.mapTo(LinkedHashSet()) { it.shareMimeType })
             startActivitySafe(intent)
             return
         }
         val path = selected.singleOrNull() ?: currentPath
-        val intent = path.fileProviderUri.createSendImageIntent()
+        val uri = path.fileProviderUri
+        val intent = (if (path.isGalleryVideo) {
+            uri.createSendStreamIntent(path.shareMimeType)
+        } else {
+            uri.createSendImageIntent()
+        })
             .apply { extraPath = path }
         // The phone's own share sheet (Huawei Share, Quick Share…), not Android's generic one.
         startActivitySafe(intent)
     }
+
+    private val Path.shareMimeType: MimeType
+        get() = if (isGalleryVideo) VIDEO_ANY else MimeType.IMAGE_ANY
 
     private fun shareFromArchive(paths: List<Path>) {
         if (paths.size > ArchiveShareHelper.MAX_SHARE_FILES) {
@@ -458,6 +567,13 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
     private class State(
         val removedUris: ByteArray,
         val selectedUris: ByteArray,
-        val archivePagesName: String
+        val archivePagesName: String,
+        val videoUri: String?,
+        val videoPositionMs: Long,
+        val isVideoPlaying: Boolean
     ) : ParcelableState
+
+    companion object {
+        private val VIDEO_ANY = "video/*".asMimeType()
+    }
 }

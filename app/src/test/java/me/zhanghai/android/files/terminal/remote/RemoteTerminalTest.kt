@@ -218,8 +218,10 @@ class RemoteTerminalTest {
     @Test
     fun videoPlayerUsesHardwareDecodingWithFallbackOnASurface() {
         val player = resolveMainFile("java/me/zhanghai/android/files/viewer/video/VideoPlayerActivity.kt").readText()
-        assertTrue(player.contains("ExoPlayer.Builder"))
-        assertTrue(player.contains("setEnableDecoderFallback(true)"))
+        assertTrue(player.contains("VideoPlayerFactory.create("))
+        val factory = resolveMainFile("java/me/zhanghai/android/files/viewer/video/VideoPlayerFactory.kt").readText()
+        assertTrue(factory.contains("ExoPlayer.Builder"))
+        assertTrue(factory.contains("setEnableDecoderFallback(true)"))
         assertTrue(player.contains("setVideoSurfaceView"))
         assertFalse(player.contains("VideoView"))
         val layout = resolveMainFile("res/layout/activity_video_player.xml").readText()

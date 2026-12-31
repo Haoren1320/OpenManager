@@ -17,6 +17,7 @@ import me.zhanghai.android.files.R
 import me.zhanghai.android.files.util.ParcelableArgs
 import me.zhanghai.android.files.util.ParcelableParceler
 import me.zhanghai.android.files.util.args
+import me.zhanghai.android.files.util.getQuantityString
 import me.zhanghai.android.files.util.putArgs
 import me.zhanghai.android.files.util.show
 
@@ -27,7 +28,11 @@ class ConfirmDeleteDialogFragment : AppCompatDialogFragment() {
         get() = requireParentFragment() as Listener
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val message = if (args.count > 1) {
+        val message = if (args.count > 1 && args.hasVideos) {
+            getQuantityString(
+                R.plurals.file_delete_message_multiple_mixed_format, args.count, args.count
+            )
+        } else if (args.count > 1) {
             getString(R.string.image_viewer_delete_multiple_message_format, args.count)
         } else {
             getString(R.string.image_viewer_delete_message_format, args.path.fileName)
@@ -40,8 +45,8 @@ class ConfirmDeleteDialogFragment : AppCompatDialogFragment() {
     }
 
     companion object {
-        fun show(path: Path, count: Int, fragment: Fragment) {
-            ConfirmDeleteDialogFragment().putArgs(Args(path, count)).show(fragment)
+        fun show(path: Path, count: Int, fragment: Fragment, hasVideos: Boolean = false) {
+            ConfirmDeleteDialogFragment().putArgs(Args(path, count, hasVideos)).show(fragment)
         }
 
         fun show(path: Path, fragment: Fragment) {
@@ -50,7 +55,11 @@ class ConfirmDeleteDialogFragment : AppCompatDialogFragment() {
     }
 
     @Parcelize
-    class Args(val path: @WriteWith<ParcelableParceler> Path, val count: Int = 1) : ParcelableArgs
+    class Args(
+        val path: @WriteWith<ParcelableParceler> Path,
+        val count: Int = 1,
+        val hasVideos: Boolean = false
+    ) : ParcelableArgs
 
     interface Listener {
         fun delete(path: Path)

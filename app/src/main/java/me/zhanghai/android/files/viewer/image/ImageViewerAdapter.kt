@@ -20,6 +20,7 @@ import coil.size.Precision
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView.DefaultOnImageEventListener
+import dev.chrisbanes.insetter.applySystemWindowInsetsToPadding
 import java8.nio.file.Path
 import java8.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.CancellationException
@@ -30,10 +31,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.coil.fadeIn
 import me.zhanghai.android.files.databinding.ImageViewerItemBinding
+import me.zhanghai.android.files.databinding.ImageViewerVideoItemBinding
 import me.zhanghai.android.files.file.MimeType
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.asMimeTypeOrNull
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.filelist.isRemotePath
 import me.zhanghai.android.files.provider.archive.ArchivePageCache
 import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredException
 import me.zhanghai.android.files.provider.archive.archivePasswords
@@ -46,26 +49,97 @@ import me.zhanghai.android.files.util.fadeOutUnsafe
 import me.zhanghai.android.files.util.layoutInflater
 import me.zhanghai.android.files.util.shortAnimTime
 import me.zhanghai.android.files.viewer.image.ImageDisplayPlan.Mode
+import java.io.IOException
 import kotlin.math.max
 
-class ImageViewerAdapter(
+internal class ImageViewerAdapter(
     private val lifecycleOwner: LifecycleOwner,
     private val archivePages: ArchivePageCache,
+    private val videoPlayer: GalleryVideoPlayer,
     private val onPasswordRequired: (isTapped: Boolean) -> Unit,
     private val listener: (View) -> Unit
-) : SimpleAdapter<Path, ImageViewerAdapter.ViewHolder>() {
+) : SimpleAdapter<Path, RecyclerView.ViewHolder>() {
     private val passwordFailures = HashMap<Path, PasswordFailure>()
+
+    /** The pages of videos there are now: the one on screen and its neighbours. */
+    private val videoHolders = HashSet<VideoViewHolder>()
+
+    /** The video to go on with as soon as it has a page (after a rotation, or after being hidden). */
+    var pendingVideo: GalleryVideoPlayer.Snapshot? = null
 
     override val hasStableIds: Boolean
         get() = true
 
     override fun getItemId(position: Int): Long = getItem(position).hashCode().toLong()
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
-        ViewHolder(ImageViewerItemBinding.inflate(parent.context.layoutInflater, parent, false))
+    override fun getItemViewType(position: Int): Int =
+        if (getItem(position).isGalleryVideo) VIEW_TYPE_VIDEO else VIEW_TYPE_IMAGE
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = parent.context.layoutInflater
+        return if (viewType == VIEW_TYPE_VIDEO) {
+            VideoViewHolder(ImageViewerVideoItemBinding.inflate(inflater, parent, false)).apply {
+                binding.controls.applySystemWindowInsetsToPadding(left = true, right = true, bottom = true)
+            }
+        } else {
+            ViewHolder(ImageViewerItemBinding.inflate(inflater, parent, false))
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val path = getItem(position)
+        when (holder) {
+            is ViewHolder -> bindImage(holder, path)
+            is VideoViewHolder -> bindVideo(holder, path)
+        }
+    }
+
+    private fun bindVideo(holder: VideoViewHolder, path: Path) {
+        val binding = holder.binding
+        // It may be bound again without having been recycled.
+        videoPlayer.unbind(binding)
+        holder.path = path
+        videoHolders += holder
+        binding.root.setOnClickListener(listener)
+        videoPlayer.bind(path, binding)
+        loadThumbnail(holder, path)
+        playPendingVideo()
+    }
+
+    /** Goes on with [pendingVideo], if its page is there. */
+    fun playPendingVideo() {
+        val pending = pendingVideo ?: return
+        val holder = videoHolders.find { it.path == pending.path } ?: return
+        pendingVideo = null
+        videoPlayer.play(pending.path, holder.binding, pending.positionMs, pending.isPlaying)
+    }
+
+    private fun loadThumbnail(holder: VideoViewHolder, path: Path) {
+        val thumbnail = holder.binding.thumbnail
+        holder.loadJob?.cancel()
+        holder.loadJob = lifecycleOwner.lifecycleScope.launch {
+            val attributes = try {
+                withContext(Dispatchers.IO) { path.readAttributes(BasicFileAttributes::class.java) }
+            } catch (e: IOException) {
+                e.printStackTrace()
+                return@launch
+            }
+            val metrics = thumbnail.resources.displayMetrics
+            thumbnail.load(path to attributes) {
+                if (path.isRemotePath) {
+                    // As the thumbnails of the list, which may not be read from a server at all.
+                    size(REMOTE_THUMBNAIL_WIDTH_PX, REMOTE_THUMBNAIL_HEIGHT_PX)
+                } else {
+                    val sizePx = max(metrics.widthPixels, metrics.heightPixels).coerceAtMost(MAX_THUMBNAIL_PX)
+                    size(sizePx, sizePx)
+                }
+                precision(Precision.INEXACT)
+                fadeIn(thumbnail.context.shortAnimTime)
+            }
+        }
+    }
+
+    private fun bindImage(holder: ViewHolder, path: Path) {
         val binding = holder.binding
         binding.image.setOnPhotoTapListener { view, _, _ -> listener(view) }
         binding.largeImage.setOnClickListener(listener)
@@ -82,18 +156,19 @@ class ImageViewerAdapter(
     }
 
     /** Pages passed by in a fast swipe do not hold up the one it ends at. */
-    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
         super.onViewDetachedFromWindow(holder)
 
-        if (holder.loadJob?.isActive == true) {
+        if (holder is ViewHolder && holder.loadJob?.isActive == true) {
             holder.loadJob?.cancel()
             holder.isLoadPending = true
         }
     }
 
-    override fun onViewAttachedToWindow(holder: ViewHolder) {
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
         super.onViewAttachedToWindow(holder)
 
+        if (holder !is ViewHolder) return
         val path = holder.path
         if (holder.isLoadPending && path != null) {
             loadImage(holder, holder.binding, path)
@@ -113,9 +188,26 @@ class ImageViewerAdapter(
         }
     }
 
-    override fun onViewRecycled(holder: ViewHolder) {
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         super.onViewRecycled(holder)
 
+        when (holder) {
+            is ViewHolder -> recycleImage(holder)
+            is VideoViewHolder -> recycleVideo(holder)
+        }
+    }
+
+    private fun recycleVideo(holder: VideoViewHolder) {
+        videoPlayer.unbind(holder.binding)
+        videoHolders -= holder
+        holder.loadJob?.cancel()
+        holder.loadJob = null
+        holder.path = null
+        holder.binding.thumbnail.dispose()
+        holder.binding.thumbnail.setImageDrawable(null)
+    }
+
+    private fun recycleImage(holder: ViewHolder) {
         holder.loadJob?.cancel()
         holder.loadJob = null
         holder.isLoadPending = false
@@ -312,6 +404,22 @@ class ImageViewerAdapter(
 
     companion object {
         private const val TAG = "OMImageViewer"
+
+        private const val VIEW_TYPE_IMAGE = 0
+        private const val VIEW_TYPE_VIDEO = 1
+
+        /** A frame sharp enough behind a play button; a 4K one would take 33 MB. */
+        private const val MAX_THUMBNAIL_PX = 1280
+        private const val REMOTE_THUMBNAIL_WIDTH_PX = 512
+        private const val REMOTE_THUMBNAIL_HEIGHT_PX = 384
+    }
+
+    class VideoViewHolder(
+        val binding: ImageViewerVideoItemBinding
+    ) : RecyclerView.ViewHolder(binding.root) {
+        var path: Path? = null
+
+        var loadJob: Job? = null
     }
 
     class ViewHolder(val binding: ImageViewerItemBinding) : RecyclerView.ViewHolder(binding.root) {

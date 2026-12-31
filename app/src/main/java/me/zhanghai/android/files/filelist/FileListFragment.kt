@@ -210,7 +210,7 @@ import me.zhanghai.android.files.settings.SettingsActivity
 import me.zhanghai.android.files.storage.DocumentTree
 import me.zhanghai.android.files.storage.Storages
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
-import me.zhanghai.android.files.viewer.video.VideoPlaylist
+import me.zhanghai.android.files.viewer.image.MediaGallery
 import kotlin.coroutines.suspendCoroutine
 
 class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.Listener,
@@ -3614,8 +3614,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             return
         }
         if (file.mimeType.isViewableImage) {
-            // Straight to the built-in viewer, with the folder's images to swipe through, also in
-            // an archive.
+            // Straight to the built-in viewer, with the folder's images and videos to swipe
+            // through; in an archive, only its images.
             val intent = Intent(requireContext(), ImageViewerActivity::class.java).apply {
                 extraPath = file.path
                 maybeAddImageViewerActivityExtras(this, file.path, file.mimeType)
@@ -3876,18 +3876,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (!mimeType.isViewableImage) {
             return
         }
-        val paths = mutableListOf<Path>()
         // We need the ordered list from our adapter instead of the list from FileListLiveData.
-        for (index in 0..<adapter.itemCount) {
-            val file = adapter.getItem(index)
-            val filePath = file.path
-            if (file.mimeType.isViewableImage || filePath == path) {
-                paths.add(filePath)
-            }
-        }
+        val files = List(adapter.itemCount) { adapter.getItem(it) }
         // HACK: Don't send too many paths to avoid TransactionTooLargeException.
-        val (window, position) =
-            VideoPlaylist.window(paths, path, IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX)
+        val (window, position) = MediaGallery.pages(
+            files, path, IMAGE_VIEWER_ACTIVITY_PATH_LIST_SIZE_MAX, withVideos = !path.isArchivePath,
+            keyOf = { it.path }, kindOf = { MediaGallery.kindOf(it.name, it.mimeType) }
+        )
         ImageViewerActivity.putExtras(intent, window, position)
     }
 
