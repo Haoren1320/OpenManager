@@ -1025,6 +1025,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         Settings.NIGHT_MODE.observe(viewLifecycleOwner) { refreshVisualTheme() }
         Settings.BLACK_NIGHT_MODE.observe(viewLifecycleOwner) { refreshVisualTheme() }
         Settings.THEME_COLOR.observe(viewLifecycleOwner) { refreshVisualTheme() }
+        Settings.BACKGROUND_COLOR.observe(viewLifecycleOwner) { refreshVisualTheme() }
         Settings.MATERIAL_DESIGN_3.observe(viewLifecycleOwner) { refreshVisualTheme() }
         Settings.DUAL_PANEL_CONTRAST.observe(viewLifecycleOwner) { refreshVisualTheme() }
         Settings.FILE_ICON_STYLE.observe(viewLifecycleOwner) {

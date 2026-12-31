@@ -147,6 +147,13 @@ object Settings {
             ThemeColor::class.java
         )
 
+    /** The first one is the background of the theme. */
+    val BACKGROUND_COLOR: SettingLiveData<ThemeColor> =
+        EnumSettingLiveData(
+            R.string.pref_key_background_color, R.string.pref_default_value_theme_color,
+            ThemeColor::class.java
+        )
+
     val MATERIAL_DESIGN_3: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_material_design_3, R.bool.pref_default_value_material_design_3

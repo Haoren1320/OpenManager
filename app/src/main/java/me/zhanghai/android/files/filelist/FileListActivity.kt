@@ -3651,6 +3651,7 @@ open class FileListActivity : AppActivity() {
         Settings.NIGHT_MODE.observe(this) { applyVisualTheme() }
         Settings.BLACK_NIGHT_MODE.observe(this) { applyVisualTheme() }
         Settings.THEME_COLOR.observe(this) { applyVisualTheme() }
+        Settings.BACKGROUND_COLOR.observe(this) { applyVisualTheme() }
         Settings.MATERIAL_DESIGN_3.observe(this) { applyVisualTheme() }
         Settings.DUAL_PANEL_CONTRAST.observe(this) { applyVisualTheme() }
         Settings.FILE_ICON_STYLE.observe(this) {

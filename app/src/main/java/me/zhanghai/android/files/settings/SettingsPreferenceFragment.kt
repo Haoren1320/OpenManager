@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.BuildConfig
 import me.zhanghai.android.files.R
+import me.zhanghai.android.files.compat.recreateCompat
 import me.zhanghai.android.files.filelist.ApkInstallerApps
 import me.zhanghai.android.files.filelist.DhizukuInstaller
 import me.zhanghai.android.files.file.formatBinaryFileSize
@@ -606,7 +607,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             androidx.core.view.ViewCompat.requestApplyInsets(this)
         }
         val palette = OpenManagerPalette.from(requireContext())
-        if (!palette.isDark || palette.isAmoled) {
+        if (!palette.isPlainDark) {
             view.setBackgroundColor(palette.screenBg)
             listView?.setBackgroundColor(palette.screenBg)
         }
@@ -686,6 +687,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
         val viewLifecycleOwner = viewLifecycleOwner
         Settings.THEME_COLOR.observe(viewLifecycleOwner, this::onThemeColorChanged)
+        val shownBackground = Settings.BACKGROUND_COLOR.valueCompat
+        Settings.BACKGROUND_COLOR.observe(viewLifecycleOwner) { if (it != shownBackground) requireActivity().recreateCompat() }
         Settings.MATERIAL_DESIGN_3.observe(viewLifecycleOwner, this::onMaterialDesign3Changed)
         Settings.NIGHT_MODE.observe(viewLifecycleOwner, this::onNightModeChanged)
         Settings.BLACK_NIGHT_MODE.observe(viewLifecycleOwner, this::onBlackNightModeChanged)
