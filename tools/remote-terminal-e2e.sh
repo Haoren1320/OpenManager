@@ -11761,7 +11761,7 @@ if node_with levelEdit Normal >/dev/null || find_contains "Compression level" >/
     shot 95b_create_archive_level_list
     # The list is a popup, which is not in the UI dump: where it is now comes from the window
     # manager. Fast is the third of its six levels, all of them the same height.
-    lvl_popup=$(adb shell dumpsys window 2>/dev/null | tr -d '\r' | python3 -c '
+    lvl_popup=$(adb shell dumpsys window windows 2>/dev/null | tr -d '\r' | python3 -c '
 import re, sys
 for s in re.split(r"(?m)^\s*Window #\d+ ", sys.stdin.read())[1:]:
     if "PopupWindow:" in s.split("\n")[0]:
