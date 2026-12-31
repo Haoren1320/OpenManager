@@ -71,6 +71,10 @@ wait_log() {
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${size%x*}; H=${size#*x}
 # An emulator loses many of the swipes of 200 ms, with any version of the app, and none this slow.
+rotate() { # rotate <0|1>: turns the phone; Android 14 may not follow the setting alone
+    adb shell settings put system user_rotation "$1"
+    adb shell "cmd window user-rotation lock $1 || cmd window set-user-rotation lock $1" >/dev/null 2>&1
+}
 swipe_next() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) ${1:-600}; sleep 2; }
 swipe_back() { adb shell input swipe $((W * 15 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) ${1:-600}; sleep 2; }
 # The page of the gallery, "2/6": of the subtitle of its bar, which a tap shows if it is hidden.
@@ -169,17 +173,19 @@ sleep 2
 at=$(adb logcat -d -s OMGallery | grep -oE "Video 02.mp4 at=[0-9]+" | tail -1 | grep -oE "[0-9]+$")
 note "it goes on at ${at:-?} ms"
 check "the video goes on where it was" test "${at:-0}" -gt 2000
-adb shell settings put system user_rotation 1; sleep 5; shot 05_video_landscape
+rotate 1; sleep 5; shot 05_video_landscape
+check "the screen turned" sh -c "adb shell dumpsys input | grep -qE '(SurfaceOrientation|orientation[=:]) ?(1|Rotation90)'"
 at2=$(adb logcat -d -s OMGallery | grep -oE "Video 02.mp4 at=[0-9]+" | tail -1 | grep -oE "[0-9]+$")
 note "after turning the phone it goes on at ${at2:-?} ms"
 check "turning the phone keeps the video and its position" test "${at2:-0}" -gt "${at:-0}"
-adb shell settings put system user_rotation 0; sleep 4
+rotate 0; sleep 4
 players=$(adb logcat -d -s OMGallery | awk '/Video [^ ]+ at=/{n++} /Video released/{n--} {if (n > m) m = n} END {print m + 0}')
 check "there is never more than one player ($players)" test "$players" -le 1
 
-# Not playing, or the screen changes too much to be read.
+# Its button is with the controls of a video that was started. Paused, or the screen changes too
+# much to be read.
 open_gallery 02.mp4
-[ -n "$(node center id openPlayer)" ] || { adb shell input tap $((W / 2)) $((H * 30 / 100)); sleep 1; }
+tap id playButton; sleep 2; adb shell input tap $((W / 2)) $((H / 2)); sleep 2
 tap id openPlayer; sleep 4; shot 06_full_player
 check "the button opens the video player" \
     sh -c "adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q VideoPlayerActivity"
@@ -254,7 +260,7 @@ check "and read in its encoding" test -n "$(node center text '你好世界 1')"
 shot 22_lyrics_gbk
 adb shell settings put system user_rotation 1; sleep 4; shot 23_landscape
 check "turning the phone keeps the song" has "$(text_of tvAudioTitle)" "10 ten.mp3"
-adb shell settings put system user_rotation 0; sleep 4
+rotate 0; sleep 4
 
 tap id btnAudioQueue; sleep 2; shot 24_queue
 check "the queue lists the songs" test -n "$(node center text '10 ten.mp3')" -a -n "$(node center id btnQueueDrag)"
