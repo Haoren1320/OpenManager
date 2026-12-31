@@ -19,7 +19,9 @@ import me.zhanghai.android.files.util.extraPath
 import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
 import me.zhanghai.android.files.viewer.docx.DocxViewerActivity
+import me.zhanghai.android.files.viewer.html.HtmlViewerActivity
 import me.zhanghai.android.files.viewer.image.ImageViewerActivity
+import me.zhanghai.android.files.viewer.markdown.MarkdownPreview
 import me.zhanghai.android.files.viewer.pdf.PdfViewerActivity
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
@@ -82,7 +84,11 @@ class SmartOpenActivity : AppActivity() {
                     finish()
                 }
                 SmartOpenKind.TEXT -> {
-                    openInViewer(target, TextEditorActivity::class.java)
+                    val isPreview = MarkdownPreview.isMarkdown(target.displayName, target.mimeType) &&
+                        MarkdownPreview.isPreferred(this@SmartOpenActivity)
+                    openInViewer(
+                        target, if (isPreview) HtmlViewerActivity::class.java else TextEditorActivity::class.java
+                    )
                     finish()
                 }
                 SmartOpenKind.DOCUMENT -> {
@@ -103,7 +109,8 @@ class SmartOpenActivity : AppActivity() {
             addFlags(
                 ExternalOpenTask.viewerFlags(
                     ExternalOpenTask.isEnabled, fromOtherApp = !fromOwnApp,
-                    keepsEdits = viewer == TextEditorActivity::class.java
+                    // The preview's button puts the editor in its place.
+                    keepsEdits = viewer == TextEditorActivity::class.java || viewer == HtmlViewerActivity::class.java
                 )
             )
             if (fromOwnApp) {
@@ -128,6 +135,7 @@ class SmartOpenActivity : AppActivity() {
                 extraPath = Paths.get(direct.absolutePath)
             }
             putExtra(VideoPlayerActivity.EXTRA_DISPLAY_NAME, target.displayName)
+            if (viewer == HtmlViewerActivity::class.java) putExtra(HtmlViewerActivity.EXTRA_MARKDOWN, true)
         }
         startActivitySafe(viewerIntent)
     }

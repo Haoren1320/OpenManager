@@ -2946,6 +2946,9 @@
     <string name="om_payload_selected_summary">%1$d / %2$d (%3$s)</string>
     <string name="om_payload_clear_all">Bỏ chọn tất cả</string>
     <string name="om_editor_preview_html">Xem trước web</string>
+    <string name="om_markdown_preview">Xem trước</string>
+    <string name="om_markdown_too_large">Tệp này quá lớn để xem trước</string>
+    <string name="om_markdown_open_failed">Không thể mở tệp</string>
     <string name="om_editor_toggle_comment">Bật/tắt chú thích</string>
     <string name="om_editor_format_code">Định dạng mã</string>
     <string name="om_editor_minify_code">Thu gọn mã</string>

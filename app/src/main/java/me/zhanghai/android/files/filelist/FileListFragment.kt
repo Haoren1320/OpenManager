@@ -104,6 +104,7 @@ import me.zhanghai.android.files.viewer.classfile.ClassFileActions
 import me.zhanghai.android.files.viewer.dex.DexActionDialogFragment
 import me.zhanghai.android.files.viewer.binary.ElfInfoDialogFragment
 import me.zhanghai.android.files.viewer.sqlite.SqliteViewerActivity
+import me.zhanghai.android.files.viewer.markdown.MarkdownPreview
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
 import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
 import me.zhanghai.android.files.viewer.pdf.PdfViewerActivity
@@ -3537,6 +3538,11 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         // "Open with" still offers the text editor).
         if (fileExtension in me.zhanghai.android.files.viewer.html.HtmlViewerActivity.EXTENSIONS) {
             me.zhanghai.android.files.viewer.html.HtmlViewerActivity.start(requireContext(), file.path)
+            return
+        }
+        // Markdown opens as a page or in the editor, as the last one was left (#52).
+        if (MarkdownPreview.isMarkdown(fileName)) {
+            MarkdownPreview.open(requireContext(), file.path)
             return
         }
         val isTxtOrTextDoc = fileExtension in setOf(

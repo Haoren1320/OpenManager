@@ -23,6 +23,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -34,6 +35,8 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
@@ -52,6 +55,7 @@ import me.zhanghai.android.files.app.ensureWebViewDebuggingIfDebug
 import me.zhanghai.android.files.databinding.ReadAloudBarBinding
 import me.zhanghai.android.files.file.asMimeType
 import me.zhanghai.android.files.file.fileProviderUri
+import me.zhanghai.android.files.provider.common.isRegularFile
 import me.zhanghai.android.files.provider.common.newInputStream
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.theme.custom.OpenManagerPalette
@@ -64,16 +68,26 @@ import me.zhanghai.android.files.util.startActivitySafe
 import me.zhanghai.android.files.util.withChooser
 import me.zhanghai.android.files.viewer.text.CodeFormatter
 import me.zhanghai.android.files.viewer.text.SyntaxLanguage
+import me.zhanghai.android.files.viewer.markdown.MarkdownPreview
+import me.zhanghai.android.files.viewer.markdown.MarkdownRenderer
 import me.zhanghai.android.files.viewer.text.TextEditorActivity
+import me.zhanghai.android.files.viewer.text.TextEncodingDetector
 import me.zhanghai.android.files.viewer.tts.WebViewReadAloud
+import me.zhanghai.android.files.viewer.video.VideoPlayerActivity
 import org.json.JSONTokener
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.UUID
 
 /**
  * HTML viewer on the system WebView: nothing added to the APK. A page in local storage is loaded
  * from its folder, so its CSS, scripts and images next to it work; pages elsewhere (SFTP, inside
  * archives) are read into memory. Scripts run, but a page cannot read other local files, and
  * links to the web open in the browser.
+ *
+ * A Markdown file is shown here too, as the page [MarkdownRenderer] makes of it. That page is only
+ * read: no scripts of its own, no network and no files, except the pictures next to the document,
+ * which are read through its [Path] and so work wherever it is.
  */
 class HtmlViewerActivity : AppActivity() {
 
@@ -98,6 +112,13 @@ class HtmlViewerActivity : AppActivity() {
     private var fallbackSubtitle: String? = null
     private var readAloud: WebViewReadAloud? = null
     private var readingTheme = HtmlReadingTheme.ORIGINAL
+    private var isMarkdown = false
+
+    /** The Markdown page on screen. The WebView asks for its pictures from another thread. */
+    @Volatile
+    private var markdownPage: MarkdownRenderer.Page? = null
+    private var pendingScrollY = 0
+    private var clearHistoryOnFinish = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,24 +131,26 @@ class HtmlViewerActivity : AppActivity() {
         this.path = path
         unsavedPreviewPath = intent.getStringExtra(EXTRA_UNSAVED_PREVIEW_PATH)
         baseDirUri = intent.getStringExtra(EXTRA_BASE_DIR_URI)
+        isMarkdown = intent.getBooleanExtra(EXTRA_MARKDOWN, false)
         val palette = OpenManagerPalette.from(this)
-        readingTheme = HtmlReadingTheme.initial(
-            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_READING_THEME, null),
-            systemDark = palette.isDark,
-            amoled = palette.isAmoled
-        )
+        val savedTheme = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(readingThemeKey, null)
+        readingTheme = if (isMarkdown) {
+            HtmlReadingTheme.initialForMarkdown(savedTheme, palette.isDark, palette.isAmoled)
+        } else {
+            HtmlReadingTheme.initial(savedTheme, systemDark = palette.isDark, amoled = palette.isAmoled)
+        }
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
         toolbar = MaterialToolbar(this).apply {
-            title = path.fileName?.toString()
+            title = documentName
             setBackgroundColor(palette.toolbarBg)
             setTitleTextColor(palette.textPrimary)
             setSubtitleTextColor(palette.textSecondary)
             setNavigationIcon(R.drawable.arrow_back_icon_white_24dp)
             navigationIcon?.setTint(palette.iconTint)
             setNavigationContentDescription(R.string.file_list_action_navigate_up)
-            setNavigationOnClickListener { finish() }
+            setNavigationOnClickListener { leaveToIncomingFile() }
             overflowIcon?.setTint(palette.iconTint)
             minimumHeight = dp(56)
         }
@@ -135,7 +158,14 @@ class HtmlViewerActivity : AppActivity() {
             isIndeterminate = false
             max = 100
         }
-        webView = WebView(this)
+        webView = try {
+            WebView(this)
+        } catch (e: Exception) {
+            // No WebView on this phone, or it is being updated: a Markdown file is still text.
+            if (!isMarkdown) throw e
+            openMarkdownInEditor()
+            return
+        }
         // The theme's background from the start: no white flash before a dark page shows.
         readingTheme.backgroundColor?.let { webView.setBackgroundColor(Color.parseColor(it)) }
         val content = FrameLayout(this).apply {
@@ -171,9 +201,12 @@ class HtmlViewerActivity : AppActivity() {
 
         webView.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = !isMarkdown
             // The page's own folder only: no reading other files, no content:// access.
-            allowFileAccess = path.isLinuxPath
+            allowFileAccess = !isMarkdown && path.isLinuxPath
+            // Scripts stay on for the reading theme and the read aloud, which are the app's: the
+            // policy of a Markdown page lets none of its own run.
+            if (isMarkdown) blockNetworkLoads = true
             @Suppress("DEPRECATION")
             allowFileAccessFromFileURLs = false
             @Suppress("DEPRECATION")
@@ -194,18 +227,19 @@ class HtmlViewerActivity : AppActivity() {
             }
         }
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val uri = request.url
-                return when (uri.scheme?.lowercase()) {
-                    // Pages next to this one (and anchors) stay here.
-                    "file" -> false
-                    "javascript", "about", "data", "blob" -> false
-                    // The web, mail, phone: the apps for them.
-                    else -> {
-                        startActivitySafe(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-                        true
-                    }
-                }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                openLink(request.url)
+
+            /** The only one Android 6 calls. */
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = openLink(Uri.parse(url))
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (!isMarkdown || request.isForMainFrame || request.url.scheme == "data") return null
+                return markdownImage(request.url.toString())
+                    ?: WebResourceResponse(
+                        "text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0))
+                    )
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -221,6 +255,12 @@ class HtmlViewerActivity : AppActivity() {
                 progress.isVisible = false
                 // Again once loaded: a reload or the page's own scripts may have replaced <head>.
                 applyReadingTheme()
+                if (clearHistoryOnFinish) {
+                    // Shown again (reload): back leaves instead of going to the text before it.
+                    clearHistoryOnFinish = false
+                    view.clearHistory()
+                    restoreScroll()
+                }
                 invalidateOptionsMenu()
                 if (inspectPanel.isVisible) refreshInspectTab()
                 if (BuildConfig.DEBUG) Log.d(TAG, "Finished title=${view.title} url=$url")
@@ -233,6 +273,7 @@ class HtmlViewerActivity : AppActivity() {
             }
 
             override fun onReceivedTitle(view: WebView, title: String?) {
+                if (isMarkdown) return
                 val fileName = path.fileName?.toString()
                 val cleaned = title?.trim()?.takeIf {
                     it.isNotBlank() &&
@@ -258,11 +299,14 @@ class HtmlViewerActivity : AppActivity() {
                     readAloud?.isOpen == true -> readAloud?.close()
                     searchBar.isVisible -> closeSearchBar()
                     webView.canGoBack() -> webView.goBack()
-                    else -> finish()
+                    else -> leaveToIncomingFile()
                 }
             }
         })
-        if (savedInstanceState != null && unsavedPreviewPath == null && webView.restoreState(savedInstanceState) != null) {
+        pendingScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y) ?: 0
+        if (savedInstanceState != null && unsavedPreviewPath == null && !isMarkdown &&
+            webView.restoreState(savedInstanceState) != null
+        ) {
             return
         }
         load(path)
@@ -512,7 +556,162 @@ class HtmlViewerActivity : AppActivity() {
         return ext in MHTML_EXTENSIONS
     }
 
+    private val documentName: String?
+        get() = intent.getStringExtra(VideoPlayerActivity.EXTRA_DISPLAY_NAME)?.takeIf { it.isNotBlank() }
+            ?: path?.fileName?.toString()
+
+    private val readingThemeKey: String
+        get() = if (isMarkdown) KEY_MARKDOWN_THEME else KEY_READING_THEME
+
+    /** Whether the link was dealt with here, instead of by the WebView. */
+    private fun openLink(uri: Uri): Boolean {
+        if (isMarkdown) {
+            openMarkdownLink(uri)
+            return true
+        }
+        return when (uri.scheme?.lowercase()) {
+            // Pages next to this one (and anchors) stay here.
+            "file" -> false
+            "javascript", "about", "data", "blob" -> false
+            // The web, mail, phone: the apps for them.
+            else -> {
+                startActivitySafe(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                true
+            }
+        }
+    }
+
+    private fun openMarkdownLink(uri: Uri) {
+        val page = markdownPage ?: return
+        val url = uri.toString()
+        if (url.startsWith(page.baseUrl)) {
+            val file = page.documentAt(url)
+            val fragment = uri.fragment
+            if (file != null) {
+                resolveBelowDocument(file)?.let { start(this, it) }
+            } else if (fragment != null) {
+                // WebView versions that do not follow an anchor by themselves.
+                webView.evaluateJavascript(
+                    "(function(){var e=document.getElementById(${HtmlReadingTheme.jsString(fragment)});" +
+                        "if(e)e.scrollIntoView();})();", null
+                )
+            }
+        } else if (uri.scheme?.lowercase() in MarkdownRenderer.LINK_SCHEMES) {
+            startActivitySafe(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        }
+    }
+
+    /** A file the document names, in its folder or below: a link on disk that leaves it is refused. */
+    private fun resolveBelowDocument(names: List<String>): Path? {
+        val document = path ?: return null
+        return try {
+            val folder = document.parent ?: return null
+            val file = names.fold(folder) { parent, name -> parent.resolve(name) }
+            if (file.isLinuxPath && !file.toFile().canonicalFile.startsWith(folder.toFile().canonicalFile)) {
+                null
+            } else {
+                file
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** On a thread of the WebView: one picture is read at a time. */
+    private fun markdownImage(url: String): WebResourceResponse? {
+        val names = markdownPage?.imageAt(url) ?: return null
+        val mimeType = MarkdownRenderer.IMAGE_MIME_TYPES[names.last().substringAfterLast('.').lowercase()]
+            ?: return null
+        val file = resolveBelowDocument(names) ?: return null
+        return try {
+            val bytes = synchronized(imageLock) {
+                // Not a pipe or a device, which would never end.
+                if (!file.isRegularFile()) return null
+                file.newInputStream().use { it.readNBytesCompat(MAX_IMAGE_BYTES + 1) }
+            }
+            if (bytes.size > MAX_IMAGE_BYTES) return null
+            WebResourceResponse(mimeType, null, ByteArrayInputStream(bytes))
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Picture not read: $file", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        }
+    }
+
+    private val imageLock = Any()
+
+    private fun loadMarkdown(path: Path) {
+        lifecycleScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                try {
+                    val input = unsavedPreviewPath?.let { File(it).inputStream() } ?: path.newInputStream()
+                    input.use { it.readNBytesCompat(MarkdownPreview.MAX_SIZE + 1) }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (bytes == null) {
+                showToast(R.string.om_markdown_open_failed)
+                finish()
+                return@launch
+            }
+            val page = if (bytes.size > MarkdownPreview.MAX_SIZE) null else withContext(Dispatchers.Default) {
+                try {
+                    val charset = if (unsavedPreviewPath != null) Charsets.UTF_8 else TextEncodingDetector.detect(bytes)
+                    val text = String(bytes, charset).removePrefix("\uFEFF")
+                    MarkdownRenderer.render(text, UUID.randomUUID().toString(), documentName.orEmpty(), readingTheme)
+                } catch (e: Exception) {
+                    null
+                } catch (e: OutOfMemoryError) {
+                    null
+                } catch (e: StackOverflowError) {
+                    null
+                }
+            }
+            if (page == null) {
+                showToast(R.string.om_markdown_too_large)
+                openMarkdownInEditor()
+                return@launch
+            }
+            markdownPage = page
+            clearHistoryOnFinish = true
+            webView.loadDataWithBaseURL(page.baseUrl, page.html, "text/html", "UTF-8", null)
+        }
+    }
+
+    private fun restoreScroll() {
+        val scrollY = pendingScrollY
+        pendingScrollY = 0
+        if (scrollY <= 0) return
+        webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                webView.scrollTo(0, scrollY)
+            }
+        })
+    }
+
+    /** The editor takes this window's place; when it is the one that opened it, it is below. */
+    private fun openMarkdownInEditor() {
+        if (!intent.getBooleanExtra(EXTRA_FROM_EDITOR, false)) {
+            startActivity(
+                // The whole intent: a file from another app comes with its permission.
+                Intent(intent).apply {
+                    setClass(this@HtmlViewerActivity, TextEditorActivity::class.java)
+                    flags = flags and
+                        (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    removeExtra(EXTRA_MARKDOWN)
+                }
+            )
+        }
+        finish()
+    }
+
     private fun load(path: Path) {
+        if (isMarkdown) {
+            loadMarkdown(path)
+            return
+        }
         val preview = unsavedPreviewPath
         if (preview != null) {
             lifecycleScope.launch {
@@ -589,10 +788,28 @@ class HtmlViewerActivity : AppActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView.saveState(outState)
+        if (isMarkdown) {
+            // The page is made again from the file: only the place in it is kept.
+            outState.putInt(STATE_SCROLL_Y, webView.scrollY)
+        } else {
+            webView.saveState(outState)
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        if (isMarkdown) {
+            menu.add(Menu.NONE, MENU_SOURCE, Menu.NONE, R.string.om_html_edit_source).apply {
+                icon = ContextCompat.getDrawable(this@HtmlViewerActivity, R.drawable.edit_icon)?.mutate()?.also {
+                    DrawableCompat.setTint(it, OpenManagerPalette.from(this@HtmlViewerActivity).iconTint)
+                }
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+            menu.add(Menu.NONE, MENU_RELOAD, Menu.NONE, R.string.reload)
+            menu.add(Menu.NONE, MENU_SEARCH, Menu.NONE, R.string.search)
+            menu.add(Menu.NONE, MENU_READ_ALOUD, Menu.NONE, R.string.om_tts_read_aloud)
+            menu.add(Menu.NONE, MENU_THEME, Menu.NONE, R.string.docx_menu_theme)
+            return true
+        }
         menu.add(Menu.NONE, MENU_RELOAD, Menu.NONE, R.string.reload)
         menu.add(Menu.NONE, MENU_SEARCH, Menu.NONE, R.string.search)
         menu.add(Menu.NONE, MENU_READ_ALOUD, Menu.NONE, R.string.om_tts_read_aloud)
@@ -607,7 +824,8 @@ class HtmlViewerActivity : AppActivity() {
         val path = path ?: return super.onOptionsItemSelected(item)
         return when (item.itemId) {
             MENU_RELOAD -> {
-                if (unsavedPreviewPath != null || isMhtml(path)) load(path) else webView.reload()
+                pendingScrollY = webView.scrollY
+                if (isMarkdown || unsavedPreviewPath != null || isMhtml(path)) load(path) else webView.reload()
                 true
             }
             MENU_SEARCH -> {
@@ -627,6 +845,11 @@ class HtmlViewerActivity : AppActivity() {
                 true
             }
             MENU_SOURCE -> {
+                if (isMarkdown) {
+                    MarkdownPreview.setPreferred(this, false)
+                    openMarkdownInEditor()
+                    return true
+                }
                 startActivity(Intent(this, TextEditorActivity::class.java).apply { extraPath = path })
                 true
             }
@@ -643,7 +866,8 @@ class HtmlViewerActivity : AppActivity() {
     }
 
     private fun showReadingThemeDialog() {
-        val themes = HtmlReadingTheme.values()
+        // A Markdown file has no colors of its own.
+        val themes = HtmlReadingTheme.values().filter { !isMarkdown || it != HtmlReadingTheme.ORIGINAL }
         val titles = themes.map { getString(it.titleRes) }.toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.docx_menu_theme)
@@ -655,11 +879,11 @@ class HtmlViewerActivity : AppActivity() {
             .show()
     }
 
-    /** A theme picked from the menu stays, for every HTML and MHTML page, whatever the system's mode. */
+    /** A theme picked from the menu stays, for every HTML and MHTML page or every Markdown file, whatever the system's mode. */
     private fun setReadingTheme(theme: HtmlReadingTheme) {
         readingTheme = theme
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString(KEY_READING_THEME, theme.key)
+            .putString(readingThemeKey, theme.key)
             .apply()
         webView.setBackgroundColor(theme.backgroundColor?.let { Color.parseColor(it) } ?: Color.WHITE)
         applyReadingTheme()
@@ -702,6 +926,11 @@ class HtmlViewerActivity : AppActivity() {
         private const val MENU_THEME = 7
         private const val PREFS_NAME = "html_viewer_prefs"
         private const val KEY_READING_THEME = "reading_theme"
+        private const val KEY_MARKDOWN_THEME = "markdown_theme"
+        private const val STATE_SCROLL_Y = "scroll_y"
+        private const val MAX_IMAGE_BYTES = 16 * 1024 * 1024
+        const val EXTRA_MARKDOWN = "me.zhanghai.android.files.extra.HTML_MARKDOWN"
+        private const val EXTRA_FROM_EDITOR = "me.zhanghai.android.files.extra.HTML_FROM_EDITOR"
         private const val EXTRA_UNSAVED_PREVIEW_PATH = "me.zhanghai.android.files.extra.HTML_UNSAVED_PREVIEW_PATH"
         private const val EXTRA_BASE_DIR_URI = "me.zhanghai.android.files.extra.HTML_BASE_DIR_URI"
 
@@ -709,7 +938,24 @@ class HtmlViewerActivity : AppActivity() {
         val EXTENSIONS = setOf("html", "htm", "xhtml", "shtml", "mht", "mhtm", "mhtml")
 
         fun start(context: Context, path: Path) {
-            context.startActivity(Intent(context, HtmlViewerActivity::class.java).apply { extraPath = path })
+            context.startActivity(
+                Intent(context, HtmlViewerActivity::class.java).apply {
+                    extraPath = path
+                    if (MarkdownPreview.isMarkdown(path.fileName?.toString())) putExtra(EXTRA_MARKDOWN, true)
+                }
+            )
+        }
+
+        /** The Markdown file open in the editor, with the text of [unsavedFilePath] if it has changes. */
+        fun startMarkdownFromEditor(context: Context, path: Path, unsavedFilePath: String?) {
+            context.startActivity(
+                Intent(context, HtmlViewerActivity::class.java).apply {
+                    extraPath = path
+                    putExtra(EXTRA_MARKDOWN, true)
+                    putExtra(EXTRA_FROM_EDITOR, true)
+                    if (unsavedFilePath != null) putExtra(EXTRA_UNSAVED_PREVIEW_PATH, unsavedFilePath)
+                }
+            )
         }
 
         fun startPreview(context: Context, path: Path, previewFilePath: String, baseDirUri: String?) {

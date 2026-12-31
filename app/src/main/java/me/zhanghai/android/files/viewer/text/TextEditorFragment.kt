@@ -89,6 +89,8 @@ import me.zhanghai.android.files.util.isReady
 import me.zhanghai.android.files.util.setOnEditorConfirmActionListener
 import me.zhanghai.android.files.util.showToast
 import me.zhanghai.android.files.util.viewModels
+import me.zhanghai.android.files.viewer.html.HtmlViewerActivity
+import me.zhanghai.android.files.viewer.markdown.MarkdownPreview
 import java.nio.charset.Charset
 import java.util.ArrayDeque
 import java.util.regex.Pattern
@@ -2172,7 +2174,15 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         updateUndoRedoMenuItems()
         updateNavigationHistoryMenuItems()
         updateEditModeIcon()
-        menuBinding.previewHtmlItem.isVisible = isHtmlDocument()
+        val isMarkdown = isMarkdownDocument()
+        menuBinding.previewHtmlItem.isVisible = isMarkdown || isHtmlDocument()
+        menuBinding.previewHtmlItem.setTitle(
+            if (isMarkdown) R.string.om_markdown_preview else R.string.om_editor_preview_html
+        )
+        // One tap to the preview and back, also where not every icon fits.
+        menuBinding.previewHtmlItem.setShowAsAction(
+            if (isMarkdown) MenuItem.SHOW_AS_ACTION_ALWAYS else MenuItem.SHOW_AS_ACTION_IF_ROOM
+        )
         menuBinding.menu.findItem(R.id.action_smali_reference)?.isVisible = currentLanguage == SyntaxLanguage.SMALI
         convertToJavaItem?.isVisible = viewModel.page.value == null && !viewModel.isPartial.value &&
             me.zhanghai.android.files.viewer.dex.DexSmaliToJava.canConvert(documentPath, currentLanguage)
@@ -2196,7 +2206,9 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         // bar they were off screen until it was scrolled (Telegram reports).
         val barShown = this::binding.isInitialized && binding.symbolBar.visibility == View.VISIBLE
         // Six icons do not fit in a screen this narrow; ⋮ > Read-only does the same as the lock.
-        menuBinding.toggleEditItem.isVisible = resources.configuration.screenWidthDp >= 350
+        // Markdown has one more, its preview.
+        menuBinding.toggleEditItem.isVisible =
+            resources.configuration.screenWidthDp >= if (isMarkdownDocument()) 400 else 350
         menuBinding.menu.findItem(R.id.action_folder_panel)?.isVisible =
             (activity as? TextEditorActivity)?.canShowFolderPanel == true
         menuBinding.menu.findItem(R.id.action_symbol_bar)?.apply {
@@ -2243,7 +2255,7 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
                 true
             }
             R.id.action_preview_html -> {
-                openHtmlPreview()
+                if (isMarkdownDocument()) openMarkdownPreview() else openHtmlPreview()
                 true
             }
             R.id.action_undo -> {
@@ -3276,6 +3288,33 @@ class TextEditorFragment : Fragment(), ConfirmReloadDialogFragment.Listener,
         val ext = argsFile.fileName?.toString()?.substringAfterLast('.', "")
             ?.lowercase(java.util.Locale.ROOT).orEmpty()
         return ext in me.zhanghai.android.files.viewer.html.HtmlViewerActivity.EXTENSIONS
+    }
+
+    private fun isMarkdownDocument(): Boolean =
+        // By its name first: a README.html is colored as Markdown.
+        !isHtmlDocument() && (currentLanguage == SyntaxLanguage.MARKDOWN ||
+            MarkdownPreview.isMarkdown(argsFile.fileName?.toString()))
+
+    private fun openMarkdownPreview() {
+        val ctx = context ?: return
+        val text = editor.text
+        if (viewModel.page.value != null || viewModel.isPartial.value || text.length > MarkdownPreview.MAX_SIZE) {
+            showToast(R.string.om_markdown_too_large)
+            return
+        }
+        val unsavedFile = if (viewModel.isTextChanged.value || isDraft) {
+            java.io.File(ctx.cacheDir, "om_markdown_preview.md").also { file ->
+                runCatching { file.writeText(text.toString(), Charsets.UTF_8) }
+                    .onFailure {
+                        showToast(R.string.om_markdown_open_failed)
+                        return
+                    }
+            }
+        } else {
+            null
+        }
+        MarkdownPreview.setPreferred(ctx, true)
+        HtmlViewerActivity.startMarkdownFromEditor(ctx, argsFile, unsavedFile?.absolutePath)
     }
 
     private fun openHtmlPreview() {

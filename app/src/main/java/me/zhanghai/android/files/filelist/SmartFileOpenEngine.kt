@@ -49,7 +49,7 @@ object SmartFileOpenEngine {
         "application/x-sh", "application/x-shellscript", "application/xml", "application/yaml"
     )
     private val TEXT_EXTENSIONS = setOf(
-        "txt", "md", "log", "csv", "json", "xml", "yaml", "yml", "ini", "conf", "cfg", "properties",
+        "txt", "md", "markdown", "log", "csv", "json", "xml", "yaml", "yml", "ini", "conf", "cfg", "properties",
         "sh", "bash", "py", "js", "ts", "kt", "kts", "java", "c", "h", "cpp", "hpp", "go", "rs", "rb",
         "php", "html", "htm", "css", "sql", "smali", "gradle", "toml", "srt", "vtt"
     )

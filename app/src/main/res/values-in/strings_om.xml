@@ -2852,6 +2852,9 @@
     <string name="om_payload_selected_summary">%1$d / %2$d (%3$s)</string>
     <string name="om_payload_clear_all">Hapus semua</string>
     <string name="om_editor_preview_html">Pratinjau web</string>
+    <string name="om_markdown_preview">Pratinjau</string>
+    <string name="om_markdown_too_large">File ini terlalu besar untuk pratinjau</string>
+    <string name="om_markdown_open_failed">Tidak dapat membuka file</string>
     <string name="om_editor_toggle_comment">Alihkan komentar</string>
     <string name="om_editor_format_code">Format kode</string>
     <string name="om_editor_minify_code">Perkecil kode</string>

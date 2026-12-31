@@ -133,6 +133,10 @@ enum class HtmlReadingTheme(
                 else -> ORIGINAL
             }
 
+        /** The same for Markdown, which has no colors of its own: [LIGHT] in the place of [ORIGINAL]. */
+        fun initialForMarkdown(savedKey: String?, systemDark: Boolean, amoled: Boolean): HtmlReadingTheme =
+            initial(savedKey, systemDark, amoled).let { if (it == ORIGINAL) LIGHT else it }
+
         internal fun jsString(text: String): String {
             val sb = StringBuilder(text.length + 2).append('\'')
             for (ch in text) {

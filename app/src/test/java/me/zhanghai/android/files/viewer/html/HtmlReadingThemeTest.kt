@@ -95,4 +95,12 @@ class HtmlReadingThemeTest {
         assertFalse(script.contains("</"))
         assertEquals("'a\\'b\\\\c\\n\\u003C/style>'", HtmlReadingTheme.jsString("a'b\\c\n</style>"))
     }
+
+    @Test
+    fun markdownFollowsTheAppUntilAThemeIsPicked() {
+        assertEquals(HtmlReadingTheme.LIGHT, HtmlReadingTheme.initialForMarkdown(null, false, false))
+        assertEquals(HtmlReadingTheme.DARK, HtmlReadingTheme.initialForMarkdown(null, true, false))
+        assertEquals(HtmlReadingTheme.AMOLED, HtmlReadingTheme.initialForMarkdown(null, true, true))
+        assertEquals(HtmlReadingTheme.SEPIA, HtmlReadingTheme.initialForMarkdown("sepia", true, true))
+    }
 }

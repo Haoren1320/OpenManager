@@ -596,6 +596,13 @@ dependencies {
     implementation 'org.slf4j:slf4j-android:1.7.36'
     // QR codes of the FTP server address (Nayuki's encoder: one small class, no Android deps).
     implementation 'io.nayuki:qrcodegen:1.8.0'
+    // Markdown preview: the parser and GitHub's tables, strikethrough, task lists and bare links.
+    def commonmark_version = '0.33.0'
+    implementation "org.commonmark:commonmark:$commonmark_version"
+    implementation "org.commonmark:commonmark-ext-gfm-tables:$commonmark_version"
+    implementation "org.commonmark:commonmark-ext-gfm-strikethrough:$commonmark_version"
+    implementation "org.commonmark:commonmark-ext-task-list-items:$commonmark_version"
+    implementation "org.commonmark:commonmark-ext-autolink:$commonmark_version"
 
     // Dex Editor Plus: smali-dexlib2, smali-baksmali, and smali
     def smali_version = '3.0.9'
