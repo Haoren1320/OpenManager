@@ -152,6 +152,7 @@ import me.zhanghai.android.files.ui.bindToLifecycle
 import me.zhanghai.android.files.ui.dismissSafely
 import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.runWithProgressDialog
+import me.zhanghai.android.files.util.getParcelableSafe
 import me.zhanghai.android.files.util.Haptics
 import me.zhanghai.android.files.util.DebouncedRunnable
 import me.zhanghai.android.files.util.Failure
@@ -652,7 +653,28 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         if (activity !is FileListActivity) {
             setHasOptionsMenu(true)
         }
+        // A folder of a server or a document that is gone must not keep the app from opening.
+        restoredPath = try {
+            savedInstanceState?.getParcelableSafe<Parcelable>(STATE_CURRENT_PATH) as? Path
+        } catch (e: RuntimeException) {
+            android.util.Log.w("OMPanels", "Cannot restore the folder", e)
+            null
+        }
     }
+
+    /**
+     * Editing an app takes memory and Android may end the process meanwhile, view model included:
+     * both panels came back at home instead of where they were (TG #1347).
+     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Restored and never shown again: what it was given back is still the folder it is in.
+        val path = (if (viewModel.hasTrail) viewModel.currentPath else restoredPath) as? Parcelable ?: return
+        outState.putParcelable(STATE_CURRENT_PATH, path)
+    }
+
+    /** The folder this panel was in when Android ended the process, until the panel opens it. */
+    private var restoredPath: Path? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -962,7 +984,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                     }
                 }
             }
-            viewModel.resetTo(path ?: homeDirectory)
+            viewModel.resetTo(restoredPath ?: path ?: homeDirectory)
+            restoredPath = null
             if (pickOptions != null) {
                 if (me.zhanghai.android.files.BuildConfig.DEBUG) {
                     android.util.Log.d("OMPick", "mode=${pickOptions.mode} multiple=${pickOptions.allowMultiple} types=${pickOptions.mimeTypes.joinToString { it.value }}")
@@ -4129,6 +4152,15 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         MtFileMenuHelper.show(this, file)
     }
 
+    /** Renames all the selected files with a pattern. */
+    fun showBatchRenameDialog() {
+        val names = viewModel.fileListStateful.value.orEmpty().map { it.name }.toSet()
+        BatchRenameDialog.show(requireActivity(), currentPath, selectedFiles.toList(), names) {
+            clearSelectedFiles()
+            reload()
+        }
+    }
+
     fun showCreateFileDialog() {
         CreateFileDialogFragment.show(this)
     }
@@ -5019,6 +5051,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     companion object {
+        private const val STATE_CURRENT_PATH = "om_panel_current_path"
         private const val VIEW_TYPE_ID_BASE = 1000
         private const val SORT_BY_ID_BASE = 1200
         private const val VIEW_SCOPE_FOLDER_ID = 1100
