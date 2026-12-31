@@ -1,3 +1,41 @@
+# OpenManager v3.8.38: análisis de disco, anotaciones y búsqueda en PDF, Markdown como página, reproductor de música nuevo, Dhizuku y formato .om
+
+### 📊 Archivos (#46)
+- **Análisis de disco:** en el menú lateral. Muestra cuánto ocupan imágenes, vídeo, audio, documentos, APK y comprimidos, y cuáles son las carpetas y los archivos más grandes; desde ahí se abren o se borran.
+- **Elementos y tamaño de cada carpeta** en la vista de lista. Está apagado: se activa en Ajustes. Solo mide las carpetas del teléfono que están en pantalla, nunca las de servidores.
+- **Deslizar a la derecha abre el menú lateral**, si lo activas en Ajustes. La selección por deslizamiento pasa entonces al icono del archivo.
+- **Exportar la lista de archivos con todos los niveles**, con progreso y cancelación.
+
+### 💬 Acceso desde el navegador (#46)
+- **Chat con el navegador:** envía texto y archivos en los dos sentidos.
+- **Punto de acceso propio** con código QR, para conectar otro dispositivo sin una red Wi-Fi cerca. El permiso que pide Android solo se solicita al crearlo.
+- La pantalla muestra un enlace por cada red a la que está conectado el teléfono.
+
+### 📄 PDF y Markdown (#48, #52)
+- **Buscar en un PDF**, con contador, anterior y siguiente, y las coincidencias marcadas en la página. No distingue mayúsculas ni acentos.
+- **Anotar un PDF:** resaltar, subrayar, dibujar y poner notas. Se guardan dentro del documento y se ven en otros lectores. Los PDF protegidos o dañados no se modifican.
+- **Los archivos Markdown se abren como una página** con tablas, listas, código e imágenes de su misma carpeta. Un toque cambia al editor, y se recuerda tu última elección. No usa internet ni ejecuta scripts.
+
+### 🎵 Galería y música (#47)
+- **Fotos y vídeos juntos:** al deslizar en el visor se pasa de unas a otros, en el orden de la carpeta.
+- **Reproductor de música a pantalla completa** con portada, letra (archivo `.lrc` junto a la canción), cola que se puede reordenar y temporizador de apagado.
+
+### 📲 Instalar APK (#49)
+- **Elige con qué se instalan los APK:** OpenManager, Dhizuku u otro instalador que tengas, como InstallerX. Está en Ajustes, y si no eliges nada todo sigue igual.
+- **Dhizuku** instala sin preguntar cuando es el propietario del dispositivo. Si no está instalada, activada o autorizada, se dice el motivo y sigue el instalador normal.
+
+### 🗜️ Comprimidos (#1302, #53)
+- **Los diálogos para crear y renombrar** quedan encima del teclado y centrados al cerrarlo; antes caían al borde inferior.
+- **Una sola fila de formatos** al crear un comprimido: los tres más usados y una flecha que abre los demás.
+- **Formato `.om`:** un 7z con la extensión de OpenManager, con niveles de compresión y división en partes. Como los demás 7z que crea la app, no lleva contraseña.
+- **APK y comprimidos dentro de Android/data (#53):** ya se puede entrar en sus carpetas y abrir sus archivos con Shizuku o root; antes decía que el comprimido ya no existía.
+
+### 🌐 WebDAV en conexiones lentas (#54)
+- Más tiempo de espera: 15 segundos para conectar y 60 para leer y escribir, y varios minutos para que el servidor confirme una subida grande, una copia o un borrado.
+
+### 🎨 Iconos
+- **Todos los iconos del menú lateral cambian con el estilo elegido**, también «Plugins y temas», la tarjeta microSD, los marcadores y los servidores, que se quedaban fijos.
+
 # OpenManager v3.8.37: SMB con macOS 15 y 26, transferencias SMB/WebDAV más rápidas, nombres chinos en comprimidos y Android/data con Shizuku
 
 ### 🌐 SMB y WebDAV (#44, #45)
