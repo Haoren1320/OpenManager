@@ -30,6 +30,8 @@ import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 
+private const val UPLOAD_PIPE_SIZE = 1024L * 1024
+
 @Throws(DavException::class, IOException::class)
 fun DavResource.getCompat(accept: String, headers: Headers?): InputStream =
     get(accept, headers).also { checkStatus(it) }.body!!.byteStream()
@@ -88,7 +90,8 @@ fun DavResource.putCompat(
     ifNoneMatch: Boolean = false,
     headers: Map<String, String> = emptyMap(),
 ): OutputStream {
-    val pipe = Pipe(DEFAULT_BUFFER_SIZE.toLong())
+    // With 8 KB, the two threads took turns for every 8 KB of the file (#45).
+    val pipe = Pipe(UPLOAD_PIPE_SIZE)
     val body = object : RequestBody() {
         override fun contentType(): MediaType? = null
         override fun isOneShot() = true

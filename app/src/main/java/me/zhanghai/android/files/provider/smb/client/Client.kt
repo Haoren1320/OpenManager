@@ -20,11 +20,14 @@ import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.mssmb2.messages.SMB2ChangeNotifyResponse
 import com.hierynomus.protocol.commons.EnumWithValue
+import com.hierynomus.protocol.commons.socket.ProxySocketFactory
 import com.hierynomus.smbj.ProgressListener
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.auth.OmNtlmAuthenticator
 import com.hierynomus.smbj.common.SMBRuntimeException
+import com.hierynomus.smbj.security.OmSecurityProvider
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.Directory
 import com.hierynomus.smbj.share.DiskShare
@@ -47,16 +50,20 @@ import me.zhanghai.android.files.util.hasBits
 import java.io.Closeable
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketException
 import java.net.UnknownHostException
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.Future
+import javax.net.SocketFactory
 
 object Client {
     @Volatile
     lateinit var authenticator: Authenticator
 
-    private val client by lazy { SMBClient() }
+    private val client by lazy { SMBClient(createConfig(ProxySocketFactory())) }
 
     /** The client whose connections go through the SOCKS5 proxy, with the settings of now. */
     private var proxiedClient: SMBClient? = null
@@ -90,7 +97,9 @@ object Client {
         } catch (e: SMBRuntimeException) {
             throw ClientException(e)
         }
-        return FileByteChannel(file, isAppend)
+        return FileByteChannel(
+            file, isAppend, session.connection.negotiatedProtocol.maxReadSize
+        )
     }
 
     @Throws(ClientException::class)
@@ -622,7 +631,7 @@ object Client {
                 } else {
                     // The proxy resolves the name; NetBIOS names of this network mean nothing to it.
                     val proxied = proxiedClient
-                        ?: SMBClient(SmbConfig.builder().withSocketFactory(socks).build())
+                        ?: SMBClient(createConfig(socks))
                             .also { proxiedClient = it }
                     proxied.connect(Socks5SocketFactory.addressOf(authority.host).hostAddress!!, authority.port)
                 }
@@ -645,6 +654,45 @@ object Client {
             sessions[authority] = session
             return session
         }
+    }
+
+    private fun createConfig(socketFactory: SocketFactory): SmbConfig =
+        SmbConfig.builder()
+            .withAuthenticators(OmNtlmAuthenticator.Factory())
+            .withSecurityProvider(OmSecurityProvider())
+            .withSocketFactory(NoDelaySocketFactory(socketFactory))
+            .build()
+
+    /**
+     * SMBJ sends each packet in two pieces: without this, the end of the second one waits until
+     * the server confirms what came before, which it may take 40 ms or more to do (#45).
+     */
+    private class NoDelaySocketFactory(private val factory: SocketFactory) : SocketFactory() {
+        private fun Socket.noDelay(): Socket = apply {
+            try {
+                tcpNoDelay = true
+            } catch (e: SocketException) {
+                e.printStackTrace()
+            }
+        }
+
+        override fun createSocket(): Socket = factory.createSocket().noDelay()
+
+        override fun createSocket(host: String, port: Int): Socket =
+            factory.createSocket(host, port).noDelay()
+
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            factory.createSocket(host, port, localHost, localPort).noDelay()
+
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            factory.createSocket(host, port).noDelay()
+
+        override fun createSocket(
+            address: InetAddress,
+            port: Int,
+            localAddress: InetAddress,
+            localPort: Int
+        ): Socket = factory.createSocket(address, port, localAddress, localPort).noDelay()
     }
 
     /** The sessions opened before the proxy settings changed go another way than the user wants now. */

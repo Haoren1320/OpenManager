@@ -57,6 +57,7 @@ import me.zhanghai.android.files.terminal.remote.Socks5Exception
 import me.zhanghai.android.files.terminal.remote.Socks5SocketFactory
 import me.zhanghai.android.files.util.localizedText
 import okhttp3.Dns
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -68,6 +69,7 @@ import okhttp3.Route
 // See also https://github.com/miquels/webdavfs/blob/master/fuse.go
 object Client {
     private const val MAX_PROBE_REDIRECTS = 5
+    private val IDENTITY_HEADERS = Headers.headersOf("Accept-Encoding", "identity")
     private val MIME_XML = "application/xml; charset=utf-8".toMediaType()
     private const val PROPFIND_RESOURCETYPE_XML =
         "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>"
@@ -354,7 +356,8 @@ object Client {
     fun get(path: Path): InputStream =
         try {
             request(path) { client, url ->
-                DavResource(client, url).let { it.getCompat("*/*", null) to it }
+                // Or the server spends its time compressing what is about to be written uncompressed.
+                DavResource(client, url).let { it.getCompat("*/*", IDENTITY_HEADERS) to it }
             }
         } catch (e: IOException) {
             throw e.toDavException()

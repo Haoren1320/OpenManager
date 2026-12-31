@@ -52,18 +52,24 @@ internal object ForeignCopyMove {
                     val outputStream = target.newOutputStream(
                         StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
                     )
+                    var isClosing = false
                     var successful = false
                     try {
                         inputStream.copyTo(
                             outputStream, copyOptions.progressIntervalMillis,
                             copyOptions.progressListener
                         )
+                        // What was still on its way to a server may only fail here.
+                        isClosing = true
+                        outputStream.close()
                         successful = true
                     } finally {
-                        try {
-                            outputStream.close()
-                        } finally {
-                            if (!successful) {
+                        if (!successful) {
+                            try {
+                                if (!isClosing) {
+                                    outputStream.close()
+                                }
+                            } finally {
                                 try {
                                     target.deleteIfExists()
                                 } catch (e: IOException) {

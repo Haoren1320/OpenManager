@@ -26,7 +26,14 @@ import java.util.concurrent.Future
 abstract class AbstractFileByteChannel(
     private val isAppend: Boolean,
     private val shouldCancelRead: Boolean = true,
-    private val joinCancelledRead: Boolean = false
+    private val joinCancelledRead: Boolean = false,
+    /** How much is asked for at a time. */
+    private val readSize: Int = BUFFER_SIZE,
+    /**
+     * How many reads may be waiting for their answer at once while the file is read in order:
+     * with only one, the network is idle during each round trip.
+     */
+    private val maxPendingReads: Int = 1
 ) : ForceableChannel, SeekableByteChannel {
     private var position = 0L
     private val readBuffer = ReadBuffer()
@@ -199,11 +206,13 @@ abstract class AbstractFileByteChannel(
     protected open fun onClose() {}
 
     private inner class ReadBuffer : Closeable {
-        private val buffer = ByteBuffer.allocate(BUFFER_SIZE).apply { limit(0) }
+        private val buffer = ByteBuffer.allocate(readSize).apply { limit(0) }
         private var bufferedPosition = 0L
 
-        private var pendingRead: Future<ByteBuffer>? = null
-        private val pendingReadLock = Any()
+        /** Each one starts where the one before it would end if it got all that it asked for. */
+        private val pendingReads = ArrayDeque<Future<ByteBuffer>>()
+        private val pendingReadsLock = Any()
+        private var pendingReadCount = 1
 
         @Throws(IOException::class)
         fun read(destination: ByteBuffer): Int {
@@ -223,9 +232,8 @@ abstract class AbstractFileByteChannel(
 
         @Throws(IOException::class)
         private fun readIntoBuffer() {
-            val future = synchronized(pendingReadLock) {
-                pendingRead?.also { pendingRead = null }
-            } ?: readIntoBufferAsync()
+            val future = synchronized(pendingReadsLock) { pendingReads.removeFirstOrNull() }
+                ?: readIntoBufferAsync(bufferedPosition)
             val newBuffer = try {
                 future.get()
             } catch (e: CancellationException) {
@@ -244,16 +252,26 @@ abstract class AbstractFileByteChannel(
             buffer.put(newBuffer)
             buffer.flip()
             if (!buffer.hasRemaining()) {
+                cancelPendingReads()
                 return
             }
             bufferedPosition += buffer.remaining()
-            synchronized(pendingReadLock) {
-                pendingRead = readIntoBufferAsync()
+            if (buffer.remaining() < readSize) {
+                // The next ones left a gap after this one, or are past the end.
+                cancelPendingReads()
             }
+            synchronized(pendingReadsLock) {
+                while (pendingReads.size < pendingReadCount) {
+                    pendingReads += readIntoBufferAsync(
+                        bufferedPosition + pendingReads.size.toLong() * readSize
+                    )
+                }
+            }
+            pendingReadCount = (pendingReadCount * 2).coerceAtMost(maxPendingReads)
         }
 
-        private fun readIntoBufferAsync(): Future<ByteBuffer> =
-            onReadAsync(bufferedPosition, BUFFER_SIZE, TIMEOUT_MILLIS)
+        private fun readIntoBufferAsync(position: Long): Future<ByteBuffer> =
+            onReadAsync(position, readSize, TIMEOUT_MILLIS)
 
         fun reposition(oldPosition: Long, newPosition: Long) {
             if (newPosition == oldPosition) {
@@ -263,37 +281,38 @@ abstract class AbstractFileByteChannel(
             if (newBufferPosition in 0..buffer.limit()) {
                 buffer.position(newBufferPosition.toInt())
             } else {
-                cancelPendingRead()
+                cancelPendingReads()
+                pendingReadCount = 1
                 buffer.limit(0)
                 bufferedPosition = newPosition
             }
         }
 
         override fun close() {
-            cancelPendingRead()
+            cancelPendingReads()
         }
 
-        private fun cancelPendingRead() {
-            synchronized(pendingReadLock) {
-                pendingRead?.let {
-                    if (shouldCancelRead) {
-                        it.cancel(true)
-                        if (joinCancelledRead) {
+        private fun cancelPendingReads() {
+            synchronized(pendingReadsLock) {
+                if (shouldCancelRead) {
+                    pendingReads.forEach { it.cancel(true) }
+                    if (joinCancelledRead) {
+                        for (pendingRead in pendingReads) {
                             try {
-                                it.get()
+                                pendingRead.get()
                             } catch (e: Exception) {
                                 // Ignored
                             }
                         }
                     }
-                    pendingRead = null
                 }
+                pendingReads.clear()
             }
         }
     }
 
     companion object {
-        private const val BUFFER_SIZE = 1024 * 1024
+        const val BUFFER_SIZE = 1024 * 1024
         private const val TIMEOUT_MILLIS = 15_000L
     }
 }
