@@ -255,7 +255,8 @@ class ImageViewerFragment : Fragment(), ConfirmDeleteDialogFragment.Listener {
             isPasswordDeclined = false
             // Not while the pager is laying out its pages.
             binding.viewPager.post { adapter.retryPasswordFailures() }
-        } else if (!isPasswordDeclined) {
+        } else if (!isPasswordDeclined && !isAskingPassword) {
+            // Once: the next page can fail before the dialog has paused this one.
             isAskingPassword = true
             startActivitySafe(
                 ArchivePasswordDialogActivity::class.createIntent()
