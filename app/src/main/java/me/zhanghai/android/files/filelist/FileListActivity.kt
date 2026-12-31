@@ -3167,15 +3167,23 @@ open class FileListActivity : AppActivity() {
     private var panelSwipeDownX = 0f
     private var panelSwipeDownY = 0f
     private var panelSwipeArmed = false
+    private var panelSwipeFragment: FileListFragment? = null
+    private var panelSwipeOpensDrawer = false
     private var panelSwipeOnRow = false
     private var panelSwipeConsumed = false
 
     private val isSinglePanel: Boolean
         get() = Settings.SINGLE_PANEL.valueCompat
 
-    /** One panel at a time: a sideways swipe on the list shows the other panel (see [PanelSwipe]). */
+    /**
+     * One panel at a time: a sideways swipe on the list shows the other panel (see [PanelSwipe]).
+     * With its setting on, one towards the end of the screen opens the side menu (#46) from either
+     * panel, when there is no other panel that way. Android's back gesture keeps its edges.
+     */
     private fun handlePanelSwipe(ev: android.view.MotionEvent): Boolean {
-        if (!this::fragmentA.isInitialized || !this::fragmentB.isInitialized || !this::drawerLayout.isInitialized) {
+        if (!this::fragmentA.isInitialized || !this::fragmentB.isInitialized || !this::drawerLayout.isInitialized ||
+            !this::containerA.isInitialized || !this::containerB.isInitialized
+        ) {
             return false
         }
         when (ev.actionMasked) {
@@ -3186,10 +3194,22 @@ open class FileListActivity : AppActivity() {
                 val edge = 24 * resources.displayMetrics.density
                 val width = window.decorView.width
                 // Not from the screen edges (the side menu opens there) nor outside the list.
-                panelSwipeArmed = isSinglePanel && !drawerLayout.isDrawerOpen(GravityCompat.START) &&
-                    ev.rawX > edge && ev.rawX < width - edge &&
-                    activeFragment.isPanelSwipeStart(ev.rawX, ev.rawY)
-                panelSwipeOnRow = panelSwipeArmed && activeFragment.isSwipeRowAt(ev.rawX, ev.rawY)
+                val fragment = when {
+                    isSinglePanel -> activeFragment
+                    isTouchInside(containerA, ev.rawX.toInt(), ev.rawY.toInt()) -> fragmentA
+                    isTouchInside(containerB, ev.rawX.toInt(), ev.rawY.toInt()) -> fragmentB
+                    else -> null
+                }
+                panelSwipeFragment = fragment
+                val backGesture = ViewCompat.getRootWindowInsets(window.decorView)
+                    ?.getInsets(WindowInsetsCompat.Type.systemGestures())
+                panelSwipeOpensDrawer = fragment != null && fragment.isAdded && fragment.canSwipeOpenDrawer &&
+                    ev.rawX >= (backGesture?.left ?: 0) && ev.rawX <= width - (backGesture?.right ?: 0)
+                val isPastEdges = ev.rawX > edge && ev.rawX < width - edge
+                panelSwipeArmed = fragment != null && !drawerLayout.isDrawerOpen(GravityCompat.START) &&
+                    (isSinglePanel && isPastEdges || panelSwipeOpensDrawer) &&
+                    fragment.isPanelSwipeStart(ev.rawX, ev.rawY)
+                panelSwipeOnRow = panelSwipeArmed && fragment?.isSwipeRowAt(ev.rawX, ev.rawY) == true
             }
             android.view.MotionEvent.ACTION_POINTER_DOWN -> panelSwipeArmed = false
             android.view.MotionEvent.ACTION_MOVE -> {
@@ -3203,17 +3223,26 @@ open class FileListActivity : AppActivity() {
                 } else if (PanelSwipe.isSwipe(dx, dy, minDistance)) {
                     panelSwipeArmed = false
                     // The user gave rows an action for this direction (issue #40): it is theirs.
-                    if (panelSwipeOnRow && activeFragment.rowTakesSwipe(dx)) return false
-                    val target = PanelSwipe.target(
-                        activePanelIndex, dx, window.decorView.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                    ) ?: return false
+                    // Asked again now: a long press may have selected the file meanwhile.
+                    if (panelSwipeOnRow && panelSwipeFragment?.rowTakesSwipe(dx) == true) return false
+                    val isRtl = window.decorView.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                    val target = if (isSinglePanel) PanelSwipe.target(activePanelIndex, dx, isRtl) else null
+                    val opensDrawer = target == null && panelSwipeOpensDrawer &&
+                        panelSwipeFragment?.canSwipeOpenDrawer == true && PanelSwipe.opensSideMenu(dx, isRtl)
+                    if (target == null && !opensDrawer) return false
                     panelSwipeConsumed = true
                     val cancel = android.view.MotionEvent.obtain(ev).apply {
                         action = android.view.MotionEvent.ACTION_CANCEL
                     }
                     super.dispatchTouchEvent(cancel)
                     cancel.recycle()
-                    showPanel(target)
+                    if (target != null) {
+                        showPanel(target)
+                    } else {
+                        android.util.Log.i("OMPanels", "List swipe opens the side menu")
+                        Haptics.tap(window.decorView)
+                        drawerLayout.openDrawer(GravityCompat.START)
+                    }
                     return true
                 }
             }

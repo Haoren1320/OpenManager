@@ -254,6 +254,8 @@
     <string name="pref_default_value_apk_extract_dir"></string>
     <string name="pref_key_single_panel">key_single_panel</string>
     <bool name="pref_default_value_single_panel">false</bool>
+    <string name="pref_key_drawer_swipe_anywhere">key_drawer_swipe_anywhere</string>
+    <bool name="pref_default_value_drawer_swipe_anywhere">false</bool>
     <!-- The handle that resizes the panels (#19); the split is panel A's share in thousandths. -->
     <string name="pref_key_panel_split">key_panel_split</string>
     <integer name="pref_default_value_panel_split">500</integer>

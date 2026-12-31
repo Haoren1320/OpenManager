@@ -3254,8 +3254,21 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     /** What swiping a row does now (issue #40), read every time so that a new choice applies at once. */
     private fun rowSwipeActions(): FileSwipeActions = FileSwipeActions.fromSettings().effective(
-        singlePanel = Settings.SINGLE_PANEL.valueCompat, picking = viewModel.pickOptions != null
+        singlePanel = Settings.SINGLE_PANEL.valueCompat, picking = viewModel.pickOptions != null,
+        drawerDx = when {
+            !canSwipeOpenDrawer -> 0f
+            resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL -> -1f
+            else -> 1f
+        }
     )
+
+    /**
+     * Whether a swipe on the list opens the side menu (#46). While files are selected the rows
+     * keep their swipes, to go on selecting.
+     */
+    val canSwipeOpenDrawer: Boolean
+        get() = Settings.DRAWER_SWIPE_ANYWHERE.valueCompat && activity is FileListActivity &&
+            viewModel.pickOptions == null && viewModel.selectedFiles.isEmpty()
 
     /** Whether rows have an action of their own for a swipe of [dx], instead of the other panel. */
     fun rowTakesSwipe(dx: Float): Boolean = rowSwipeActions().takes(dx)

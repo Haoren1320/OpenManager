@@ -390,6 +390,13 @@
             android:defaultValue="@bool/pref_default_value_external_intent_new_task"
             app:iconSpaceReserved="true" />
 
+        <SwitchPreferenceCompat
+            android:key="@string/pref_key_drawer_swipe_anywhere"
+            android:title="@string/settings_drawer_swipe_title"
+            android:summary="@string/settings_drawer_swipe_summary"
+            android:defaultValue="@bool/pref_default_value_drawer_swipe_anywhere"
+            app:iconSpaceReserved="true" />
+
         <me.zhanghai.android.files.settings.IconMenuPreference
             android:key="@string/pref_key_file_swipe_left_to_right"
             android:title="@string/settings_swipe_right_title"

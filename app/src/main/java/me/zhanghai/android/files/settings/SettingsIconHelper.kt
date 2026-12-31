@@ -244,6 +244,7 @@ object SettingsIconHelper {
             "key_preserve_file_time" -> IconSpec(R.drawable.alarm_icon_white_24dp, COLOR_TEAL)
             "key_open_files_externally" -> IconSpec(R.drawable.ic_apps_white_24dp, COLOR_VIOLET)
             "key_external_intent_new_task" -> IconSpec(R.drawable.ic_view_mode_24dp, COLOR_CYAN)
+            "key_drawer_swipe_anywhere" -> IconSpec(R.drawable.ic_dual_panels_24dp, COLOR_EMERALD)
             "key_file_swipe_left_to_right" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_BLUE)
             "key_file_swipe_right_to_left" -> IconSpec(R.drawable.check_icon_control_normal_24dp, COLOR_PINK)
             "key_enable_input_box_favorites" -> IconSpec(R.drawable.bookmark_icon_white_24dp, COLOR_AMBER)

@@ -453,6 +453,13 @@ object Settings {
     val SINGLE_PANEL: SettingLiveData<Boolean> =
         BooleanSettingLiveData(R.string.pref_key_single_panel, R.bool.pref_default_value_single_panel)
 
+    /** A swipe towards the end of the screen anywhere in the file list opens the side menu (#46). */
+    val DRAWER_SWIPE_ANYWHERE: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_drawer_swipe_anywhere,
+            R.bool.pref_default_value_drawer_swipe_anywhere
+        )
+
     /** Panel A's share of the width in thousandths, left by the resize handle (#19); 0 or 1000 hides a panel. */
     val PANEL_SPLIT: SettingLiveData<Int> =
         IntegerSettingLiveData(R.string.pref_key_panel_split, R.integer.pref_default_value_panel_split)

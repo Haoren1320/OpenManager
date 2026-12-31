@@ -59,6 +59,7 @@ object SettingsUiLogic {
         "key_disable_permission_in_file_list" to "permisos chmod rwx lista archivos permissions",
         "key_file_list_show_hidden_files" to "archivos ocultos punto hidden dotfiles",
         "key_external_intent_new_task" to "tarea separada independiente recientes whatsapp telegram otras apps multitarea recents separate task window",
+        "key_drawer_swipe_anywhere" to "deslizar gesto derecha menu lateral barra cajon abrir swipe gesture right drawer side menu",
         "key_file_swipe_left_to_right" to "deslizar gesto izquierda derecha accion seleccionar borrar copiar mover swipe gesture right",
         "key_file_swipe_right_to_left" to "deslizar gesto derecha izquierda accion seleccionar borrar copiar mover swipe gesture left",
         "key_request_root_permission" to "root superusuario su magisk kernelsu apatch privilegios",

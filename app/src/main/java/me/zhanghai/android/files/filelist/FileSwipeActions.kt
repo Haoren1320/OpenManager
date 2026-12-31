@@ -57,15 +57,19 @@ data class FileSwipeActions(
     /**
      * What applies to the rows now. With one panel at a time the icon selects and the rest of the
      * row goes to the other panel, so [FileSwipeAction.SELECT] leaves the swipe to the panels.
-     * While picking files for another app, swiping can only select.
+     * While picking files for another app, swiping can only select. [drawerDx] is the direction
+     * that opens the side menu from anywhere in the list (#46), or 0: the rows leave it free.
      */
-    fun effective(singlePanel: Boolean, picking: Boolean): FileSwipeActions {
+    fun effective(singlePanel: Boolean, picking: Boolean, drawerDx: Float = 0f): FileSwipeActions {
         fun resolve(action: FileSwipeAction): FileSwipeAction = when {
             action == FileSwipeAction.SELECT -> if (singlePanel) FileSwipeAction.NONE else action
             picking -> FileSwipeAction.NONE
             else -> action
         }
-        return FileSwipeActions(resolve(leftToRight), resolve(rightToLeft))
+        return FileSwipeActions(
+            if (drawerDx > 0) FileSwipeAction.NONE else resolve(leftToRight),
+            if (drawerDx < 0) FileSwipeAction.NONE else resolve(rightToLeft)
+        )
     }
 
     companion object {

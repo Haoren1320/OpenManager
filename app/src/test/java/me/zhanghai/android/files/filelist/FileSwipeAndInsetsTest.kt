@@ -166,6 +166,30 @@ class FileSwipeAndInsetsTest {
         }
     }
 
+    /** Issue #46: with its setting on, the swipe that opens the side menu is not for the rows. */
+    @Test
+    fun theSwipeOfTheSideMenuIsLeftFreeByTheRows() {
+        val actions = FileSwipeActions(FileSwipeAction.SELECT, FileSwipeAction.DELETE)
+        val opening = actions.effective(singlePanel = false, picking = false, drawerDx = 1f)
+        assertFalse(opening.takes(80f))
+        assertEquals(FileSwipeAction.DELETE, opening.forDx(-80f))
+        // A swipe that starts on the icon still selects.
+        assertTrue(opening.iconSelects(80f))
+        val rtl = actions.effective(singlePanel = false, picking = false, drawerDx = -1f)
+        assertEquals(FileSwipeAction.SELECT, rtl.forDx(80f))
+        assertFalse(rtl.takes(-80f))
+        assertTrue(PanelSwipe.opensSideMenu(80f, isRtl = false))
+        assertTrue(PanelSwipe.opensSideMenu(-80f, isRtl = true))
+        // With one panel at a time, going back to the first panel comes before the side menu.
+        assertEquals(0, PanelSwipe.target(active = 1, dx = 80f, isRtl = false))
+        assertEquals(null, PanelSwipe.target(active = 0, dx = 80f, isRtl = false))
+        val shown = File(main, "res/xml/settings.xml").readText()
+        assertTrue(shown.contains("android:key=\"@string/pref_key_drawer_swipe_anywhere\""))
+        val default = elements("res/values/donottranslate_prefs.xml", "bool")
+            .single { it.getAttribute("name") == "pref_default_value_drawer_swipe_anywhere" }
+        assertEquals("false", default.textContent)
+    }
+
     @Test
     fun pickingFilesForAnotherAppOnlySelects() {
         for (action in FileSwipeAction.entries) {
