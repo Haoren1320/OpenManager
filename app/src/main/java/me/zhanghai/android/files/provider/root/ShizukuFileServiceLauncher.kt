@@ -30,6 +30,12 @@ import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuApiConstants
 
 object ShizukuFileServiceLauncher {
+    /**
+     * What Shizuku itself gives the service to start. Giving up earlier removes the service while
+     * it starts, so that a slow phone would never get there (#51).
+     */
+    private const val START_TIMEOUT_MILLIS = 30 * 1000L
+
     private val lock = Any()
 
     /** Why the service didn't start the last time, null if it did. */
@@ -66,7 +72,7 @@ object ShizukuFileServiceLauncher {
             return try {
                 runBlocking {
                     try {
-                        withTimeout(RootFileService.TIMEOUT_MILLIS) {
+                        withTimeout(START_TIMEOUT_MILLIS) {
                             suspendCancellableCoroutine { continuation ->
                                 val serviceArgs = Shizuku.UserServiceArgs(
                                     ComponentName(
@@ -124,7 +130,10 @@ object ShizukuFileServiceLauncher {
                             }
                         }
                     } catch (e: TimeoutCancellationException) {
-                        throw RemoteFileSystemException(e)
+                        throw RemoteFileSystemException(
+                            "Shizuku did not start the file service of OpenManager in " +
+                                "${START_TIMEOUT_MILLIS / 1000} s", e
+                        )
                     }
                 }
             } catch (e: InterruptedException) {
