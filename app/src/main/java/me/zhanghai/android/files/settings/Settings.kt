@@ -250,6 +250,12 @@ object Settings {
         R.string.pref_default_value_navigation_titles
     )
 
+    /** Entries of the side bar the user hid; see DrawerItems. */
+    val DRAWER_HIDDEN_ITEMS: SettingLiveData<Set<String>> = StringSetSettingLiveData(
+        R.string.pref_key_drawer_hidden_items,
+        R.array.pref_default_value_drawer_hidden_items
+    )
+
     /** OM's own touch vibrations (selecting, long presses); see Haptics. */
     val VIBRATE_ON_TOUCH: SettingLiveData<Boolean> = BooleanSettingLiveData(
         R.string.pref_key_vibrate_on_touch,
