@@ -19,6 +19,8 @@
 ### 🎵 Galería y música (#47)
 - **Fotos y vídeos juntos:** al deslizar en el visor se pasa de unas a otros, en el orden de la carpeta.
 - **Reproductor de música a pantalla completa** con portada, letra (archivo `.lrc` junto a la canción), cola que se puede reordenar y temporizador de apagado.
+- **Imágenes de un comprimido con contraseña:** si te equivocabas al escribirla, podían abrirse dos diálogos y el segundo seguía delante aunque acertaras en el primero.
+- **Tocar la zona negra** alrededor de una imagen también muestra u oculta las barras.
 
 ### 📲 Instalar APK (#49)
 - **Elige con qué se instalan los APK:** OpenManager, Dhizuku u otro instalador que tengas, como InstallerX. Está en Ajustes, y si no eliges nada todo sigue igual.
