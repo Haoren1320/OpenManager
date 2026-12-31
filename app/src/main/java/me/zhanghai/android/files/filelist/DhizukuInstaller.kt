@@ -40,6 +40,7 @@ import me.zhanghai.android.files.ui.isUiAlive
 import me.zhanghai.android.files.ui.runWithProgressDialog
 import me.zhanghai.android.files.ui.showSafeDialog
 import me.zhanghai.android.files.util.showToast
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -189,12 +190,22 @@ object DhizukuInstaller {
         }
     }
 
+    /** Since Android 9 reflection doesn't find them without this; nothing else is opened. */
+    private fun allowHiddenPackageInstaller() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            HiddenApiBypass.addHiddenApiExemptions(
+                "Landroid/content/pm/PackageInstaller", "Landroid/content/pm/IPackageInstaller"
+            )
+        }
+    }
+
     private suspend fun install(
         context: Context,
         name: String,
         parts: List<Part>,
         onProgress: (String) -> Unit
     ): Result {
+        allowHiddenPackageInstaller()
         val installer = createPackageInstaller(context.applicationContext)
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (parts.all { it.size > 0 }) {
