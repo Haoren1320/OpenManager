@@ -69,6 +69,9 @@ const plate=[p(tile,L(18,8,76,88,[0,'#5B6375'],[.45,'#424959'],[1,'#2A2F3B'])),p
  p(tileIn,null,{stroke:L(20,8,60,88,[0,'#D3DBEA',.8],[.35,'#9AA5BC',.22],[1,'#8D98B0',.34]),sw:1.8})];
 const onTile=(n,c,s=52,w='fill')=>{const g=ph(n,w,s,48,48);return [...plate,...shadow(g,'#0C0F15',.6),p(g.d,grad(C[c],48,48,s),g.o)]};
 C.rose=['#F6D2C6','#C98072'];
+// Not Phosphor's: a pie with a slice apart, on a 24 grid.
+const pie=()=>{const s=52,o={s:s/24,tx:48-s/2,ty:48-s/2},g=d=>({d,o});const body=g('M11.200 3.600A9 9 0 1 0 20.200 12.600H11.200Z'),slice=g('M14.200 1.600A8.200 8.200 0 0 1 22.400 9.800H14.200Z');
+ return [...plate,...shadow(body,'#0C0F15',.6),...shadow(slice,'#0C0F15',.6),p(body.d,grad(C.purple,48,48,s),o),p(slice.d,grad(C.amber,60,36,s/2),o)]};
 // Drawn here, on a 24 grid: the puzzle piece of the plugins and themes, a microSD card, a folder, a computer and a bookmark.
 const mine=(d,s=2.55,cx=12,cy=12)=>({d,o:{s,tx:48-cx*s,ty:48-cy*s}});
 const PUZZLE='M5.2 7.4H8.6C8.9 7.4 9 7.1 8.8 6.8A2.6 2.6 0 1 1 13.2 6.8C13 7.1 13.1 7.4 13.4 7.4H15.8A1.6 1.6 0 0 1 17.4 9V11.4C17.4 11.7 17.7 11.8 18 11.6A2.6 2.6 0 1 1 18 16C17.7 15.8 17.4 15.9 17.4 16.2V19.8A1.6 1.6 0 0 1 15.8 21.4H5.2A1.6 1.6 0 0 1 3.6 19.8V16.6C3.6 16.2 3.9 16 4.2 16.2A2.4 2.4 0 1 0 4.2 12C3.9 12.2 3.6 12 3.6 11.6V9A1.6 1.6 0 0 1 5.2 7.4Z';
@@ -86,7 +89,7 @@ const ui={store:cutOnTile(mine(PUZZLE,2.6,12.8,12.1),'orange',DROP),sdcard:cutOn
  server:cutOnTile(mine(COMPUTER,2.55,12,12.1),'steel','M9 6.300H11L12.200 7.500H15A.9 .9 0 0 1 15.900 8.400V12.500A.9 .9 0 0 1 15 13.400H9A.9 .9 0 0 1 8.100 12.500V7.200A.9 .9 0 0 1 9 6.300Z'),
  bookmark:cutOnTile(mine(RIBBON,2.55,12,11.9),'pink'),history:onTile('clock-counter-clockwise','gold',52,'bold'),root:onTile('tree-structure','rose'),internal:onTile('device-mobile','sky'),downloads:onTile('download-simple','mint',52,'bold'),androiddata:onTile('android-logo','green',50),
  addstorage:onTile('plus','rose',50,'bold'),apktool:onTile('wrench','amber'),installedapps:onTile('squares-four','violet'),runningapps:onTile('pulse','coral',54,'bold'),
- texteditor:onTile('note-pencil','blue'),terminal:onTile('terminal-window','teal'),connections:onTile('globe-hemisphere-west','cyan'),recyclebin:onTile('trash','red')};
+ diskanalysis:pie(),texteditor:onTile('note-pencil','blue'),terminal:onTile('terminal-window','teal'),connections:onTile('globe-hemisphere-west','cyan'),recyclebin:onTile('trash','red')};
 // The bar: no tile, a copper that reads on black and on white.
 const copper=L(16,16,80,82,[0,'#D79A8B'],[1,'#A85D4F']);
 const bar=(d,lineOnly)=>[lineOnly?p(d,null,{stroke:copper,sw:10,round:1}):p(d,copper)];

@@ -820,6 +820,11 @@
             android:theme="@style/Theme.MaterialFiles" />
 
         <activity
+            android:name="me.zhanghai.android.files.diskanalysis.DiskAnalysisActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MaterialFiles" />
+
+        <activity
             android:name="me.zhanghai.android.files.webaccess.WebAccessActivity"
             android:exported="false"
             android:launchMode="singleTop"

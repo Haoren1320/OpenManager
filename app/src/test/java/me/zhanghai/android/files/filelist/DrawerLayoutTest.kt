@@ -29,7 +29,7 @@ class DrawerLayoutTest {
         for (id in listOf(
             "drawerItemApktool", "drawerItemInstalledApps", "drawerItemRunningApps",
             "drawerItemTextEditor", "drawerItemTerminal", "drawerItemConnections",
-            "drawerItemRecycleBin"
+            "drawerItemRecycleBin", "drawerItemDiskAnalysis"
         )) {
             val row = scroll.substringAfter("@+id/$id\"").substringBefore("</LinearLayout>")
             assertTrue("$id is a full-width row", row.contains("android:layout_width=\"match_parent\""))

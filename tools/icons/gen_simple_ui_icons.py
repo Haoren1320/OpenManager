@@ -146,6 +146,12 @@ def build():
         g.fill("M10.2,8.8 L15.6,12.0 L10.2,15.2 Z", TEAL),
     ]
 
+    # Disk analysis: graphite pie with a blue slice apart.
+    icons["uisimple_diskanalysis"] = [
+        stroke_fill("M11.0,4.4 A8.4,8.4 0 1 0 19.4,12.8 H11.0 Z", SURFACE, PRIMARY, 1.25),
+        g.fill("M14.0,2.6 A7.4,7.4 0 0 1 21.4,10.0 H14.0 Z", BLUE),
+    ]
+
     # 10. Text editor: folded sheet with amber corner & blue stylus.
     sheet = "M5.4,2.8 H13.6 L17.6,6.8 V19.6 A1.4,1.4 0 0 1 16.2,21.0 H5.4 A1.4,1.4 0 0 1 4.0,19.6 V4.2 A1.4,1.4 0 0 1 5.4,2.8 Z"
     fold = "M13.6,2.8 V5.6 A1.2,1.2 0 0 0 14.8,6.8 H17.6 Z"

@@ -1745,7 +1745,7 @@ open class FileListActivity : AppActivity() {
         val ids = intArrayOf(
             R.id.drawerItemRoot, R.id.drawerItemInternal, R.id.drawerItemDownloads,
             R.id.drawerItemAndroidData, R.id.drawerItemApktool, R.id.drawerItemInstalledApps,
-            R.id.drawerItemRunningApps, R.id.drawerItemTextEditor, R.id.drawerItemConnections,
+            R.id.drawerItemRunningApps, R.id.drawerItemDiskAnalysis, R.id.drawerItemTextEditor, R.id.drawerItemConnections,
             R.id.drawerItemStore, R.id.drawerItemTerminal, R.id.drawerItemRecycleBin, R.id.drawerItemAbout
         )
         for (id in ids) {
@@ -1881,6 +1881,11 @@ open class FileListActivity : AppActivity() {
         findViewById<View>(R.id.drawerItemRunningApps)?.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.START)
             startActivity(Intent(this, RunningAppsActivity::class.java))
+        }
+
+        findViewById<View>(R.id.drawerItemDiskAnalysis)?.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            openDiskAnalysis()
         }
 
         findViewById<View>(R.id.drawerItemTextEditor).setOnClickListener {
@@ -2220,13 +2225,18 @@ open class FileListActivity : AppActivity() {
                 activeFragment.navigateTo(Paths.get(pathStr))
             }
             itemView.setOnLongClickListener {
-                val options = arrayOf(getString(R.string.storage_add_to_my_storages))
+                val options = arrayOf(
+                    getString(R.string.storage_add_to_my_storages), getString(R.string.om_disk_analysis_title)
+                )
                 MaterialAlertDialogBuilder(this)
                     .setTitle(volume.title)
                     .setItems(options) { _, which ->
                         if (which == 0) {
                             Storages.addOrReplace(SecondaryStorageVolume(volume.uuid, null, true))
                             showToast(getString(R.string.storage_added_success))
+                        } else {
+                            drawerLayout.closeDrawer(GravityCompat.START)
+                            openDiskAnalysis(pathStr)
                         }
                     }
                     .show()
@@ -2436,14 +2446,32 @@ open class FileListActivity : AppActivity() {
         Settings.SHOW_DUAL_APP_STORAGE.observe(this) { refreshCustomStoragesList() }
     }
 
+    /** Where the space goes in [path], the internal storage by default (#46). */
+    private fun openDiskAnalysis(path: String = android.os.Environment.getExternalStorageDirectory().path) {
+        val folder = runCatching { activeFragment.currentPath }.getOrNull()
+            ?.takeIf { it.isLinuxPath && !it.isArchivePath }?.toString()
+        startActivity(
+            me.zhanghai.android.files.diskanalysis.DiskAnalysisActivity.createIntent(this, path, folder)
+        )
+    }
+
     private fun showCustomStorageOptions(storage: Storage) {
-        val options = arrayOf(getString(R.string.edit), getString(R.string.delete))
+        // Only what is in the phone: going through a whole server would take forever.
+        val localPath = resolveStorageFilesystemPath(storage)?.takeIf { File(it).isDirectory }
+        val options = listOfNotNull(
+            getString(R.string.edit), getString(R.string.delete),
+            localPath?.let { getString(R.string.om_disk_analysis_title) }
+        ).toTypedArray()
         MaterialAlertDialogBuilder(this)
             .setTitle(storage.getName(this))
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> startActivity(storage.createEditIntent())
                     1 -> Storages.remove(storage)
+                    2 -> localPath?.let {
+                        drawerLayout.closeDrawer(GravityCompat.START)
+                        openDiskAnalysis(it)
+                    }
                 }
             }
             .show()

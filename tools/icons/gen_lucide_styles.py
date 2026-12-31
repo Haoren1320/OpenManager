@@ -33,7 +33,7 @@ RES = g.RES
 UI = {
     "root": ["smartphone"], "internal": ["hard-drive"], "downloads": ["download"],
     "androiddata": ["folder-cog"], "addstorage": ["folder-plus"], "apktool": ["package"],
-    "installedapps": ["layout-grid"], "runningapps": ["activity"], "texteditor": ["file-pen-line"],
+    "installedapps": ["layout-grid"], "runningapps": ["activity"], "diskanalysis": ["chart-pie"], "texteditor": ["file-pen-line"],
     "terminal": ["square-terminal"], "connections": ["network"], "recyclebin": ["trash-2", "trash"],
     "bar_back": ["chevron-left"], "bar_forward": ["chevron-right"], "bar_add": ["plus"],
     "bar_swap": ["arrow-left-right"], "bar_home": ["house"], "bar_settings": ["settings-2"],

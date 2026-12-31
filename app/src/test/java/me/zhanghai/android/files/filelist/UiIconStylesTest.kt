@@ -37,7 +37,8 @@ class UiIconStylesTest {
             R.id.drawerItemRoot, R.id.drawerItemInternal, R.id.drawerItemDownloads, R.id.drawerItemAndroidData,
             R.id.drawerItemAddStorage, R.id.drawerItemApktool, R.id.drawerItemInstalledApps,
             R.id.drawerItemRunningApps, R.id.drawerItemTextEditor, R.id.drawerItemTerminal,
-            R.id.drawerItemConnections, R.id.drawerItemStore, R.id.drawerItemRecycleBin
+            R.id.drawerItemConnections, R.id.drawerItemStore, R.id.drawerItemRecycleBin,
+            R.id.drawerItemDiskAnalysis
         )
         for (style in listOf(UiIconStyles.THREE_D, UiIconStyles.MODERN, UiIconStyles.SIMPLE, UiIconStyles.LINEAR, UiIconStyles.SATIN)) {
             val icons = rows.map { UiIconStyles.drawerIcon(it, style) }
@@ -140,7 +141,7 @@ class UiIconStylesTest {
         assertEquals(R.drawable.uisimple_bar_home, UiIconStyles.barIcon(R.id.btnBottomHome, UiIconStyles.SIMPLE))
         val res = File("src/main/res").takeIf { it.isDirectory } ?: File("app/src/main/res")
         val drawn = File(res, "drawable").listFiles { f -> f.name.startsWith("uisimple_") && f.name.endsWith(".xml") }!!
-        assertEquals(28, drawn.size)
+        assertEquals(29, drawn.size)
         assertFalse(File(res, "drawable/ui_style_simple.xml").exists())
         assertFalse(File(res, "drawable-v24/ui_style_simple.xml").exists())
         for (file in drawn) {
@@ -170,7 +171,7 @@ class UiIconStylesTest {
         assertFalse(UiIconStyles.usesClassicGlyphs(UiIconStyles.LINEAR))
         val res = File("src/main/res").takeIf { it.isDirectory } ?: File("app/src/main/res")
         val drawn = File(res, "drawable").listFiles { f -> f.name.startsWith("uilucide_") }!!
-        assertEquals(28, drawn.size)
+        assertEquals(29, drawn.size)
         for (file in drawn) {
             val text = file.readText()
             // One stroke width everywhere, white (the app tints it), never a fill.
