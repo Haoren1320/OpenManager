@@ -128,6 +128,7 @@ import me.zhanghai.android.files.provider.archive.outermostArchiveFile
 import me.zhanghai.android.files.provider.linux.SdCardAccess
 import me.zhanghai.android.files.provider.linux.isLinuxPath
 import me.zhanghai.android.files.compat.pathFileCompat
+import me.zhanghai.android.files.provider.root.SuperuserDetector
 import me.zhanghai.android.files.provider.sftp.isSftpRoot
 import me.zhanghai.android.files.provider.sftp.sftpAuthority
 import me.zhanghai.android.files.provider.root.DeadManProtectionManager
@@ -2021,10 +2022,13 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     /**
-     * Whether [path] is the top of a storage (internal storage, SD card, USB): Back stops here so
-     * pressing Back repeatedly stays inside user storage instead of climbing into `/storage` or
-     * `/`. Rooted users can still climb above storage by tapping `..` or opening the side menu.
+     * Whether Back stops at [path]: the top of a storage (internal storage, SD card, USB), as
+     * above it are system folders that an app cannot read. With root it goes on up to `/`.
      */
+    private fun stopsBackAt(path: Path): Boolean =
+        !SuperuserDetector.isRootGranted && isStorageBoundary(path)
+
+    /** Whether [path] is the top of a storage (internal storage, SD card, USB). */
     fun isStorageBoundary(path: Path): Boolean {
         if (path.isArchivePath || !path.isLinuxPath) return false
         val file = try { path.toFile().absoluteFile } catch (_: Throwable) { return false }
@@ -2091,7 +2095,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             navigateUp()
             return
         }
-        if (me.zhanghai.android.files.provider.root.SuperuserDetector.cachedStatus?.isRootGranted != true) {
+        if (!SuperuserDetector.isRootGranted) {
             return
         }
         collapseSearchView()
@@ -2104,7 +2108,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun goBackSafely() {
         collapseSearchView()
-        if (isHomeOrRootPath(currentPath) || isStorageBoundary(currentPath)) {
+        if (isHomeOrRootPath(currentPath) || stopsBackAt(currentPath)) {
             return
         }
         markFolderWeLeave()
@@ -4715,9 +4719,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             if (isHomeOrRootPath(current)) {
                 return false
             }
-            // Without root, Back stops at the storage (internal, SD card): above it are system
-            // folders an app cannot read. "/" stays reachable from the side menu.
-            if (isStorageBoundary(current)) return false
+            // "/" stays reachable from the side menu.
+            if (stopsBackAt(current)) return false
             return viewModel.canNavigateUpBreadcrumb || current.parentOrArchiveParent != null
         }
 
