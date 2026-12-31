@@ -36,9 +36,9 @@ jobs:
       run: |
         mkdir -p web-check
         CHROME=$(command -v google-chrome || command -v chromium)
-        "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=412,6000 --virtual-time-budget=4000 \
+        "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=412,13500 --virtual-time-budget=4000 \
           --screenshot=web-check/phone.png http://localhost:8000/ 2>/dev/null
-        "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=1366,4200 --virtual-time-budget=4000 \
+        "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=1366,8900 --virtual-time-budget=4000 \
           --screenshot=web-check/desktop.png http://localhost:8000/ 2>/dev/null
         "$CHROME" --headless=new --disable-gpu --hide-scrollbars --window-size=412,900 --virtual-time-budget=4000 \
           --screenshot=web-check/phone_en.png http://localhost:8000/en/ 2>/dev/null
