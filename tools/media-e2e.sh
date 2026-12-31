@@ -70,8 +70,9 @@ wait_log() {
 }
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 W=${size%x*}; H=${size#*x}
-swipe_next() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 200; sleep 2; }
-swipe_back() { adb shell input swipe $((W * 15 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 200; sleep 2; }
+# An emulator loses many of the swipes of 200 ms, with any version of the app, and none this slow.
+swipe_next() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) ${1:-600}; sleep 2; }
+swipe_back() { adb shell input swipe $((W * 15 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) ${1:-600}; sleep 2; }
 # The page of the gallery, "2/6": of the subtitle of its bar, which a tap shows if it is hidden.
 page() {
     local p
@@ -192,7 +193,7 @@ adb shell "input tap $((W / 2)) $((H / 2)); input tap $((W / 2)) $((H / 2))"; sl
 # A zoomed image moves under the finger; one swipe from its middle does not reach the next page.
 adb shell input swipe $((W * 60 / 100)) $((H / 2)) $((W * 45 / 100)) $((H / 2)) 400; sleep 2
 check "moving a zoomed image stays on its page" on_page 3/6
-for _ in 1 2 3; do swipe_next; swipe_next; swipe_next; swipe_back; swipe_back; swipe_back; done
+for _ in 1 2 3; do swipe_next 120; swipe_next 120; swipe_next 120; swipe_back 120; swipe_back 120; swipe_back 120; done
 check "swiping quickly back and forth does not crash" test -z "$(crashes)"
 
 adb shell am force-stop $PKG
