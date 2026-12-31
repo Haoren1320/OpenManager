@@ -6,8 +6,11 @@
 package me.zhanghai.android.files.provider.archive.archiver
 
 import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import android.system.OsConstants
+import android.util.LruCache
+import androidx.core.os.ConfigurationCompat
 import androidx.preference.PreferenceManager
 import java8.nio.channels.SeekableByteChannel
 import java8.nio.charset.StandardCharsets
@@ -25,9 +28,11 @@ import me.zhanghai.android.files.provider.common.DelegateNonForceableSeekableByt
 import me.zhanghai.android.files.provider.common.ForceableChannel
 import me.zhanghai.android.files.provider.common.PosixFileMode
 import me.zhanghai.android.files.provider.common.PosixFileType
+import me.zhanghai.android.files.provider.common.getLastModifiedTime
 import me.zhanghai.android.files.provider.common.isRegularFile
 import me.zhanghai.android.files.provider.common.newByteChannel
 import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.size
 import me.zhanghai.android.files.provider.root.isRunningAsRoot
 import me.zhanghai.android.files.provider.root.rootContext
 import me.zhanghai.android.files.settings.Settings
@@ -38,6 +43,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.nio.charset.Charset
+import java.util.Locale
 
 object ArchiveReader {
     /** What an archive is read from: its file, or all the volumes of a split one. */
@@ -243,7 +249,7 @@ object ArchiveReader {
                 entry.name, entry.isEncrypted, entry.lastModifiedTime, entry.lastAccessTime,
                 entry.creationTime, entry.type, size, entry.owner, entry.group, entry.mode,
                 entry.symbolicLinkTarget
-            )
+            ).also { it.nameCharset = entry.nameCharset }
         )
     }
 
@@ -273,11 +279,53 @@ object ArchiveReader {
     private fun readEntriesUnsized(file: Path, passwords: List<String>): List<ReadArchive.Entry> {
         val source = sourceOf(file)
         return try {
-            readEntriesUnsized(source, passwords)
+            withDetectedNames(source, readEntriesUnsized(source, passwords))
         } catch (e: Exception) {
             throw source.describe(e)
         }
     }
+
+    /** What names that aren't UTF-8 turned out to be in, by archive: see [nameCharsetOf]. */
+    private val detectedCharsets = LruCache<String, Charset>(16)
+
+    private fun charsetKey(source: Source): String? =
+        try {
+            source.files.joinToString("|") { "$it:${it.size()}:${it.getLastModifiedTime().toMillis()}" }
+        } catch (e: Exception) {
+            null
+        }
+
+    /**
+     * Windows in Chinese, Japanese, Russian... writes the names of a ZIP in its own encoding, and
+     * nothing in the archive tells which (#50). It's told from all of its names together, unless
+     * the user has set one other than UTF-8.
+     */
+    private fun withDetectedNames(source: Source, entries: List<ReadArchive.Entry>): List<ReadArchive.Entry> {
+        if (archiveFileNameCharset != StandardCharsets.UTF_8) return entries
+        val rawNames = entries.mapNotNull { it.rawName }
+        if (rawNames.isEmpty()) return entries
+        val charset = ArchiveNameCharsets.detect(rawNames, systemLocale) ?: return entries
+        charsetKey(source)?.let { detectedCharsets.put(it, charset) }
+        return entries.map { it.withNameCharset(charset) }
+    }
+
+    /** The charset for reading [source] again with the same names as in its list. */
+    private fun nameCharsetOf(source: Source, passwords: List<String>): Charset {
+        val charset = archiveFileNameCharset
+        if (charset != StandardCharsets.UTF_8) return charset
+        charsetKey(source)?.let { detectedCharsets.get(it) }?.let { return it }
+        return try {
+            withDetectedNames(source, readEntriesUnsized(source, passwords))
+                .firstNotNullOfOrNull { it.nameCharset } ?: charset
+        } catch (e: Exception) {
+            // Reading it again will say what is wrong.
+            charset
+        }
+    }
+
+    /** Not that of the app, which the user can change: the root service would not know it. */
+    private val systemLocale: Locale
+        get() = ConfigurationCompat.getLocales(Resources.getSystem().configuration)[0] ?: Locale.getDefault()
 
     private fun readEntriesUnsized(source: Source, passwords: List<String>): List<ReadArchive.Entry> {
         val file = source.file
@@ -434,7 +482,7 @@ object ArchiveReader {
     @Throws(IOException::class)
     fun newInputStream(file: Path, passwords: List<String>, entry: ReadArchive.Entry): InputStream? {
         val source = sourceOf(file)
-        val charset = archiveFileNameCharset
+        val charset = entry.nameCharset ?: archiveFileNameCharset
         openIndexedZipEntry(source, entry, charset)?.let { return it }
         val stream = try {
             openEntryInputStream(source, passwords, entry, charset, forceStreamMode = false)
@@ -514,7 +562,7 @@ object ArchiveReader {
         visit: (ReadArchive.Entry, InputStream) -> Unit
     ) {
         val source = sourceOf(file)
-        val charset = archiveFileNameCharset
+        val charset = nameCharsetOf(source, passwords)
         val (archive, closeable) = openArchive(source, passwords)
         closeable.use {
             while (true) {
@@ -527,8 +575,9 @@ object ArchiveReader {
     /** The archive open at its first entry, for a [ForwardEntryReader]. */
     @Throws(IOException::class)
     internal fun openForward(file: Path, passwords: List<String>): ForwardEntryReader.Source {
-        val charset = archiveFileNameCharset
-        val (archive, closeable) = openArchive(sourceOf(file), passwords)
+        val source = sourceOf(file)
+        val charset = nameCharsetOf(source, passwords)
+        val (archive, closeable) = openArchive(source, passwords)
         return object : ForwardEntryReader.Source {
             override fun next(): String? = archive.readEntry(charset)?.name
 

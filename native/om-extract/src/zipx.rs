@@ -64,8 +64,14 @@ pub fn extract(src: &Path, ctx: &Ctx, on_tick: &mut dyn FnMut(&Progress) -> bool
     let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
     for index in 0..archive.len() {
         let entry = archive.by_index_data(index).map_err(open_error)?;
-        let name = entry.name().map_err(open_error)?;
-        let rel = match safe::sanitize(name.as_bytes()) {
+        // The crate reads any name without the UTF-8 flag as CP437: plain UTF-8 (macOS) and GBK
+        // (Windows in Chinese) came out garbled. What is not UTF-8 goes to the app's extractor,
+        // which tells the encoding from all the names (#50).
+        let name = entry.name_raw();
+        if std::str::from_utf8(name).is_err() {
+            return Err(ExtractError::Unsupported("names not in UTF-8".into()));
+        }
+        let rel = match safe::sanitize(name) {
             Some(r) => r,
             None => {
                 ctx.skip_unsafe();

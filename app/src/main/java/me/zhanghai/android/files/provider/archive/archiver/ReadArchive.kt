@@ -187,8 +187,10 @@ class ReadArchive : Closeable {
         if (entry == 0L) {
             return null
         }
+        val nameUtf8 = ArchiveEntry.pathnameUtf8(entry)
+        val rawName = if (nameUtf8 == null) ArchiveEntry.pathname(entry) else null
         val name =
-            getEntryString(ArchiveEntry.pathnameUtf8(entry), ArchiveEntry.pathname(entry), charset)
+            getEntryString(nameUtf8, rawName, charset)
                 ?: throw ArchiveException(
                     Archive.ERRNO_FATAL, "pathname == null && pathnameUtf8 == null"
                 )
@@ -231,12 +233,16 @@ class ReadArchive : Closeable {
             )?.toByteString()
         )
         val mode = PosixFileMode.fromInt(stat.stMode)
-        val symbolicLinkTarget =
-            getEntryString(ArchiveEntry.symlinkUtf8(entry), ArchiveEntry.symlink(entry), charset)
+        val linkUtf8 = ArchiveEntry.symlinkUtf8(entry)
+        val rawLink = if (linkUtf8 == null) ArchiveEntry.symlink(entry) else null
+        val symbolicLinkTarget = getEntryString(linkUtf8, rawLink, charset)
         return Entry(
             name, isEncrypted, lastModifiedTime, lastAccessTime, creationTime, type, size, owner,
             group, mode, symbolicLinkTarget
-        )
+        ).also {
+            it.rawName = rawName
+            it.rawSymbolicLinkTarget = rawLink
+        }
     }
 
     private fun getEntryString(stringUtf8: String?, string: ByteArray?, charset: Charset): String? =
@@ -266,6 +272,26 @@ class ReadArchive : Closeable {
     ) {
         /** Whether the archive has another entry for the same path. */
         internal var hasNamesake = false
+
+        /** The name as the archive has it, when it doesn't say that it's UTF-8 and it isn't. */
+        internal var rawName: ByteArray? = null
+
+        internal var rawSymbolicLinkTarget: ByteArray? = null
+
+        /** What the archive's names were read with, when it isn't what the settings say. */
+        internal var nameCharset: Charset? = null
+
+        internal fun withNameCharset(charset: Charset): Entry =
+            Entry(
+                rawName?.toString(charset) ?: name, isEncrypted, lastModifiedTime, lastAccessTime,
+                creationTime, type, size, owner, group, mode,
+                rawSymbolicLinkTarget?.toString(charset) ?: symbolicLinkTarget
+            ).also {
+                it.hasNamesake = hasNamesake
+                it.rawName = rawName
+                it.rawSymbolicLinkTarget = rawSymbolicLinkTarget
+                it.nameCharset = charset
+            }
 
         val isDirectory: Boolean
             get() = type == PosixFileType.DIRECTORY

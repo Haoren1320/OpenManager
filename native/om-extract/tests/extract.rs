@@ -239,3 +239,41 @@ fn an_existing_destination_with_files_is_refused() {
     assert!(matches!(run(&src, &out, &Options::default()), Err(ExtractError::DestExists)));
     assert_eq!(fs::read(out.join("mine.txt")).unwrap(), b"keep");
 }
+
+/// Puts `to` where the ZIP has the name `from` (same length), without the UTF-8 flag.
+fn rename_raw(path: &std::path::Path, from: &[u8], to: &[u8]) {
+    assert_eq!(from.len(), to.len());
+    let mut bytes = fs::read(path).unwrap();
+    let mut found = 0;
+    for i in 0..bytes.len() - from.len() {
+        if &bytes[i..i + from.len()] == from {
+            bytes[i..i + to.len()].copy_from_slice(to);
+            found += 1;
+        }
+    }
+    assert_eq!(found, 2, "local and central names");
+    fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn zip_names_without_the_utf8_flag() {
+    let dir = tmp("zip-names");
+    let mut spec = ZipSpec::new();
+    spec.files = vec![("NAMENAME.txt", b"x".to_vec())];
+
+    // UTF-8 that nobody announced (macOS): as it is, not as CP437.
+    let utf8 = dir.join("utf8.zip");
+    make_zip(&utf8, &spec);
+    rename_raw(&utf8, b"NAMENAME", "ñandú!".as_bytes());
+    let out = dir.join("out");
+    run(&utf8, &out, &Options::default()).unwrap();
+    assert_eq!(tree(&out), vec!["ñandú!.txt"]);
+
+    // GBK (#50): the app has to tell the encoding.
+    let gbk = dir.join("gbk.zip");
+    make_zip(&gbk, &spec);
+    rename_raw(&gbk, b"NAMENAME", &[0xD7, 0xBC, 0xBF, 0xBC, 0xD6, 0xA4, 0xCE, 0xC4]);
+    let out = dir.join("out-gbk");
+    assert!(matches!(run(&gbk, &out, &Options::default()), Err(ExtractError::Unsupported(_))));
+    assert!(!out.exists());
+}
