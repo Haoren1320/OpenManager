@@ -3423,10 +3423,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             openApk(file)
             return
         }
-        if (!file.attributes.isDirectory && !file.path.isArchivePath && file.path.isLinuxPath &&
-            (ext == "omplugin" || ext == "omtheme")
-        ) {
-            me.zhanghai.android.files.extensions.OmStoreActivity.start(requireContext(), pathString)
+        if (!file.attributes.isDirectory && (ext == "omplugin" || ext == "omtheme")) {
+            openExtension(file)
             return
         }
         if (!file.attributes.isDirectory && !file.path.isArchivePath && file.path.isLinuxPath) {
@@ -3454,6 +3452,27 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             }
         }
         openFileDefault(file)
+    }
+
+    /** The store installs a plugin or a theme from a file: one in an archive or on a server is copied first. */
+    private fun openExtension(file: FileItem) {
+        val path = file.path
+        if (path.isLinuxPath) {
+            me.zhanghai.android.files.extensions.OmStoreActivity.start(requireContext(), path.toString())
+            return
+        }
+        val hostActivity = activity ?: return
+        hostActivity.runWithProgressDialog(title = file.name, initialMessage = getString(R.string.loading), cancelButton = true) {
+            val copy = withContext(Dispatchers.IO) {
+                runCatching {
+                    hostActivity.cacheDir.listFiles { old -> old.name.startsWith(EXTENSION_COPY) }?.forEach { it.delete() }
+                    ApkInstallHelper.stageFileItemToCache(hostActivity, file, EXTENSION_COPY)
+                }
+            }
+            if (!hostActivity.isUiAlive) return@runWithProgressDialog
+            copy.onSuccess { me.zhanghai.android.files.extensions.OmStoreActivity.start(hostActivity, it.path) }
+                .onFailure { Toast.makeText(hostActivity, it.localizedMessage ?: it.toString(), Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun openFileDefault(file: FileItem, archivedHead: FileHead? = null) {
@@ -5070,6 +5089,8 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     companion object {
+        /** The start of the name of the copy of a plugin that was in an archive or on a server. */
+        private const val EXTENSION_COPY = "om_extension"
         private const val STATE_CURRENT_PATH = "om_panel_current_path"
         private const val VIEW_TYPE_ID_BASE = 1000
         private const val SORT_BY_ID_BASE = 1200
