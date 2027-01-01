@@ -988,6 +988,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Iconos duotone trabajados sin fondo ni bloques pseudo-3D</string>
     <string name="settings_ui_icon_style_opt_4_desc">Iconos de línea limpios en el color de acento (Lucide, trazo de 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Piezas de pizarra con dibujos de color, cobre en la barra inferior</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Los iconos lineales en toda la app, también en Ajustes y Conexiones: solo el icono, sin fondo ni borde</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Clásico (por defecto)</item>
         <item>3D</item>
@@ -995,6 +996,7 @@
         <item>Simple</item>
         <item>Lineal</item>
         <item>Satinado</item>
+        <item>Lineal Full ICON pack</item>
     </string-array>
     <string-array name="settings_launcher_icon_entries">
         <item>Predeterminado</item>
