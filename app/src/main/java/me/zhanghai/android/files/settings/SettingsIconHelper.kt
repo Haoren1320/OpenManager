@@ -311,6 +311,8 @@ object SettingsIconHelper {
 
             // Bookmarks & Bottom Bar
             "key_show_bookmarks_sidebar" -> IconSpec(R.drawable.bookmark_icon_white_24dp, COLOR_BLUE)
+            "key_show_recent_folders_sidebar" -> IconSpec(R.drawable.directory_icon_white_24dp, COLOR_ORANGE)
+            "key_show_top_back_button" -> IconSpec(R.drawable.ic_undo_24dp, COLOR_INDIGO)
             "key_show_dual_app_storage" -> IconSpec(R.drawable.ic_apps_white_24dp, COLOR_TEAL)
             "key_add_bookmarks_top" -> IconSpec(R.drawable.ic_arrow_upward_24dp, COLOR_CYAN)
             "key_bookmark_swipe_aware" -> IconSpec(R.drawable.ic_dual_panels_24dp, COLOR_VIOLET)

@@ -2503,7 +2503,11 @@ open class FileListActivity : AppActivity() {
         if (!::fragmentA.isInitialized || !::fragmentB.isInitialized || !activeFragment.isAdded) return
         activeFragment.recordPendingVisit()
         val current = runCatching { activeFragment.currentPath }.getOrNull()
-        val folders = RecentFolders.paths.filter { it != current }.take(MAX_DRAWER_RECENTS)
+        val folders = if (Settings.SHOW_RECENT_FOLDERS_SIDEBAR.valueCompat) {
+            RecentFolders.paths.filter { it != current }.take(MAX_DRAWER_RECENTS)
+        } else {
+            emptyList()
+        }
         val folded = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
             .getBoolean(KEY_DRAWER_RECENTS_FOLDED, true)
         findViewById<View>(R.id.tvDrawerRecentsHeader)?.isVisible = folders.isNotEmpty()
@@ -2561,6 +2565,7 @@ open class FileListActivity : AppActivity() {
         Settings.BOOKMARK_DIRECTORIES.observe(this) { refreshCustomStoragesList() }
         Settings.SHOW_BOOKMARKS_SIDEBAR.observe(this) { refreshCustomStoragesList() }
         Settings.SHOW_DUAL_APP_STORAGE.observe(this) { refreshCustomStoragesList() }
+        Settings.SHOW_TOP_BACK_BUTTON.observe(this) { updateMainToolbarNavigationIcon() }
     }
 
     /** Where the space goes in [path], the internal storage by default (#46). */
@@ -4307,7 +4312,7 @@ open class FileListActivity : AppActivity() {
         val canNavigateUp = try { activeFragment.canNavigateUp } catch (e: Exception) { false }
 
         if (::btnMainBack.isInitialized) {
-            btnMainBack.visibility = if (!isSelection && canNavigateUp) View.VISIBLE else View.GONE
+            btnMainBack.isVisible = !isSelection && canNavigateUp && Settings.SHOW_TOP_BACK_BUTTON.valueCompat
         }
         updateForwardButton()
 

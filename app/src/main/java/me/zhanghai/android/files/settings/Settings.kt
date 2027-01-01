@@ -468,6 +468,18 @@ object Settings {
             R.bool.pref_default_value_show_bookmarks_sidebar
         )
 
+    val SHOW_RECENT_FOLDERS_SIDEBAR: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_recent_folders_sidebar,
+            R.bool.pref_default_value_show_recent_folders_sidebar
+        )
+
+    val SHOW_TOP_BACK_BUTTON: SettingLiveData<Boolean> =
+        BooleanSettingLiveData(
+            R.string.pref_key_show_top_back_button,
+            R.bool.pref_default_value_show_top_back_button
+        )
+
     val SHOW_DUAL_APP_STORAGE: SettingLiveData<Boolean> =
         BooleanSettingLiveData(
             R.string.pref_key_show_dual_app_storage,
