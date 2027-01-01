@@ -3941,7 +3941,7 @@ open class FileListActivity : AppActivity() {
             }
             ImageViewCompat.setImageTintList(
                 icon,
-                if (UiIconStyles.isTintedLineStyle(style)) ColorStateList.valueOf(UiIconStyles.lineTint(style, palette)) else null
+                if (UiIconStyles.isTintedLineStyle(style)) ColorStateList.valueOf(palette.accentColor) else null
             )
         }
     }
@@ -3977,7 +3977,7 @@ open class FileListActivity : AppActivity() {
         val inFooter = buttonId == R.id.drawerItemAbout || buttonId == R.id.drawerItemExit
         val tint = when {
             classic -> if (inFooter) palette.drawerIconTint else palette.iconTint
-            UiIconStyles.isTintedLineStyle(style) -> if (inFooter) UiIconStyles.lineTint(style, palette) else palette.iconTint
+            UiIconStyles.isTintedLineStyle(style) -> if (inFooter) palette.accentColor else palette.iconTint
             else -> null
         }
         ImageViewCompat.setImageTintList(image, tint?.let { ColorStateList.valueOf(it) })
@@ -4065,7 +4065,7 @@ open class FileListActivity : AppActivity() {
             R.id.btnMainMore -> palette.iconTint
             // The 3D, Modern and Simple icons keep their own colors.
             in UiIconStyles.barButtons -> if (classic || line) palette.iconTint else null
-            else -> if (classic) palette.drawerIconTint else if (line) UiIconStyles.lineTint(style, palette) else null
+            else -> if (classic) palette.drawerIconTint else if (line) palette.accentColor else null
         }
         image.setImageResource(res)
         ImageViewCompat.setImageTintList(image, tint?.let { ColorStateList.valueOf(it) })
@@ -4424,7 +4424,6 @@ open class FileListActivity : AppActivity() {
                         val drawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, chipIcon)?.mutate()
                         if (drawable != null) {
                             val tint = when {
-                                UiIconStyles.hidesTiles(iconStyle) -> palette.iconTint
                                 styled == null -> iconTint
                                 UiIconStyles.isTintedLineStyle(iconStyle) -> palette.accentColor
                                 else -> null

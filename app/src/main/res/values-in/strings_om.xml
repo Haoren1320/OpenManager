@@ -264,7 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Ikon duotone terperinci tanpa latar belakang atau kotak 3D palsu</string>
     <string name="settings_ui_icon_style_opt_4_desc">Ikon garis bersih dengan warna aksen (Lucide, garis 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Ubin abu-abu batu dengan gambar berwarna, tembaga di bilah bawah</string>
-    <string name="settings_ui_icon_style_opt_6_desc">Ikon garis di seluruh aplikasi, termasuk Setelan dan Koneksi: hanya ikonnya, tanpa latar belakang, bingkai, atau warna</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Ikon garis di seluruh aplikasi, termasuk Setelan dan Koneksi: hanya ikonnya, tanpa latar belakang atau bingkai</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Klasik (bawaan)</item>
         <item>3D</item>

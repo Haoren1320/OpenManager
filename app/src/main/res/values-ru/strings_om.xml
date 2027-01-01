@@ -264,7 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Проработанные дуотон-иконки без фона и псевдо-3D подложки</string>
     <string name="settings_ui_icon_style_opt_4_desc">Чистые линейные значки в акцентном цвете (Lucide, линия 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Графитовые плитки с цветными рисунками, медь на нижней панели</string>
-    <string name="settings_ui_icon_style_opt_6_desc">Линейные значки во всём приложении, в том числе в настройках и подключениях: только значок, без фона, рамки и цвета</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Линейные значки во всём приложении, в том числе в настройках и подключениях: только значок, без фона и рамки</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Классический (по умолчанию)</item>
         <item>3D</item>
