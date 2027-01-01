@@ -1,3 +1,14 @@
+# OpenManager v3.8.44: copias de apps que abren bien y tu propia firma
+
+### 👥 Clonar APK (#63)
+- **Se cierran menos apps clonadas.** El nombre nuevo se pone también en el código y en los recursos, no solo en el manifiesto. De 15 apps reales probadas, tres se cerraban al abrir la copia (DuckDuckGo, Nextcloud y Organic Maps) y ahora abren las 15.
+- Es una casilla del diálogo de clonar y viene marcada. Si alguna parte del código no se puede adaptar, se avisa. Las apps que comprueban su propia firma pueden seguir sin funcionar.
+
+### 🔑 Firma de los APK (#67)
+- **Importa tu clave una sola vez**: toca un `.jks`, `.keystore`, `.bks`, `.p12` o `.pfx`, escribe la contraseña y se usará al clonar, editar y firmar. Las contraseñas no se guardan.
+- **La firma que se va a usar se ve al clonar y editar**, y se cambia tocándola. También en Ajustes › «Firma de los APK», donde puedes importar, elegir y quitar claves.
+- **La firma automática ya es siempre la misma.** Antes cambiaba al reiniciar OpenManager y una copia nueva no podía actualizar la anterior. Las copias hechas con versiones anteriores hay que desinstalarlas una vez.
+
 # OpenManager v3.8.43: LocalSend y dos barras de progreso al copiar
 
 ### 📡 LocalSend
