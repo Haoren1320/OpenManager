@@ -6,7 +6,6 @@
 package me.zhanghai.android.files.filelist
 
 import me.zhanghai.android.files.provider.linux.SdCardAccess
-import me.zhanghai.android.files.provider.sftp.client.SecurityProviderHelper
 import android.app.Activity
 import androidx.annotation.StringRes
 import android.content.ClipData

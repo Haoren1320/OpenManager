@@ -65,7 +65,7 @@ internal class ClonedNames(private val oldPackage: String, private val newPackag
                     module.add(ByteInputSource(document.bytes, file.filePath))
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "${file.filePath} stays as it was", e)
+                keptAsItWas(file.filePath, e)
             }
         }
     }
@@ -94,16 +94,21 @@ internal class ClonedNames(private val oldPackage: String, private val newPackag
                 source.openStream().use { input -> old.outputStream().use { input.copyTo(it) } }
                 if (DexTranslationEngine.replaceStrings(old, new, ::of) > 0) module.add(FileInputSource(new, source.name))
             } catch (e: Exception) {
-                Log.w(TAG, "${source.name} stays as it was", e)
+                keptAsItWas(source.name, e)
                 ++failed
             } catch (e: OutOfMemoryError) {
-                Log.w(TAG, "${source.name} stays as it was", e)
+                keptAsItWas(source.name, e)
                 ++failed
             } finally {
                 old.delete()
             }
         }
         return failed
+    }
+
+    private fun keptAsItWas(path: String, e: Throwable) {
+        // There is no log in the unit tests.
+        runCatching { Log.w(TAG, "$path stays as it was", e) }
     }
 
     /** A folder of its own that is not left behind. */
