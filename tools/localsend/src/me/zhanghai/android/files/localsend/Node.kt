@@ -42,6 +42,8 @@ internal class Node private constructor(private val context: Context) {
     private var running: Running? = null
     private var multicast: WifiManager.MulticastLock? = null
     private val devicesFound = LinkedHashMap<String, Device>()
+    /** Where the last ones were: they are asked first the next time, also if the network lets no multicast through. */
+    private var lastAddresses: List<java.net.InetAddress> = emptyList()
     private val transfersDone = ArrayList<Transfer>()
     private val deliveries = HashMap<Transfer, Sender.Delivery>()
 
@@ -121,7 +123,10 @@ internal class Node private constructor(private val context: Context) {
         listen()
         running.discovery.close()
         running.receiver.close()
-        synchronized(devicesFound) { devicesFound.clear() }
+        synchronized(devicesFound) {
+            if (devicesFound.isNotEmpty()) lastAddresses = devicesFound.values.mapNotNull { it.address }.distinct().takeLast(MAX_LAST)
+            devicesFound.clear()
+        }
     }
 
     private val connectivity get() = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -167,6 +172,10 @@ internal class Node private constructor(private val context: Context) {
     fun look(isThorough: Boolean) {
         if (isThorough) synchronized(devicesFound) { devicesFound.clear() }
         later { it.discovery.announce() }
+        val running = synchronized(this) { running }
+        if (running != null) synchronized(devicesFound) { if (devicesFound.isEmpty()) lastAddresses else emptyList() }.forEach { address ->
+            Thread({ runCatching { running.discovery.find(address) } }, "om-localsend-ask").start()
+        }
         later(1500) {
             if (isThorough || devices.isEmpty()) it.discovery.scan()
             changed()
@@ -271,6 +280,7 @@ internal class Node private constructor(private val context: Context) {
 
     companion object {
         private const val TAG = "OMLocalSend"
+        private const val MAX_LAST = 6
         private var instance: Node? = null
 
         @Synchronized

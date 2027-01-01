@@ -175,7 +175,7 @@ internal class Discovery(private val sender: Sender, private val device: () -> D
             sender.register(address, port, false, ANSWER_MS) ?: throw e
         }
         if (found.fingerprint == device().fingerprint) throw IOException("It is this device")
-        onDevice(found)
+        if (!isClosed) onDevice(found)
         return found
     }
 
