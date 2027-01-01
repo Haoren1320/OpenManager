@@ -869,6 +869,12 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             installedVersionCode != null && apkVersionCode < installedVersionCode
 
         fun installApkWithShizuku(hostActivity: FragmentActivity, file: FileItem) {
+            ApkInstallHelper.confirmInstall(hostActivity, file.name, ApkInstallHelper.Installer.SHIZUKU) {
+                installApkWithShizukuNow(hostActivity, file)
+            }
+        }
+
+        private fun installApkWithShizukuNow(hostActivity: FragmentActivity, file: FileItem) {
             hostActivity.runWithProgressDialog(
                 title = hostActivity.getString(R.string.om_apk_shizuku_installing_title),
                 initialMessage = hostActivity.getString(R.string.om_apk_shizuku_installing_msg)

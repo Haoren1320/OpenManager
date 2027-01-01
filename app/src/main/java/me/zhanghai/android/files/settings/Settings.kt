@@ -226,6 +226,11 @@ object Settings {
             OpenApkDefaultAction::class.java
         )
 
+    val DOUBLE_CONFIRMATION_APK: SettingLiveData<Boolean> = BooleanSettingLiveData(
+        R.string.pref_key_double_confirmation_apk,
+        R.bool.pref_default_value_double_confirmation_apk
+    )
+
     val USE_ROOT_INSTALL: SettingLiveData<Boolean> = BooleanSettingLiveData(
         R.string.pref_key_use_root_install,
         R.bool.pref_default_value_use_root_install

@@ -3974,6 +3974,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
     }
 
     override fun installApkWithRoot(file: FileItem) {
+        ApkInstallHelper.confirmInstall(requireContext(), file.name, ApkInstallHelper.Installer.ROOT) {
+            if (isUiAlive) installApkWithRootNow(file)
+        }
+    }
+
+    private fun installApkWithRootNow(file: FileItem) {
         val hostActivity = activity ?: return
         val progressDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.installing_with_root)

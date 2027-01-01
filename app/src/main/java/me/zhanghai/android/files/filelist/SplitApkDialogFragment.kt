@@ -145,19 +145,21 @@ class SplitApkDialogFragment : AppCompatDialogFragment() {
                     parentListener.installApk(file)
                 }
                 installer == ApkInstallHelper.Installer.SHIZUKU && hostActivity != null -> {
-                    hostActivity.runWithProgressDialog(
-                        title = hostActivity.getString(R.string.om_split_install_title),
-                        initialMessage = hostActivity.getString(R.string.loading)
-                    ) {
-                        val (success, msg) = ApkInstallHelper.installWithShizuku(hostActivity, file)
-                        if (!hostActivity.isUiAlive) return@runWithProgressDialog
-                        if (success) {
-                            Toast.makeText(hostActivity, msg, Toast.LENGTH_LONG).show()
-                        } else {
-                            hostActivity.showSafeDialog {
-                                setTitle(R.string.error)
-                                setMessage(msg)
-                                setPositiveButton(android.R.string.ok, null)
+                    ApkInstallHelper.confirmInstall(hostActivity, file.name, installer) {
+                        hostActivity.runWithProgressDialog(
+                            title = hostActivity.getString(R.string.om_split_install_title),
+                            initialMessage = hostActivity.getString(R.string.loading)
+                        ) {
+                            val (success, msg) = ApkInstallHelper.installWithShizuku(hostActivity, file)
+                            if (!hostActivity.isUiAlive) return@runWithProgressDialog
+                            if (success) {
+                                Toast.makeText(hostActivity, msg, Toast.LENGTH_LONG).show()
+                            } else {
+                                hostActivity.showSafeDialog {
+                                    setTitle(R.string.error)
+                                    setMessage(msg)
+                                    setPositiveButton(android.R.string.ok, null)
+                                }
                             }
                         }
                     }
