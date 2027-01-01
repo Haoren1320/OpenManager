@@ -1,4 +1,22 @@
-# OpenManager v3.8.44: copias de apps que abren bien y tu propia firma
+# OpenManager v3.8.45: iconos sin fondo en toda la app, LocalSend más cómodo y tu propia firma
+
+### 📡 LocalSend 1.1.0
+- **Tres botones abajo: Recibir, Enviar y Ajustes**, con cada cosa en su sitio, y el icono de LocalSend.
+- **Enviar tiene seis botones**: archivo, medios, pegar, texto, carpeta y app. Los archivos y carpetas se eligen en el explorador de OpenManager y se pueden ir sumando; una app dividida en partes se envía en un solo `.apks`.
+- **La carpeta donde se guarda se elige navegando**, sin escribir la ruta.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 🗜️ Añadir a un ZIP
+- **Ventana de progreso al añadir archivos a un ZIP o un APK**, como al copiar: la barra del archivo, con su nombre, y la del total. También al mover, borrar y renombrar dentro.
+- **«Ocultar» lo deja trabajando en segundo plano**, aunque salgas de la app, y **«Cancelar» deja el ZIP como estaba**. Al terminar dice si ha ido bien o qué ha fallado.
+
+### 📁 Tamaño de las carpetas seleccionadas
+- Al seleccionar carpetas se ve **lo que ocupan de verdad**, tanto en la barra de arriba como en el menú. Antes decía «0 B».
+
+### 📦 Instalar y abrir archivos
+- **Mantén pulsado «Instalar» para elegir con qué instalador**, solo por esa vez: el del sistema, Shizuku, root, Dhizuku u otra app (#69).
+- Abrir un archivo desde otra app ya no acaba en «Error al abrir la carpeta» cuando esa app no dice de qué tipo es (#70).
+- **Los cómics en EPUB se ven**, con todas sus páginas. Antes salía una página en blanco (#71).
 
 ### 👥 Clonar APK (#63)
 - **Se cierran menos apps clonadas.** El nombre nuevo se pone también en el código y en los recursos, no solo en el manifiesto. De 15 apps reales probadas, tres se cerraban al abrir la copia (DuckDuckGo, Nextcloud y Organic Maps) y ahora abren las 15.
@@ -8,6 +26,13 @@
 - **Importa tu clave una sola vez**: toca un `.jks`, `.keystore`, `.bks`, `.p12` o `.pfx`, escribe la contraseña y se usará al clonar, editar y firmar. Las contraseñas no se guardan.
 - **La firma que se va a usar se ve al clonar y editar**, y se cambia tocándola. También en Ajustes › «Firma de los APK», donde puedes importar, elegir y quitar claves.
 - **La firma automática ya es siempre la misma.** Antes cambiaba al reiniciar OpenManager y una copia nueva no podía actualizar la anterior. Las copias hechas con versiones anteriores hay que desinstalarlas una vez.
+
+### 🎨 Lineal Full ICON pack
+- **Pack de iconos nuevo: solo el icono, sin fondo ni borde de color.** Cambia los iconos de Ajustes, Conexiones, Añadir almacenamiento, la barra lateral y la barra inferior por iconos de línea a juego.
+- Se elige en Ajustes › «Iconos de la app (barra lateral y botones)». Los demás estilos siguen igual.
+
+### 🧩 Plugins y Temas
+- Se quita «Plugins: 0 ms · Tema: 0 ms» de la cabecera, y junto al nombre de cada plugin o tema pone **SHA-256** en lugar de la versión. La versión sigue en los detalles, al tocarlo.
 
 # OpenManager v3.8.43: LocalSend y dos barras de progreso al copiar
 
