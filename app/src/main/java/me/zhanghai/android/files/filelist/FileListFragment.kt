@@ -3561,6 +3561,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             SigningKeys.showImportDialog(requireActivity(), java.io.File(pathString))
             return
         }
+        if (!file.attributes.isDirectory && !file.path.isArchivePath && file.path.isLinuxPath && KeystoreFile.isKeystore(fileName) &&
+            java.io.File(pathString).canRead()
+        ) {
+            SigningKeyDialogs.importKeystore(requireActivity(), java.io.File(pathString))
+            return
+        }
         if (file.attributes.isDirectory) {
             if (isAndroidDataOrObb(file.path) && !file.path.isDocumentPath && isDirectlyReadable(file.path)) {
                 if (me.zhanghai.android.files.BuildConfig.DEBUG) {
