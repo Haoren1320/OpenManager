@@ -8,6 +8,7 @@ package me.zhanghai.android.files.viewer.audio
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.util.Log
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -15,6 +16,7 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import androidx.annotation.ColorInt
 import androidx.appcompat.app.AppCompatActivity
+import me.zhanghai.android.files.BuildConfig
 import kotlin.math.abs
 
 /**
@@ -79,6 +81,9 @@ internal class SwipeDown(
                 velocity?.computeCurrentVelocity(1000)
                 val speed = velocity?.yVelocity ?: 0f
                 val isFar = view.translationY > view.height * MIN_SHARE
+                if (BuildConfig.DEBUG) {
+                    Log.d("OMSwipe", "speed=$speed min=$minVelocity y=${view.translationY} of ${view.height} ms=${event.eventTime - event.downTime}")
+                }
                 // Thrown down; or left far, and not on its way up.
                 if (speed > minVelocity || isFar && speed > -minVelocity) close() else settle()
             }
@@ -125,7 +130,8 @@ internal class SwipeDown(
 
     companion object {
         private const val MIN_SHARE = 0.2f
-        private const val MIN_VELOCITY_DP = 700
+        /** That of the drawer of Android. */
+        private const val MIN_VELOCITY_DP = 400
         private const val DURATION_MS = 200L
     }
 }
