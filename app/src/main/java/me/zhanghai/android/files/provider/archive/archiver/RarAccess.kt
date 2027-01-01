@@ -48,9 +48,9 @@ class RarAccess private constructor(private val plan: RarDecryptor.Plan?, privat
                 block()
             } catch (e: ArchiveException) {
                 if (e.code == OsConstants.EINTR) throw e
-                throw passwordException(true).apply { initCause(e) }
+                throw passwordException(true).apply { addSuppressed(e) }
             } catch (e: RarDecryptor.ChecksumException) {
-                throw passwordException(true).apply { initCause(e) }
+                throw passwordException(true).apply { addSuppressed(e) }
             }
     }
 
