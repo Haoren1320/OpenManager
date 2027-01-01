@@ -5,6 +5,7 @@
 
 package me.zhanghai.android.files.filelist
 
+import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.InputType
@@ -134,12 +135,14 @@ object SigningKeyDialogs {
     private fun askPasswords(activity: FragmentActivity, name: String, bytes: ByteArray, onChanged: () -> Unit) {
         val density = activity.resources.displayMetrics.density
         fun field(hint: Int) = TextInputLayout(activity).apply {
-            setHint(hint)
+            setHint(activity.getString(hint).trimEnd(':', '：', ' '))
             endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
             addView(TextInputEditText(context).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD })
+            // Or the hint has the letters of the passwords.
+            typeface = Typeface.DEFAULT
         }
         val storePassword = field(R.string.om_sign_keystore_pass)
-        val keyPassword = field(R.string.om_sign_key_pass_if_other)
+        val keyPassword = field(R.string.om_sign_key_pass).apply { helperText = activity.getString(R.string.om_sign_key_pass_if_other) }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val padding = (22 * density).toInt()

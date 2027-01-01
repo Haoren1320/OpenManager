@@ -18,7 +18,7 @@
     <string name="om_sign_key_summary">%1$s. Used when cloning, editing and signing APKs.</string>
     <string name="om_sign_key_import">Import…</string>
     <string name="om_sign_key_import_message">%1$s\n\nThe key is kept inside OpenManager and used from now on. The passwords are not kept.</string>
-    <string name="om_sign_key_pass_if_other">Password of the key, if it is another</string>
+    <string name="om_sign_key_pass_if_other">Only if it is a different one</string>
     <string name="om_sign_key_wrong_password">Wrong password</string>
     <string name="om_sign_key_not_one">There is no signing key in this file</string>
     <string name="om_sign_key_choose_both">Choose the .pk8 and its certificate (.x509.pem) together</string>

@@ -18,7 +18,7 @@
     <string name="om_sign_key_summary">%1$s. Dipakai saat mengkloning, mengedit, dan menandatangani APK.</string>
     <string name="om_sign_key_import">Impor…</string>
     <string name="om_sign_key_import_message">%1$s\n\nKunci disimpan di dalam OpenManager dan dipakai mulai sekarang. Kata sandi tidak disimpan.</string>
-    <string name="om_sign_key_pass_if_other">Kata sandi kunci, jika berbeda</string>
+    <string name="om_sign_key_pass_if_other">Hanya jika berbeda</string>
     <string name="om_sign_key_wrong_password">Kata sandi salah</string>
     <string name="om_sign_key_not_one">Tidak ada kunci tanda tangan di file ini</string>
     <string name="om_sign_key_choose_both">Pilih .pk8 dan sertifikatnya (.x509.pem) bersamaan</string>

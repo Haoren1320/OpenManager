@@ -18,7 +18,7 @@
     <string name="om_sign_key_summary">%1$s. Dùng khi nhân bản, chỉnh sửa và ký APK.</string>
     <string name="om_sign_key_import">Nhập…</string>
     <string name="om_sign_key_import_message">%1$s\n\nKhóa được lưu bên trong OpenManager và dùng từ bây giờ. Mật khẩu không được lưu.</string>
-    <string name="om_sign_key_pass_if_other">Mật khẩu khóa, nếu khác</string>
+    <string name="om_sign_key_pass_if_other">Chỉ khi khác mật khẩu trên</string>
     <string name="om_sign_key_wrong_password">Sai mật khẩu</string>
     <string name="om_sign_key_not_one">Tệp này không có khóa ký</string>
     <string name="om_sign_key_choose_both">Chọn cùng lúc .pk8 và chứng chỉ (.x509.pem)</string>

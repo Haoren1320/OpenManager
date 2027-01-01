@@ -18,7 +18,7 @@
     <string name="om_sign_key_summary">%1$s。用于克隆、编辑和签名 APK。</string>
     <string name="om_sign_key_import">导入…</string>
     <string name="om_sign_key_import_message">%1$s\n\n密钥将保存在 OpenManager 内部，今后自动使用。密码不会被保存。</string>
-    <string name="om_sign_key_pass_if_other">密钥密码（如不同）</string>
+    <string name="om_sign_key_pass_if_other">仅在与上面不同时填写</string>
     <string name="om_sign_key_wrong_password">密码错误</string>
     <string name="om_sign_key_not_one">此文件中没有签名密钥</string>
     <string name="om_sign_key_choose_both">请同时选择 .pk8 及其证书 (.x509.pem)</string>
