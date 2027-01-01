@@ -9,4 +9,5 @@
     <string name="om_tools_restore_title">重新显示这些工具？</string>
     <string name="om_tools_restore">恢复</string>
     <string name="om_plugin_send_with_format">用 %1$s 发送</string>
+    <string name="om_job_total">总计</string>
 </resources>

@@ -9,4 +9,5 @@
     <string name="om_tools_restore_title">Show these tools again?</string>
     <string name="om_tools_restore">Restore</string>
     <string name="om_plugin_send_with_format">Send with %1$s</string>
+    <string name="om_job_total">Total</string>
 </resources>

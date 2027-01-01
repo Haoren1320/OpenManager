@@ -9,4 +9,5 @@
     <string name="om_tools_restore_title">Hiện lại các công cụ này?</string>
     <string name="om_tools_restore">Khôi phục</string>
     <string name="om_plugin_send_with_format">Gửi bằng %1$s</string>
+    <string name="om_job_total">Tổng cộng</string>
 </resources>
