@@ -36,7 +36,7 @@ object OmPluginCode {
         KEY_ATTESTATION to "86517e3a351d604f43a8b311144e68732c2901f4ac7326a8daba6fa8ac01ffdb",
         MCP to "f3ee799fa40183f025e60a57e6dc47600d6c4547a0034147d56c0c19b96ab9d9",
         MUSIC to "a1daf6f50737a3403510f36bbb5d0564242cc06f102c0885fb1d86d0cead4d33",
-        LOCALSEND to "5bc286fd75a8eca4f38d9df459fd3b91a192025febcc729ca4af8c66434ebb2f"
+        LOCALSEND to "d4ba436d67d2555b97ec2f1bab989ba11e65112e93dedc913caa1818d3d32362"
     )
 
     /** The class in it that the app starts from: a [PluginScreen] for the ones of [SCREENS]. */
