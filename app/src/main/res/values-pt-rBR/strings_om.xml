@@ -1418,6 +1418,10 @@
         <item quantity="one">%1$s + %2$d pasta</item>
         <item quantity="other">%1$s + %2$d pastas</item>
     </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d pasta</item>
+        <item quantity="other">%1$d pastas</item>
+    </plurals>
     <string name="om_selected_stats_format">Selecionados: %1$d / %2$d</string>
     <string name="om_path_copied">Caminho copiado</string>
     <string name="om_chip_internal">Interno</string>
@@ -2973,6 +2977,7 @@
     <string name="om_usb_uploading">Copiando %1$d de %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Instalar APKs com</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root ou o sistema)</string>
+    <string name="om_apk_installer_system">Instalador do sistema</string>
     <string name="om_apk_installer_app_missing_format">%1$s não está mais instalado: usando o instalador do sistema</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">pronto</string>

@@ -1420,6 +1420,12 @@
         <item quantity="many">%1$s + %2$d папок</item>
         <item quantity="other">%1$s + %2$d папки</item>
     </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d папка</item>
+        <item quantity="few">%1$d папки</item>
+        <item quantity="many">%1$d папок</item>
+        <item quantity="other">%1$d папки</item>
+    </plurals>
     <string name="om_selected_stats_format">Выбрано: %1$d / %2$d</string>
     <string name="om_path_copied">Путь скопирован</string>
     <string name="om_chip_internal">Внутренняя</string>
@@ -2990,6 +2996,7 @@
     <string name="om_usb_uploading">Копирование %1$d из %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Устанавливать APK через</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root или система)</string>
+    <string name="om_apk_installer_system">Системный установщик</string>
     <string name="om_apk_installer_app_missing_format">%1$s больше не установлено: используется системный установщик</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">готово</string>

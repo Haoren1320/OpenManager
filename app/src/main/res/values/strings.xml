@@ -2318,6 +2318,10 @@
         <item quantity="one">%1$s + %2$d folder</item>
         <item quantity="other">%1$s + %2$d folders</item>
     </plurals>
+    <plurals name="om_selected_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
     <string name="om_selected_stats_format">Selected: %1$d / %2$d</string>
     <string name="om_path_copied">Path copied</string>
     <string name="om_chip_internal">Internal</string>
@@ -3897,6 +3901,7 @@
     <string name="om_usb_uploading">Copying %1$d of %2$d: %3$s</string>
     <string name="settings_apk_installer_app_title">Install APKs with</string>
     <string name="settings_apk_installer_app_default">OpenManager (Shizuku, root or the system)</string>
+    <string name="om_apk_installer_system">System installer</string>
     <string name="om_apk_installer_app_missing_format">%1$s is no longer installed: using the system installer</string>
     <string name="om_dhizuku_status_format">Dhizuku: %1$s</string>
     <string name="om_dhizuku_ready">ready</string>
@@ -4220,6 +4225,7 @@
     <string name="om_android_data_picker_refused_format">The system picker gave the folder “%1$s” instead of %2$s: this Android version no longer lets apps without root open it. Use Shizuku (no root needed), or open %2$s in the system Files app to copy what you need to Download.</string>
     <string name="om_android_data_open_system_files">System Files app</string>
     <string name="om_archive_adding_format">Adding %1$d item(s) into %2$s…</string>
+    <string name="om_archive_changing_format">Changing %1$s…</string>
     <string name="om_archive_added_format">%1$d file(s) added into %2$s</string>
     <string name="om_archive_added_apk_message">%1$d file(s) added into %2$s. Its signature no longer matches: sign it to install it.</string>
     <string name="om_archive_add_failed_format">Could not add into %1$s: %2$s</string>

@@ -124,6 +124,13 @@ class SplitApkDialogFragment : AppCompatDialogFragment() {
             }
         }
 
+        btnInstall.setOnLongClickListener {
+            val parentListener = parentFragment as? Listener
+            dialog.dismissSafely()
+            parentListener?.chooseInstaller(file)
+            true
+        }
+
         btnInstall.setOnClickListener {
             val hostActivity = activity as? FragmentActivity
             val parentListener = parentFragment as? Listener
@@ -268,6 +275,7 @@ class SplitApkDialogFragment : AppCompatDialogFragment() {
     interface Listener {
         fun installApk(file: FileItem)
         fun installApkWithRoot(file: FileItem)
+        fun chooseInstaller(file: FileItem)
         fun viewApk(file: FileItem)
     }
 

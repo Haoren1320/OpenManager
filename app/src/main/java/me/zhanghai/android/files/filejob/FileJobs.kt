@@ -139,6 +139,14 @@ fun FileJob.getQuantityString(
     return service.getQuantityString(pluralRes, quantity, *formatArguments)
 }
 
+/** The notification of a job that can be cancelled, and the same in the explorer. */
+internal fun FileJob.postProgress(
+    title: CharSequence, text: CharSequence?, max: Int, progress: Int, indeterminate: Boolean,
+    file: FileJobProgress.FileProgress?
+) {
+    postNotification(title, text, null, null, max, progress, indeterminate, true, file)
+}
+
 private fun FileJob.postNotification(
     title: CharSequence,
     text: CharSequence?,
@@ -2058,7 +2066,7 @@ private fun FileJob.postCopyMoveNotification(
     )
 }
 
-class InstallApkJob(private val file: Path) : FileJob() {
+class InstallApkJob(private val file: Path, private val installerApp: String) : FileJob() {
     override fun run() {
         open(
             file, R.string.file_install_apk_from_background_title_format,
@@ -2070,7 +2078,7 @@ class InstallApkJob(private val file: Path) : FileJob() {
                 // PackageInstaller only supports file URI before N.
                 Uri.fromFile(file.toFile())
             }
-            ApkInstallerApps.createIntent(service, uri, file.fileName.toString())
+            ApkInstallerApps.createIntent(service, uri, file.fileName.toString(), installerApp)
         }
     }
 }

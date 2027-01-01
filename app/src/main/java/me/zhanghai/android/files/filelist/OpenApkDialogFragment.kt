@@ -309,6 +309,13 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
             listener.viewApk(file)
         }
 
+        btnInstall.setOnLongClickListener {
+            val capturedListener = listener
+            dialog.dismissSafely()
+            capturedListener.chooseInstaller(file)
+            true
+        }
+
         btnInstall.setOnClickListener {
             val hostActivity = activity as? FragmentActivity
             val capturedListener = listener
@@ -891,6 +898,7 @@ class OpenApkDialogFragment : AppCompatDialogFragment() {
     interface Listener {
         fun installApk(file: FileItem)
         fun installApkWithRoot(file: FileItem)
+        fun chooseInstaller(file: FileItem)
         fun uninstallAndInstallApk(packageName: String, file: FileItem)
         fun viewApk(file: FileItem)
     }
