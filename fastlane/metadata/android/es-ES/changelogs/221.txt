@@ -2,4 +2,3 @@
 • Visor nativo para archivos .doc clásicos (OLE2/Unicode/cirílico) y .rtf
 • Respaldo y restauración real de ajustes en JSON (local o nube vía SAF)
 • Iconos Duotone y Simple renovados, tema lateral fluido, fuente MT, Reemplazar visible y cierre directo en Terminal
-• Binance abre la app directa y botón Crypto (USDT, BTC, TON)
