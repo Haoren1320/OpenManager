@@ -83,7 +83,8 @@ class LocalSendTest {
     /** Nothing is left open or half written, and another delivery can come. */
     private fun assertRested() {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (busy.get() != 0 && System.nanoTime() < end) Thread.sleep(20)
+        // The upload that was cut deletes its part on its own thread, right after the session ends.
+        while ((busy.get() != 0 || Receiver.partsFolder(folder).exists()) && System.nanoTime() < end) Thread.sleep(20)
         assertEquals(0, busy.get())
         assertFalse(Receiver.partsFolder(folder).exists())
     }
