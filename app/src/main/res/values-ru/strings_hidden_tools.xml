@@ -10,4 +10,5 @@
     <string name="om_tools_restore">Восстановить</string>
     <string name="om_plugin_send_with_format">Отправить через %1$s</string>
     <string name="om_job_total">Всего</string>
+    <string name="om_sort_scope_subfolders">Эта папка и все вложенные</string>
 </resources>

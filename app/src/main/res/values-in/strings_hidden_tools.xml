@@ -10,4 +10,5 @@
     <string name="om_tools_restore">Pulihkan</string>
     <string name="om_plugin_send_with_format">Kirim dengan %1$s</string>
     <string name="om_job_total">Total</string>
+    <string name="om_sort_scope_subfolders">Folder ini dan subfoldernya</string>
 </resources>

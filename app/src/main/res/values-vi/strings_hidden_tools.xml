@@ -10,4 +10,5 @@
     <string name="om_tools_restore">Khôi phục</string>
     <string name="om_plugin_send_with_format">Gửi bằng %1$s</string>
     <string name="om_job_total">Tổng cộng</string>
+    <string name="om_sort_scope_subfolders">Thư mục này và các thư mục con</string>
 </resources>
