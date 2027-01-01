@@ -65,6 +65,7 @@ import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredExcepti
 import me.zhanghai.android.files.provider.archive.archiveFile
 import me.zhanghai.android.files.provider.archive.archiver.ArchiveWriter
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
+import me.zhanghai.android.files.provider.archive.isAboutPassword
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.common.ByteString
 import me.zhanghai.android.files.provider.common.ByteStringBuilder
@@ -1139,11 +1140,18 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
     val target = targetDirectory.resolveForeign(getTargetFileName(source)).toFile()
     if (target.exists()) return false
     val passwords = source.archivePasswords
+    /** Once, and not for each file. */
+    fun retryWithPassword(error: String?): Boolean {
+        if (!showUserAction(ArchivePasswordRequiredException(source, error))) throw InterruptedIOException()
+        return extractInOnePass(source, targetDirectory)
+    }
     val entries = try {
         ArchiveReader.listEntries(archiveFile, passwords)
     } catch (e: ArchiveException) {
+        if (e.isAboutPassword) return retryWithPassword(e.message)
         return false
     }
+    if (passwords.isEmpty() && entries.any { it.isEncrypted }) return retryWithPassword(null)
     if (entries.any { !it.isDirectory && it.type != PosixFileType.REGULAR_FILE }) return false
     val totalFiles = entries.count { !it.isDirectory }.toLong()
     val totalBytes = entries.sumOf { it.size }
@@ -1172,6 +1180,7 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
         postCopyMoveNotification(transferInfo, source, CopyMoveType.EXTRACT)
     }
     var isComplete = false
+    var passwordError: ArchiveException? = null
     try {
         val buffer = ByteArray(256 * 1024)
         val directoryTimes = mutableListOf<Pair<File, Long>>()
@@ -1207,10 +1216,12 @@ private fun FileJob.extractInOnePass(source: Path, targetDirectory: Path): Boole
     } catch (e: InterruptedIOException) {
         throw e
     } catch (e: IOException) {
-        if (BuildConfig.DEBUG) Log.d("OMExtract", "classic because one pass failed ($e): $source")
+        if (e is ArchiveException && e.isAboutPassword) passwordError = e
+        if (BuildConfig.DEBUG) Log.d("OMExtract", "one pass failed ($e): $source")
     } finally {
         if (!isComplete) target.deleteRecursively()
     }
+    passwordError?.let { return retryWithPassword(it.message) }
     if (isComplete && BuildConfig.DEBUG) {
         Log.d("OMExtract", "engine=onepass files=$files bytes=$bytes ms=${SystemClock.elapsedRealtime() - startedMs}")
     }
