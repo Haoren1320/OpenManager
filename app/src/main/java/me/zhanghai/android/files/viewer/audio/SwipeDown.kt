@@ -10,7 +10,6 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.util.Log
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
@@ -34,7 +33,8 @@ internal class SwipeDown(
 ) {
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
     private val minVelocity = MIN_VELOCITY_DP * activity.resources.displayMetrics.density
-    private var velocity: VelocityTracker? = null
+    /** When and where the finger was, for its speed at the end. */
+    private val points = ArrayDeque<Pair<Long, Float>>()
     private var isWaiting = false
     private var isMoving = false
     private var isIgnored = false
@@ -52,8 +52,7 @@ internal class SwipeDown(
                 isWaiting = canStart(event.x, event.y)
                 downX = event.x
                 downY = event.y
-                velocity?.recycle()
-                velocity = if (isWaiting) VelocityTracker.obtain() else null
+                points.clear()
             }
             // Two fingers are for something else.
             MotionEvent.ACTION_POINTER_DOWN -> if (isMoving) settle() else isWaiting = false
@@ -73,13 +72,13 @@ internal class SwipeDown(
         }
         if (isIgnored) return true
         if (!isWaiting) return false
-        velocity?.addMovement(event)
+        points.addLast(event.eventTime to event.y)
+        while (points.size > 2 && event.eventTime - points[1].first >= SPEED_MS) points.removeFirst()
         if (!isMoving) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> view.translationY = (event.y - downY).coerceAtLeast(0f)
             MotionEvent.ACTION_UP -> {
-                velocity?.computeCurrentVelocity(1000)
-                val speed = velocity?.yVelocity ?: 0f
+                val speed = speed()
                 val isFar = view.translationY > view.height * MIN_SHARE
                 if (BuildConfig.DEBUG) {
                     Log.d("OMSwipe", "speed=$speed min=$minVelocity y=${view.translationY} of ${view.height} ms=${event.eventTime - event.downTime}")
@@ -90,6 +89,16 @@ internal class SwipeDown(
             MotionEvent.ACTION_CANCEL -> settle()
         }
         return true
+    }
+
+    /**
+     * In pixels per second, over the last [SPEED_MS]. VelocityTracker gave anything from half to
+     * hundreds of times the speed of the finger when two points came almost at once.
+     */
+    private fun speed(): Float {
+        val (firstTime, firstY) = points.first()
+        val (lastTime, lastY) = points.last()
+        return (lastY - firstY) * 1000 / (lastTime - firstTime).coerceAtLeast(1)
     }
 
     private fun start(event: MotionEvent, pass: (MotionEvent) -> Unit) {
@@ -133,5 +142,6 @@ internal class SwipeDown(
         /** That of the drawer of Android. */
         private const val MIN_VELOCITY_DP = 400
         private const val DURATION_MS = 200L
+        private const val SPEED_MS = 100L
     }
 }
