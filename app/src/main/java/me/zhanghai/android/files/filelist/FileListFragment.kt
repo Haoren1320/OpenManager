@@ -95,6 +95,7 @@ import me.zhanghai.android.files.file.isPdf
 import me.zhanghai.android.files.file.isDocx
 import me.zhanghai.android.files.provider.archive.ArchivePasswordRequiredException
 import me.zhanghai.android.files.provider.common.newInputStream
+import me.zhanghai.android.files.provider.common.isEncrypted
 import me.zhanghai.android.files.provider.common.isWritable
 import me.zhanghai.android.files.provider.linux.LinuxPath
 import me.zhanghai.android.files.viewer.audio.AudioPlayerActivity
@@ -119,6 +120,7 @@ import me.zhanghai.android.files.navigation.BookmarkDirectory
 import me.zhanghai.android.files.navigation.NavigationFragment
 import me.zhanghai.android.files.navigation.NavigationRootMapLiveData
 import me.zhanghai.android.files.provider.archive.archiveFile
+import me.zhanghai.android.files.provider.archive.archivePasswords
 import me.zhanghai.android.files.provider.archive.createArchiveRootPath
 import me.zhanghai.android.files.provider.archive.isArchivePath
 import me.zhanghai.android.files.provider.archive.existingFolderAboveArchive
@@ -294,11 +296,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private var pendingSafIsObb = false
     private var lastPromptedSafPath: Path? = null
+
+    /** The one whose password was asked for on its own; none once a folder opens. */
+    private var lastAskedArchive: Path? = null
     private var pendingHighlightPath: String? = null
     private var pendingHighlightKeepScroll = false
     private val highlightHandler = Handler(Looper.getMainLooper())
     private var clearHighlightRunnable: Runnable? = null
     private var listPrepareJob: kotlinx.coroutines.Job? = null
+    /** The archive whose files were last read with these passwords: not tried again for each file. */
+    private var unlockedArchive: Pair<Path, List<String>>? = null
     private var fileHeadJob: kotlinx.coroutines.Job? = null
     private var goneArchiveJob: kotlinx.coroutines.Job? = null
     private var listPrepareGeneration: Long = 0L
@@ -1482,6 +1489,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun onFileListChanged(stateful: Stateful<List<FileItem>>) {
         if (stateful is Failure && leaveGoneArchive(currentPath)) return
+        if (stateful is Success) lastAskedArchive = null
         val files = stateful.value
         val isSearching = viewModel.searchState.isSearching
         val isLoading = stateful is Loading
@@ -1725,6 +1733,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                         binding.btnErrorAction.setText(R.string.om_enc_password_hint)
                         binding.btnErrorAction.setIconResource(R.drawable.lock_icon_white_24dp)
                         binding.btnErrorAction.setOnClickListener { askArchivePassword(throwable) }
+                        // Once: who cancels still has the button. Not for the other panel too.
+                        val archive = currentPath.archiveFile
+                        if (lastAskedArchive != archive && (activity as? FileListActivity)?.activeFragment == this) {
+                            lastAskedArchive = archive
+                            askArchivePassword(throwable)
+                        }
                     }
                     isAccessDenied -> {
                         binding.ivErrorIcon.setImageResource(R.drawable.shield_icon_white_24dp)
@@ -1882,12 +1896,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
 
     private fun askArchivePassword(exception: ArchivePasswordRequiredException) {
         viewLifecycleOwner.lifecycleScope.launch {
-            val entered = suspendCoroutine<Boolean> { continuation ->
-                startActivity(exception.getUserAction(continuation, requireContext()).intent)
+            if (enterArchivePassword(exception)) {
+                // Asked again if it was not the right one.
+                lastAskedArchive = null
+                viewModel.reload()
             }
-            if (entered) viewModel.reload()
         }
     }
+
+    private suspend fun enterArchivePassword(exception: ArchivePasswordRequiredException): Boolean =
+        suspendCoroutine { continuation ->
+            startActivity(exception.getUserAction(continuation, requireContext()).intent)
+        }
 
     private fun applyPendingHighlightIfReady(): Boolean {
         val target = pendingHighlightPath ?: return false
@@ -2239,9 +2259,18 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             orientation = android.widget.LinearLayout.HORIZONTAL
             views.forEach { addView(it) }
         }
-        val pathSpecific = android.widget.CheckBox(context).apply {
-            setText(R.string.file_list_action_view_sort_path_specific)
-            isChecked = viewModel.isViewSortPathSpecific
+        val scope = viewModel.sortScope
+        val scopeGroup = android.widget.RadioGroup(context)
+        listOf(
+            SortScope.FOLDER to R.string.om_view_scope_folder,
+            SortScope.SUBFOLDERS to R.string.om_sort_scope_subfolders,
+            SortScope.ALL to R.string.om_view_scope_all
+        ).forEach { (value, label) ->
+            scopeGroup.addView(android.widget.RadioButton(context).apply {
+                id = SORT_SCOPE_ID_BASE + value.ordinal
+                setText(label)
+                isChecked = scope == value
+            })
         }
         val descending = android.widget.CheckBox(context).apply {
             setText(R.string.om_sort_invert_order)
@@ -2263,10 +2292,16 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             addView(row(radios[0], radios[1]))
             addView(row(radios[2], radios[3]))
             addView(android.widget.Space(context), ViewGroup.LayoutParams(1, (8 * density).toInt()))
-            addView(pathSpecific)
             addView(descending)
             addView(directoriesFirst)
             addView(symbolsAndLatinFirst)
+            addView(android.widget.TextView(context).apply {
+                setText(R.string.om_view_scope_title)
+                textSize = 13f
+                alpha = 0.7f
+                setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt())
+            })
+            addView(scopeGroup)
         }
         val host = activity as? FileListActivity
         val title = when {
@@ -2278,17 +2313,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
             .setTitle(title)
             .setView(android.widget.ScrollView(context).apply { addView(content) })
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                // "Only for this folder" first: the order then goes where it says.
-                if (viewModel.isViewSortPathSpecific != pathSpecific.isChecked) {
-                    viewModel.isViewSortPathSpecific = pathSpecific.isChecked
-                }
-                val by = criteria.indices.firstOrNull { radios[it].isChecked }?.let { criteria[it].first }
-                if (by != null && by != viewModel.sortOptions.by) viewModel.setSortBy(by)
-                val order = if (descending.isChecked) Order.DESCENDING else Order.ASCENDING
-                if (order != viewModel.sortOptions.order) viewModel.setSortOrder(order)
-                if (directoriesFirst.isChecked != viewModel.sortOptions.isDirectoriesFirst) {
-                    viewModel.setSortDirectoriesFirst(directoriesFirst.isChecked)
-                }
+                val options = FileSortOptions(
+                    criteria.indices.firstOrNull { radios[it].isChecked }?.let { criteria[it].first } ?: sort.by,
+                    if (descending.isChecked) Order.DESCENDING else Order.ASCENDING, directoriesFirst.isChecked
+                )
+                val newScope = SortScope.values().getOrNull(scopeGroup.checkedRadioButtonId - SORT_SCOPE_ID_BASE) ?: scope
+                if (options != sort || newScope != scope) viewModel.setSort(options, newScope)
                 if (symbolsAndLatinFirst.isChecked != Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.valueCompat) {
                     Settings.FILE_LIST_SORT_SYMBOLS_LATIN_FIRST.putValue(symbolsAndLatinFirst.isChecked)
                 }
@@ -3378,7 +3408,50 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         confirmPanelFocus()
         // The archive was deleted or moved meanwhile (from the other panel): say so and leave it,
         // instead of a misleading error from the viewer.
-        if (!leaveGoneArchive(file.path) { openExistingFile(file) }) openExistingFile(file)
+        if (!leaveGoneArchive(file.path) { openReadableFile(file) }) openReadableFile(file)
+    }
+
+    /**
+     * Asks for the password of an encrypted file before opening it: most viewers could only say
+     * that it is missing, and what it is can't be told from its first bytes either.
+     */
+    private fun openReadableFile(file: FileItem) {
+        val path = file.path
+        if (!path.isArchivePath || file.attributes.isDirectory || !file.attributes.isEncrypted() ||
+            viewModel.pickOptions != null || path.archiveFile to path.archivePasswords == unlockedArchive
+        ) {
+            openExistingFile(file)
+            return
+        }
+        fileHeadJob?.cancel()
+        val owner = viewLifecycleOwner
+        fileHeadJob = owner.lifecycleScope.launch {
+            while (true) {
+                val passwords = path.archivePasswords
+                val exception = if (passwords.isEmpty()) {
+                    ArchivePasswordRequiredException(path, null)
+                } else {
+                    runInterruptible(Dispatchers.IO) {
+                        try {
+                            path.newInputStream().use { it.read() }
+                            null
+                        } catch (e: ArchivePasswordRequiredException) {
+                            e
+                        } catch (e: java.io.IOException) {
+                            // The viewer tells what is wrong with it.
+                            null
+                        }
+                    }
+                }
+                if (exception == null) {
+                    unlockedArchive = path.archiveFile to passwords
+                    break
+                }
+                if (!enterArchivePassword(exception)) return@launch
+            }
+            // A dialog cannot be shown once the state is saved.
+            owner.withStarted { openExistingFile(file) }
+        }
     }
 
     private fun openExistingFile(file: FileItem) {
@@ -3486,6 +3559,12 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 SigningKeys.findKeyFor(java.io.File(pathString)) != null))
         ) {
             SigningKeys.showImportDialog(requireActivity(), java.io.File(pathString))
+            return
+        }
+        if (!file.attributes.isDirectory && !file.path.isArchivePath && file.path.isLinuxPath && KeystoreFile.isKeystore(fileName) &&
+            java.io.File(pathString).canRead()
+        ) {
+            SigningKeyDialogs.importKeystore(requireActivity(), java.io.File(pathString))
             return
         }
         if (file.attributes.isDirectory) {
@@ -5095,6 +5174,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         private const val VIEW_TYPE_ID_BASE = 1000
         private const val SORT_BY_ID_BASE = 1200
         private const val SORT_SYMBOLS_LATIN_FIRST_ID = 1210
+        private const val SORT_SCOPE_ID_BASE = 1220
         private const val VIEW_SCOPE_FOLDER_ID = 1100
         private const val VIEW_SCOPE_ALL_ID = 1101
         private const val ACTION_VIEW_DOWNLOADS =

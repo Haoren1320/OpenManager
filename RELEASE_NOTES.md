@@ -1,3 +1,49 @@
+# OpenManager v3.8.44: copias de apps que abren bien y tu propia firma
+
+### 👥 Clonar APK (#63)
+- **Se cierran menos apps clonadas.** El nombre nuevo se pone también en el código y en los recursos, no solo en el manifiesto. De 15 apps reales probadas, tres se cerraban al abrir la copia (DuckDuckGo, Nextcloud y Organic Maps) y ahora abren las 15.
+- Es una casilla del diálogo de clonar y viene marcada. Si alguna parte del código no se puede adaptar, se avisa. Las apps que comprueban su propia firma pueden seguir sin funcionar.
+
+### 🔑 Firma de los APK (#67)
+- **Importa tu clave una sola vez**: toca un `.jks`, `.keystore`, `.bks`, `.p12` o `.pfx`, escribe la contraseña y se usará al clonar, editar y firmar. Las contraseñas no se guardan.
+- **La firma que se va a usar se ve al clonar y editar**, y se cambia tocándola. También en Ajustes › «Firma de los APK», donde puedes importar, elegir y quitar claves.
+- **La firma automática ya es siempre la misma.** Antes cambiaba al reiniciar OpenManager y una copia nueva no podía actualizar la anterior. Las copias hechas con versiones anteriores hay que desinstalarlas una vez.
+
+# OpenManager v3.8.43: LocalSend y dos barras de progreso al copiar
+
+### 📡 LocalSend
+- **Plugin nuevo en la tienda: envía y recibe archivos, carpetas y textos en tu red local**, con [LocalSend](https://localsend.org) en el otro equipo: Android, iPhone, Windows, macOS o Linux. Se instala desde Plugins y Temas › Tienda y necesita Android 7 o posterior.
+- **Mantén pulsado lo que quieras enviar y elige «Enviar con LocalSend»**: sirve con varios archivos y carpetas, con lo que hay dentro de un ZIP y con lo que está en un servidor. El envío sigue aunque salgas de la pantalla.
+- **Recibir viene apagado.** Cuando lo activas, se te pregunta en cada envío antes de guardar nada, también desde la notificación; puedes poner un PIN. Mientras espera apenas gasta batería.
+- Va cifrado y directo de un equipo al otro, sin Internet, cuentas ni servidores. Es compatible con el protocolo de LocalSend, pero no está hecho por LocalSend.
+
+### 🔤 Ordenar (#66)
+- **«Aplicar a» con tres opciones** en «Ordenar y vista»: solo esta carpeta, **esta carpeta y sus subcarpetas**, o todas. Si una subcarpeta tiene su propio orden, se respeta.
+
+### 📂 Copiar y mover
+- **Dos barras al copiar carpetas:** la del archivo que se está copiando, con su nombre, y la del total. También al mover de un almacenamiento a otro.
+- **El aviso al mover carpetas dice lo que se ha movido.** Antes, cuando se movían al instante, decía «0 archivos (0 B)».
+
+# OpenManager v3.8.42: 7z con los nombres cifrados, fotos parecidas y propiedades de varias carpetas
+
+### 🔐 7z con contraseña (#62)
+- **Los 7z con los nombres de archivo cifrados ya se abren:** la app pide la contraseña y muestra su contenido. Antes salía «Seek error».
+- **Los archivos de cualquier 7z cifrado se pueden abrir y ver** sin extraerlo todo, y al extraerlo se pide la contraseña una sola vez.
+- Si la contraseña no es la correcta, el diálogo lo dice y deja probar otra, también con los ZIP.
+
+### 🖼️ Archivos duplicados (#60)
+- **Vista previa:** cada copia lleva su miniatura. Al tocarla se abre a pantalla completa y se pasa de una copia a otra para compararlas.
+- **Modo nuevo «Fotos y vídeos parecidos»:** encuentra la misma imagen con otro tamaño, calidad o formato, y también vídeos. Muestra la resolución y el peso de cada uno. No marca nada por su cuenta: tú eliges qué eliminar.
+
+### 📁 Propiedades (#56)
+- **Propiedades de varios archivos y carpetas a la vez:** cuántos son, cuánto ocupan en total y cuánto ocupa cada uno.
+
+### 🧰 Herramientas
+- **Mantén pulsada una herramienta para quitarla de la lista** del menú «Herramientas» de los archivos, también las que salen en gris. Manteniendo pulsado el título «Herramientas» vuelven todas, con confirmación.
+
+### 🌐 SMB (#45)
+- **Descargas más rápidas desde servidores que trabajan con bloques de 64 KB:** en la prueba con 20 ms de latencia pasan de 11 a 37 MB/s. Con los servidores que aceptan bloques de 1 MB la velocidad es la misma que antes.
+
 # OpenManager v3.8.41: OM Music, un reproductor de YouTube Music, y color de fondo
 
 ### 🎵 OM Music (#55)
