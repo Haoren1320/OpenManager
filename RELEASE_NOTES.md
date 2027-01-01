@@ -1044,7 +1044,7 @@ Todos funcionan **en el teléfono, sin root y sin Termux**. Mantén pulsado un a
 - **KernelSU y root:** lectura segura mediante `exec()` con tiempo límite y respaldo por `dumpsys activity processes`, mostrando todos los procesos activos en dispositivos KernelSU.
 - **Cerrar apps y selección múltiple:** botón visible de limpieza en la barra superior de *Apps en ejecución* y nueva casilla de selección múltiple en el *Visor de fotos* para compartir, borrar o devolver la selección a la lista.
 
-# OpenManager v3.6.2: Modo traducción ARSC tipo MT con diccionarios, visor clásico `.doc`/`.rtf`, respaldo real de ajustes, iconos Duotone/Simple renovados y donaciones Crypto
+# OpenManager v3.6.2: Modo traducción ARSC tipo MT con diccionarios, visor clásico `.doc`/`.rtf`, respaldo real de ajustes, iconos Duotone/Simple renovados
 
 ### 🌐 Modo traducción ARSC tipo MT y diccionarios
 - **Traductor ARSC completo por idiomas:** al abrir `resources.arsc` (o desde *Funciones → Modo traducción ARSC* en un APK) puedes comparar el idioma de referencia (`Ref`) frente al de destino, buscar y filtrar cadenas (*Todas*, *Sin traducir*, *Editadas* u ocultar cadenas técnicas), crear configuraciones de idioma nuevas (`zh-rCN`, `es`, `ru`, etc.) y avanzar cadena a cadena con *OK, SIGUIENTE*.
@@ -1063,9 +1063,8 @@ Todos funcionan **en el teléfono, sin root y sin Termux**. Mantén pulsado un a
 - **Cambio de tema fluido e icono de luna:** icono de luna unificado entre Ajustes y la barra lateral, aplicando el cambio Claro/Oscuro al terminar de cerrar el panel lateral para eliminar microcongelaciones y tirones.
 - **Terminal y Editor de texto:** el botón de apagar en Terminal cierra directamente la sesión sin enviar `Ctrl+C`; el editor suma fuente estilo **MT (`RobotoMT`)** y devuelve la barra de **Reemplazar** visible de acceso rápido.
 
-### ⚙️ Apps en ejecución y Donaciones
+### ⚙️ Apps en ejecución
 - **Apps en ejecución:** recarga inmediata al volver tras otorgar *Acceso de uso*.
-- **Donaciones en Información:** el botón de **Binance** abre directamente la app nativa de Binance antes de recurrir al navegador, y se añade el botón redondo **Crypto** con **USDT (BEP20)**, **BTC** y **GRAM (TON)** con sus iconos oficiales y copia en un toque.
 
 # OpenManager v3.6.1: buscador persistente sin slop, copias SFTP con MB/s, miniaturas rápidas en Bóveda, visor PE (.exe), barra de estado clara y desinstalar-para-bajar versión
 
@@ -1147,7 +1146,7 @@ Todos funcionan **en el teléfono, sin root y sin Termux**. Mantén pulsado un a
 - El APK ya no incluye el bloque cifrado de metadatos de dependencias de Google. Se quitó un binario precompilado sin uso.
 - Insignia de **Obtainium** en el README. En `docs/fdroid` están el borrador de solicitud para IzzyOnDroid, la receta para fdroiddata y la lista de bloqueos pendientes.
 
-# OpenManager v3.5.7: copias de seguridad root completas, crear dentro de ZIP/APK, editor a prueba de archivos raros, listas más fluidas y donaciones
+# OpenManager v3.5.7: copias de seguridad root completas, crear dentro de ZIP/APK, editor a prueba de archivos raros, listas más fluidas
 
 ### 💾 Copia de seguridad y restauración con root
 - **La app se detiene** (`am force-stop`) antes de respaldar y antes de restaurar: la base de datos SQLite (con su `-wal`) se copia completa y coherente.
@@ -1172,9 +1171,6 @@ Todos funcionan **en el teléfono, sin root y sin Termux**. Mantén pulsado un a
 
 ### 🧩 Edición rápida de APK
 - **Arreglado: «Attributes end offset out of bounds: 66, max: 64»** al firmar un APK editado con Edición rápida. Ahora se corrigen el tamaño y los desplazamientos de atributos de los elementos del manifiesto binario. Si el firmador no puede leer el `minSdkVersion`, se firma con el valor conocido o con 21.
-
-### ❤️ Donaciones
-- Nueva sección **Donaciones** en *Acerca de*, con botones de **Binance Pay** y **PayPal**, como en yNotes. Funciona con todos los temas, incluido RAM Ultra.
 
 # OpenManager v3.5.6: DFRoot y Dead Man más estrictos, avisos que explican el bloqueo y pestañas que no dejan procesos vivos
 
