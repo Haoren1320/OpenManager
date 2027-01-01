@@ -1,3 +1,28 @@
+# OpenManager v3.8.46: RAR con contraseña, OM Music con gestos e instalación a tu medida
+
+### 🔐 RAR con contraseña
+- **Los RAR con contraseña ya se abren y se extraen**, de RAR 5 y de RAR 4, también en varias partes y con los nombres de los archivos cifrados. Al extraer, la contraseña se pide una sola vez.
+- Si la contraseña no es la correcta, lo dice y deja probar otra.
+- Los RAR 4 de tipo «sólido» con contraseña muestran sus archivos, pero no se pueden extraer. Crear `.rar` no es posible por su licencia: para comprimir con contraseña están 7z y ZIP.
+
+### 🎵 OM Music 1.1.0
+- **Baja el dedo sobre la carátula para volver a tus canciones**, y la música sigue sonando.
+- **Flecha «<» en el inicio** para salir de OM Music y usar el resto de la app sin parar la música.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 📦 Instalar APK (#73)
+- **Shizuku y root solo se usan si están activados en Ajustes.** Antes se usaban aunque los apagaras. Al actualizar quedan encendidos los que ya usabas: si no los quieres, apágalos una vez en Ajustes.
+- **Se instala solo para tu usuario**, no también en el perfil de trabajo, el segundo espacio o las apps duplicadas.
+- Con la doble confirmación activada, pregunta también al instalar con Shizuku, root o Dhizuku.
+
+### 💻 Scripts como root
+- **Los `.sh` se ejecutan como root con el Bash de la extensión de Linux.** Antes terminaban con «bash: inaccessible or not found» y el código 127.
+
+### 📁 Más cosas
+- **Análisis de disco:** con root o Shizuku también cuenta `Android/data` y `Android/obb` (#77).
+- **Barra lateral y barra superior:** en Ajustes puedes ocultar las carpetas recientes y el botón Atrás de arriba (#81).
+- **«Abrir como»:** los botones de abajo ya no se cortan en pantallas pequeñas.
+
 # OpenManager v3.8.45: iconos sin fondo en toda la app, LocalSend más cómodo y tu propia firma
 
 ### 📡 LocalSend 1.1.0
