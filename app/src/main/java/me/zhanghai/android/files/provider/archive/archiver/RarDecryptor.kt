@@ -29,6 +29,9 @@ internal object RarDecryptor {
     /** The password is needed, or it is not that one. */
     class PasswordException(val isWrong: Boolean) : IOException(if (isWrong) "Wrong password" else "Password required")
 
+    /** What was decrypted is not what was stored. */
+    class ChecksumException : IOException("RAR: wrong checksum")
+
     /** What the archive is read from, at any place of it. */
     interface Input {
         val size: Long
@@ -93,7 +96,7 @@ internal object RarDecryptor {
             } else if (count == -1) {
                 val value = crc.value.toInt()
                 val key = file.hashKey
-                if ((if (key == null) value else macOfCrc(value, key)) != file.crc) throw IOException("RAR: wrong checksum")
+                if ((if (key == null) value else macOfCrc(value, key)) != file.crc) throw ChecksumException()
             }
             return count
         }
@@ -480,7 +483,11 @@ internal object RarDecryptor {
             if (hasMain) return
             hasMain = true
             // Of all it says, only that it is solid: it has no volumes now.
-            segments += Bytes(block(byteArrayOf(1, 0, (header.vint().toInt() and 4).toByte())))
+            val flags = header.vint().toInt() and 4
+            val main = block(byteArrayOf(1, 0, flags.toByte()))
+            // To list it, not even that: libarchive would unpack every file to get to the next one.
+            val mainToList = block(byteArrayOf(1, 0, 0))
+            segments += Bytes(main.size) { if (it.isForData) main else mainToList }
         }
 
         /** [header] is the last one of the file, with its checksum; the first has how it is encrypted. */
@@ -488,6 +495,8 @@ internal object RarDecryptor {
             val crypt = Extras(file.header, file.extraSize).crypt
             if (crypt != null) isEncrypted = true
             val extras = Extras(header, extraSize)
+            // That of a part that is not the last is of the part itself, and as it is.
+            val hasTweakedCrc = extras.crypt?.run { vint(); vint() }?.let { it.toInt() and 2 != 0 } ?: false
             val body = Fields(header.bytes, header.at, header.end - extraSize)
             var fileFlags = body.vint().toInt()
             val unpackedSize = body.vint()
@@ -504,7 +513,7 @@ internal object RarDecryptor {
             if (crypt != null) {
                 if (crypt.vint() != 0L) damaged()
                 val flags = crypt.vint().toInt()
-                isTweaked = flags and 2 != 0
+                isTweaked = hasTweakedCrc
                 val shift = crypt.byte()
                 val salt = crypt.take(16)
                 iv = crypt.take(16)
@@ -578,7 +587,7 @@ internal object RarDecryptor {
 
         /**
          * Compressed data that is padded. The header says how long it is without what fills its last
-         * block, and there begins another block, that nobody has to understand, up to the next one.
+         * block, and there begin other blocks, that nobody has to understand, up to the next file.
          */
         private class PaddedData(private val data: Data) : Segment(data.size + FILLER) {
             override fun read(view: View, position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
@@ -586,10 +595,7 @@ internal object RarDecryptor {
                 if (position < dataSize) {
                     return data.read(view, position, buffer, offset, minOf(length.toLong(), dataSize - position).toInt())
                 }
-                val body = ByteArray((size - dataSize).toInt() - 5)
-                body[0] = 0x7F
-                body[1] = 4
-                val bytes = block(body)
+                val bytes = filling((size - dataSize).toInt())
                 val from = (position - dataSize).toInt()
                 val count = minOf(length, bytes.size - from)
                 bytes.copyInto(buffer, offset, from, from + count)
@@ -606,6 +612,23 @@ internal object RarDecryptor {
                 val bytes = ByteArray(4) + size + body
                 putLittle(bytes, 0, crc32(bytes, 4, bytes.size).toLong(), 4)
                 return bytes
+            }
+
+            /**
+             * [size] bytes of unknown blocks to skip. Each has only its type and its flags, and it is
+             * the type that takes more or less: libarchive does not skip anything else there is in
+             * them, and would read it as the next header.
+             */
+            fun filling(size: Int): ByteArray {
+                val count = (size + 13) / 14
+                val out = ByteArrayOutputStream(size)
+                for (i in 0 until count) {
+                    val typeSize = size * (i + 1) / count - size * i / count - 6
+                    val type = ByteArray(typeSize) { if (it < typeSize - 1) 0x80.toByte() else 0 }
+                    type[0] = (type[0].toInt() or 0x7F).toByte()
+                    out.write(block(type + 4))
+                }
+                return out.toByteArray()
             }
 
             fun vint(value: Long): ByteArray {
@@ -779,10 +802,14 @@ internal object RarDecryptor {
         private fun main(flags: Int) {
             if (hasMain) return
             hasMain = true
-            val header = ByteArray(13)
-            header[2] = 0x73
-            header[3] = (flags and 8).toByte()
-            segments += Bytes(finish(header))
+            fun header(flags: Int) = finish(ByteArray(13).apply {
+                this[2] = 0x73
+                this[3] = flags.toByte()
+            })
+            val main = header(flags and 8)
+            // libarchive does not unpack the solid ones, but it can list them.
+            val mainToList = header(0)
+            segments += Bytes(main.size) { if (it.isForData) main else mainToList }
         }
 
         /** Sets the size and the checksum of [header]. */
@@ -820,7 +847,7 @@ internal object RarDecryptor {
             putLittle(header, 7, size, 4)
             segments += Bytes(finish(header))
             segments += Data(size, file.parts, keys?.key, keys?.iv)
-            files += if (keys == null) null else DecryptedFile(null, null, true)
+            files += if (keys == null) null else DecryptedFile(i32(last, 16), null, true)
         }
 
         private fun saltOf(header: ByteArray): ByteArray {

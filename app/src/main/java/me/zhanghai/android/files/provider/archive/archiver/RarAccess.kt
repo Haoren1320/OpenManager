@@ -26,7 +26,7 @@ class RarAccess private constructor(private val plan: RarDecryptor.Plan?, privat
     internal fun open(data: InputStream, index: Int, isLocked: Boolean): InputStream {
         if (isLocked) return LockedInputStream(hasPassword)
         val file = fileAt(index) ?: return data
-        return file.checked(if (file.isPasswordUnsure) UnsureInputStream(data) else data)
+        return file.checked(data).let { if (file.isPasswordUnsure) UnsureInputStream(it) else it }
     }
 
     private class LockedInputStream(private val hasPassword: Boolean) : InputStream() {
@@ -48,6 +48,8 @@ class RarAccess private constructor(private val plan: RarDecryptor.Plan?, privat
                 block()
             } catch (e: ArchiveException) {
                 if (e.code == OsConstants.EINTR) throw e
+                throw passwordException(true).apply { initCause(e) }
+            } catch (e: RarDecryptor.ChecksumException) {
                 throw passwordException(true).apply { initCause(e) }
             }
     }
