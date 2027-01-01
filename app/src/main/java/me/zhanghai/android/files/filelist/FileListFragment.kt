@@ -3246,6 +3246,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         if (!pasteState.copy && validFiles.firstOrNull()?.path?.parent != targetDirectory &&
             moveWithArchiveIfPossible(validFiles.map { it.path }, targetDirectory)) {
+            tellIfHidden(validFiles.map { it.name })
             viewModel.clearPasteState()
             return
         }
@@ -3290,7 +3291,26 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
                 makePathListForJob(fileItemSetOf(validFiles)), targetDirectory, requireContext()
             )
         }
+        tellIfHidden(validFiles.map { it.name })
         viewModel.clearPasteState()
+    }
+
+    /**
+     * Files whose names start with a dot are not seen where they are left, unless hidden files are
+     * shown: it looked as if a .env taken out of an archive had been lost.
+     */
+    private fun tellIfHidden(names: List<String>) {
+        val count = names.count { it.startsWith(".") }
+        if (count == 0 || Settings.FILE_LIST_SHOW_HIDDEN_FILES.valueCompat) return
+        val snackbar = com.google.android.material.snackbar.Snackbar.make(
+            requireActivity().findViewById(android.R.id.content),
+            resources.getQuantityString(R.plurals.om_hidden_only_hint, count, count), 8000
+        )
+        snackbar.view.setOnClickListener {
+            Settings.FILE_LIST_SHOW_HIDDEN_FILES.putValue(true)
+            snackbar.dismiss()
+        }
+        snackbar.show()
     }
 
     private fun makePathListForJob(files: FileItemSet): List<Path> =
@@ -4326,6 +4346,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val path = currentPath.resolve(name)
         FileJobService.create(path, false, requireContext())
+        tellIfHidden(listOf(name))
     }
 
     fun showCreateDirectoryDialog() {
@@ -4344,6 +4365,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
         val path = currentPath.resolve(name)
         FileJobService.create(path, true, requireContext())
+        tellIfHidden(listOf(name))
     }
 
     fun showKeystoreGeneratorDialog(fileName: String? = null, format: String? = null) {
@@ -4423,6 +4445,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
         FileJobService.copy(makePathListForJob(fileItemSetOf(validFiles)), targetDirectory, requireContext())
+        tellIfHidden(validFiles.map { it.name })
         viewModel.selectFiles(files, false)
     }
 
@@ -4722,6 +4745,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
         if (moveWithArchiveIfPossible(validFiles.map { it.path }, targetDirectory)) {
+            tellIfHidden(validFiles.map { it.name })
             viewModel.selectFiles(files, false)
             return
         }
@@ -4744,6 +4768,7 @@ class FileListFragment : Fragment(), BreadcrumbLayout.Listener, FileListAdapter.
         }
 
         FileJobService.move(makePathListForJob(fileItemSetOf(validFiles)), targetDirectory, requireContext())
+        tellIfHidden(validFiles.map { it.name })
         viewModel.selectFiles(files, false)
     }
 

@@ -21,6 +21,7 @@
 ### 📁 Más cosas
 - **Análisis de disco:** con root o Shizuku también cuenta `Android/data` y `Android/obb` (#77).
 - **Barra lateral y barra superior:** en Ajustes puedes ocultar las carpetas recientes y el botón Atrás de arriba (#81).
+- **Archivos ocultos:** al copiar, mover o crear algo que empieza por punto, como `.env`, un aviso dice que está oculto; tócalo para mostrarlo.
 - **«Abrir como»:** los botones de abajo ya no se cortan en pantallas pequeñas.
 
 # OpenManager v3.8.45: iconos sin fondo en toda la app, LocalSend más cómodo y tu propia firma
