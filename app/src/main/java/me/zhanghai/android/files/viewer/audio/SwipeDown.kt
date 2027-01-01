@@ -20,7 +20,8 @@ import kotlin.math.abs
 /**
  * Lowers [view], the whole screen, with the finger, and calls [onClosed] when it was let go far
  * enough or fast enough; if not, it goes back up. [canStart] says if it can begin at that point of
- * the window, and [background] is the color under the view. A swipe to the side or up, and a tap, are left to what is under the finger.
+ * the window, and [background] is the color under the view. A swipe to the side and a tap are left
+ * to what is under the finger, and a swipe up does nothing: on the cover it would end as a tap.
  */
 internal class SwipeDown(
     private val activity: AppCompatActivity,
@@ -34,6 +35,7 @@ internal class SwipeDown(
     private var velocity: VelocityTracker? = null
     private var isWaiting = false
     private var isMoving = false
+    private var isIgnored = false
     private var isClosing = false
     private var downX = 0f
     private var downY = 0f
@@ -44,6 +46,7 @@ internal class SwipeDown(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isMoving = false
+                isIgnored = false
                 isWaiting = canStart(event.x, event.y)
                 downX = event.x
                 downY = event.y
@@ -57,11 +60,16 @@ internal class SwipeDown(
                 val y = event.y - downY
                 if (y > slop && y > x * 1.5f) {
                     start(event, pass)
+                } else if (-y > slop && -y > x * 1.5f) {
+                    isWaiting = false
+                    isIgnored = true
+                    cancelTouch(event, pass)
                 } else if (x > slop || -y > slop) {
                     isWaiting = false
                 }
             }
         }
+        if (isIgnored) return true
         if (!isWaiting) return false
         velocity?.addMovement(event)
         if (!isMoving) return false
@@ -83,12 +91,16 @@ internal class SwipeDown(
         isMoving = true
         // From here, without a jump.
         downY = event.y
-        // What was pressed is no longer.
+        cancelTouch(event, pass)
+        view.animate().cancel()
+        showBelow(true)
+    }
+
+    /** What was pressed is no longer. */
+    private fun cancelTouch(event: MotionEvent, pass: (MotionEvent) -> Unit) {
         val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
         pass(cancel)
         cancel.recycle()
-        view.animate().cancel()
-        showBelow(true)
     }
 
     /** The screen below is seen while this one goes down. Before Android 11, only at the end. */
