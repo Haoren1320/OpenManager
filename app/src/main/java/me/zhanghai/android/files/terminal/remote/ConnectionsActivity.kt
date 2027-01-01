@@ -35,6 +35,7 @@ import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.filelist.FileListActivity
 import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.ftpserver.FtpServerActivity
+import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.webaccess.WebAccessActivity
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.storage.AddLanSmbServerActivity
@@ -416,7 +417,9 @@ class ConnectionsActivity : AppActivity() {
                 setColor(type.color and 0x00FFFFFF or 0x2E000000)
             }
             icon.setImageResource(UiIconStyles.lineIcon(type.iconRes, style) ?: type.iconRes)
-            icon.imageTintList = ColorStateList.valueOf(type.color)
+            icon.imageTintList = ColorStateList.valueOf(
+                if (isBare) OpenManagerPalette.from(icon.context).iconTint else type.color
+            )
         }
 
         /** Categorized picker: Terminal (SSH, Telnet), Files (FTP, SFTP, SMB, WebDAV), This device. */

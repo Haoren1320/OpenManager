@@ -264,7 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Biểu tượng hai tông sắc nét không nền và không khối giả 3D</string>
     <string name="settings_ui_icon_style_opt_4_desc">Biểu tượng nét gọn theo màu nhấn (Lucide, nét 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Ô màu đá phiến với hình vẽ nhiều màu, thanh dưới màu đồng</string>
-    <string name="settings_ui_icon_style_opt_6_desc">Biểu tượng nét trong toàn bộ ứng dụng, cả Cài đặt và Kết nối: chỉ có biểu tượng, không nền và không viền</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Biểu tượng nét trong toàn bộ ứng dụng, cả Cài đặt và Kết nối: chỉ có biểu tượng, không nền, không viền và không màu</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Cổ điển (mặc định)</item>
         <item>3D</item>

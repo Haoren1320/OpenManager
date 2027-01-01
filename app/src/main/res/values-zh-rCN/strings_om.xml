@@ -265,7 +265,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">精致无底纹双色立体风格图标，去除背景框与伪 3D 底板</string>
     <string name="settings_ui_icon_style_opt_4_desc">强调色的简洁线条图标（Lucide，2 dp 线宽）</string>
     <string name="settings_ui_icon_style_opt_5_desc">石板灰底座配彩色图案，底部栏为铜色</string>
-    <string name="settings_ui_icon_style_opt_6_desc">整个应用都使用线条图标，包括设置和连接：只有图标，没有背景和边框</string>
+    <string name="settings_ui_icon_style_opt_6_desc">整个应用都使用线条图标，包括设置和连接：只有单色图标，没有背景和边框</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>经典（默认）</item>
         <item>3D</item>

@@ -1093,7 +1093,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Background-free crafted duotone objects without tiles or fake-3D boxes</string>
     <string name="settings_ui_icon_style_opt_4_desc">Clean line icons in the accent color (Lucide, 2 dp strokes)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Slate tiles with colored drawings, copper in the bottom bar</string>
-    <string name="settings_ui_icon_style_opt_6_desc">The Linear icons in the whole app, Settings and connections too: only the icon, with no background or border</string>
+    <string name="settings_ui_icon_style_opt_6_desc">The Linear icons in the whole app, Settings and connections too: only the icon, with no background, border or colors</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Classic (default)</item>
         <item>3D</item>

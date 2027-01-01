@@ -264,7 +264,7 @@
     <string name="settings_ui_icon_style_opt_3_desc">Ícones duotone trabalhados sem fundo nem blocos pseudo-3D</string>
     <string name="settings_ui_icon_style_opt_4_desc">Ícones de linha limpos na cor de destaque (Lucide, traço de 2 dp)</string>
     <string name="settings_ui_icon_style_opt_5_desc">Peças de ardósia com desenhos coloridos, cobre na barra inferior</string>
-    <string name="settings_ui_icon_style_opt_6_desc">Os ícones lineares no app inteiro, também em Configurações e Conexões: só o ícone, sem fundo nem borda</string>
+    <string name="settings_ui_icon_style_opt_6_desc">Os ícones lineares no app inteiro, também em Configurações e Conexões: só o ícone, sem fundo, borda nem cores</string>
     <string-array name="settings_ui_icon_style_entries">
         <item>Clássico (padrão)</item>
         <item>3D</item>

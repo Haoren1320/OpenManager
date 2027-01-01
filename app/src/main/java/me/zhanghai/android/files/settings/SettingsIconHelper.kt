@@ -127,7 +127,7 @@ object SettingsIconHelper {
         if (UiIconStyles.hidesTiles(uiStyle)) {
             return createBareIcon(
                 context, if (isPreview) null else UiIconStyles.lineIcon(iconRes, uiStyle), iconRes,
-                semanticColor, palette, preserveOriginalColors, badgeSizePx
+                palette, preserveOriginalColors, badgeSizePx
             )
         }
         val insetPx = (8f * density).toInt()
@@ -159,12 +159,11 @@ object SettingsIconHelper {
         }
     }
 
-    /** The icon alone, with its color, in the middle of the room its tile would take. */
+    /** The icon alone, in the color of the text, in the middle of the room its tile would take. */
     private fun createBareIcon(
         context: Context,
         @DrawableRes lineRes: Int?,
         @DrawableRes iconRes: Int,
-        @ColorInt semanticColor: Int,
         palette: OpenManagerPalette,
         preserveOriginalColors: Boolean,
         sizePx: Int
@@ -174,7 +173,7 @@ object SettingsIconHelper {
         if (lineRes == null && preserveOriginalColors) {
             DrawableCompat.setTintList(wrapped, null)
         } else {
-            DrawableCompat.setTint(wrapped, getCachedBadgeColors(semanticColor, palette).fgColor)
+            DrawableCompat.setTint(wrapped, palette.iconTint)
         }
         // A bit larger than on the tile: nothing else gives it weight.
         val insetPx = (5.5f * context.resources.displayMetrics.density).toInt()
@@ -498,7 +497,7 @@ object SettingsIconHelper {
                     subtitle = context.getString(R.string.settings_ui_icon_style_opt_5_desc), preserveOriginalColors = true
                 ),
                 ChoiceOptionSpec(
-                    R.drawable.uilucide_settings, COLOR_VIOLET,
+                    R.drawable.uilucide_settings, COLOR_SLATE,
                     subtitle = context.getString(R.string.settings_ui_icon_style_opt_6_desc)
                 )
             )

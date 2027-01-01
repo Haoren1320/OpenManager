@@ -5,12 +5,14 @@
 
 package me.zhanghai.android.files.filelist
 
+import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.settings.Settings
 import me.zhanghai.android.files.storage.FileSystemRoot
 import me.zhanghai.android.files.storage.PrimaryStorageVolume
 import me.zhanghai.android.files.storage.Storage
+import me.zhanghai.android.files.theme.custom.OpenManagerPalette
 import me.zhanghai.android.files.util.valueCompat
 
 /**
@@ -33,7 +35,8 @@ object UiIconStyles {
     const val SATIN = 5
     /**
      * 3.8.45: Linear in the whole app. Settings, the connections and the other screens that put
-     * their icons on a colored tile show a line icon alone, with neither background nor border.
+     * their icons on a colored tile show a line icon alone, with neither background nor border, and
+     * every icon has the color of the text.
      */
     const val LINEAR_FULL = 6
 
@@ -198,6 +201,11 @@ object UiIconStyles {
 
     /** Whether [style] draws monochrome icons the app tints (Linear), with no badge behind. */
     fun isTintedLineStyle(style: Int): Boolean = style == LINEAR || style == LINEAR_FULL
+
+    /** The color of the line icons of the side bar: the one of the theme, or none in Linear Full. */
+    @ColorInt
+    fun lineTint(style: Int, palette: OpenManagerPalette): Int =
+        if (hidesTiles(style)) palette.iconTint else palette.accentColor
 
     /** Whether the icons of every screen go without the tile (background and border) behind them. */
     fun hidesTiles(style: Int): Boolean = style == LINEAR_FULL

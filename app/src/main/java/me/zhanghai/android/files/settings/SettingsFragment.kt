@@ -219,8 +219,10 @@ class SettingsFragment : Fragment() {
         }
         for (holder in chipHolders) {
             val isActive = holder.spec.categoryKey == activeChipKey
+            val isPlain = UiIconStyles.hidesTiles(UiIconStyles.current)
+            val chipColor = if (isPlain) palette.iconTint else holder.spec.semanticColor
             val badgeColors = SettingsUiLogic.computeIconBadgeColors(
-                semanticColor = holder.spec.semanticColor,
+                semanticColor = chipColor,
                 isDark = palette.isDark,
                 isAmoled = palette.isAmoled
             )
@@ -230,11 +232,11 @@ class SettingsFragment : Fragment() {
                 if (isActive) {
                     setColor(
                         SettingsUiLogic.withAlpha(
-                            holder.spec.semanticColor,
+                            chipColor,
                             if (palette.isDark) 0x33 else 0x22
                         )
                     )
-                    setStroke((1.2f * density).toInt().coerceAtLeast(2), badgeColors.fgColor)
+                    setStroke((1.2f * density).toInt().coerceAtLeast(2), if (isPlain) palette.iconTint else badgeColors.fgColor)
                 } else {
                     setColor(unselectedBg)
                     setStroke((1f * density).toInt().coerceAtLeast(1), palette.dividerLineColor)
@@ -246,7 +248,7 @@ class SettingsFragment : Fragment() {
             } else {
                 ImageViewCompat.setImageTintList(
                     holder.icon,
-                    ColorStateList.valueOf(badgeColors.fgColor)
+                    ColorStateList.valueOf(if (isPlain) palette.iconTint else badgeColors.fgColor)
                 )
             }
             holder.label.apply {
