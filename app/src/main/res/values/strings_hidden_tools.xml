@@ -8,4 +8,5 @@
     <string name="om_tools_none_hidden">No tool is hidden. Hold one to hide it.</string>
     <string name="om_tools_restore_title">Show these tools again?</string>
     <string name="om_tools_restore">Restore</string>
+    <string name="om_plugin_send_with_format">Send with %1$s</string>
 </resources>

@@ -8,4 +8,5 @@
     <string name="om_tools_none_hidden">Скрытых инструментов нет. Удерживайте инструмент, чтобы скрыть его.</string>
     <string name="om_tools_restore_title">Снова показать эти инструменты?</string>
     <string name="om_tools_restore">Восстановить</string>
+    <string name="om_plugin_send_with_format">Отправить через %1$s</string>
 </resources>

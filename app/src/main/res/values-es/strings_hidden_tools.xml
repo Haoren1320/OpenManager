@@ -8,4 +8,5 @@
     <string name="om_tools_none_hidden">No hay herramientas ocultas. Mantén pulsada una para ocultarla.</string>
     <string name="om_tools_restore_title">¿Volver a mostrar estas herramientas?</string>
     <string name="om_tools_restore">Restablecer</string>
+    <string name="om_plugin_send_with_format">Enviar con %1$s</string>
 </resources>

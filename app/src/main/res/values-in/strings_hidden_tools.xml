@@ -8,4 +8,5 @@
     <string name="om_tools_none_hidden">Tidak ada alat yang disembunyikan. Tekan lama sebuah alat untuk menyembunyikannya.</string>
     <string name="om_tools_restore_title">Tampilkan lagi alat ini?</string>
     <string name="om_tools_restore">Pulihkan</string>
+    <string name="om_plugin_send_with_format">Kirim dengan %1$s</string>
 </resources>

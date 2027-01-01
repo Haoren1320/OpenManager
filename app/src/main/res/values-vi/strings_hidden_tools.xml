@@ -8,4 +8,5 @@
     <string name="om_tools_none_hidden">Không có công cụ nào bị ẩn. Nhấn giữ một công cụ để ẩn.</string>
     <string name="om_tools_restore_title">Hiện lại các công cụ này?</string>
     <string name="om_tools_restore">Khôi phục</string>
+    <string name="om_plugin_send_with_format">Gửi bằng %1$s</string>
 </resources>
