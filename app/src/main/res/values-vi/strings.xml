@@ -568,7 +568,7 @@
     <string name="om_editor_font_custom">Tệp phông (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Tệp phông</string>
     <string name="om_editor_font_invalid">Tệp này không phải phông chữ</string>
-    <string name="om_term_font_not_mono">Các chữ của phông này có độ rộng khác nhau nên có thể bị kéo giãn trong terminal. Phông đơn cách sẽ đẹp hơn.</string>
+    <string name="om_term_font_not_mono">Phông này không phải đơn cách: chữ có thể bị kéo giãn</string>
     <string name="om_editor_line_spacing">Giãn dòng</string>
     <string name="om_editor_colors">Màu sắc</string>
     <string name="om_editor_colors_from_theme">Theo chủ đề</string>

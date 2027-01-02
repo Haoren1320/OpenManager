@@ -760,7 +760,7 @@
     <string name="om_editor_font_custom">Файл шрифта (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Файл шрифта</string>
     <string name="om_editor_font_invalid">Этот файл не является шрифтом</string>
-    <string name="om_term_font_not_mono">Буквы этого шрифта имеют разную ширину и могут выглядеть растянутыми в терминале. Лучше выбрать моноширинный шрифт.</string>
+    <string name="om_term_font_not_mono">Шрифт не моноширинный: буквы могут выглядеть растянутыми</string>
     <string name="om_editor_line_spacing">Межстрочный интервал</string>
     <string name="om_editor_colors">Цвета</string>
     <string name="om_editor_colors_from_theme">Из темы</string>
