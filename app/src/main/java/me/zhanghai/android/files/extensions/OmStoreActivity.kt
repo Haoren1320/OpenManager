@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import me.zhanghai.android.files.R
 import me.zhanghai.android.files.app.AppActivity
 import me.zhanghai.android.files.filelist.FileListActivity
+import me.zhanghai.android.files.filelist.UiIconStyles
 import me.zhanghai.android.files.linux.OmLinux
 import me.zhanghai.android.files.linux.OmToolInstallService
 import me.zhanghai.android.files.linux.OmToolUi
@@ -187,11 +188,6 @@ open class OmStoreActivity : AppActivity() {
     private fun buildUi() {
         toolbar = MaterialToolbar(this).apply {
             title = getString(R.string.om_ext_store_title)
-            subtitle = getString(
-                R.string.om_ext_perf_subtitle_format,
-                OmPluginManager.lastLoadDurationMs,
-                OmThemeManager.lastApplyDurationMs
-            )
             setBackgroundColor(palette.toolbarBg)
             setTitleTextColor(palette.textPrimary)
             setSubtitleTextColor(palette.textSecondary)
@@ -440,6 +436,10 @@ open class OmStoreActivity : AppActivity() {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    /** The name on a card, with "SHA-256" when its package has one to check it. The version is in the details. */
+    private fun titleText(name: String, sha256: String?): String =
+        if (sha256.isNullOrBlank()) name else "$name  SHA-256"
+
     private fun stylePill(tv: TextView, selected: Boolean) {
         tv.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         tv.setTextColor(if (selected) palette.onAccentColor else palette.textPrimary)
@@ -519,7 +519,9 @@ open class OmStoreActivity : AppActivity() {
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) }
         setImageResource(R.drawable.settings_icon_white_24dp)
         setColorFilter(palette.iconTint)
-        background = GradientDrawable().apply {
+        val style = UiIconStyles.current
+        UiIconStyles.lineIcon(R.drawable.settings_icon_white_24dp, style)?.let { setImageResource(it) }
+        background = if (UiIconStyles.hidesTiles(style)) null else GradientDrawable().apply {
             setColor(palette.screenBg)
             cornerRadius = dp(10).toFloat()
             setStroke(1, palette.dividerLineColor)
@@ -614,7 +616,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showPluginDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = "${m.name}  v${m.version}"
+            text = titleText(m.name, rec.sha256)
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -742,7 +744,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showThemeDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = "${m.name}  v${m.version}" + if (isActive) " ✓" else ""
+            text = titleText(m.name, rec.sha256) + if (isActive) " ✓" else ""
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -840,7 +842,7 @@ open class OmStoreActivity : AppActivity() {
                 setOnClickListener { showStoreItemDetailDialog(item, installedPlugin, installedVer) }
             }
             info.addView(TextView(this).apply {
-                text = "${item.name}  v${item.version}"
+                text = titleText(item.name, item.sha256)
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.textPrimary)
@@ -869,11 +871,9 @@ open class OmStoreActivity : AppActivity() {
                 setPadding(0, dp(10), 0, 0)
             }
             val size = sizeText(item, installedPlugin?.manifest)
-            val verified = if (item.sha256 != null) "SHA-256" else ""
             val metaText = listOfNotNull(
                 installedVer?.let { installedText(item, it) },
-                size.ifEmpty { null },
-                verified.ifEmpty { null }
+                size.ifEmpty { null }
             ).joinToString(" · ")
             row.addView(TextView(this).apply {
                 text = metaText
