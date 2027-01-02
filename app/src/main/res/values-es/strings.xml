@@ -4029,6 +4029,7 @@
     <string name="om_editor_font_custom">Archivo de fuente (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Archivo de fuente</string>
     <string name="om_editor_font_invalid">Este archivo no es una fuente</string>
+    <string name="om_term_font_not_mono">Las letras de esta fuente tienen anchos distintos y pueden verse estiradas en la terminal. Una fuente monoespaciada se ve mejor.</string>
     <string name="om_editor_line_spacing">Interlineado</string>
     <string name="om_editor_colors">Colores</string>
     <string name="om_editor_colors_from_theme">Los del tema</string>

@@ -4133,6 +4133,7 @@
     <string name="om_editor_font_custom">Font file (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Font file</string>
     <string name="om_editor_font_invalid">This file is not a font</string>
+    <string name="om_term_font_not_mono">The letters of this font have different widths and may look stretched in the terminal. A monospaced font looks better.</string>
     <string name="om_editor_line_spacing">Line spacing</string>
     <string name="om_editor_colors">Colors</string>
     <string name="om_editor_colors_from_theme">From the theme</string>

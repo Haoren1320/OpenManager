@@ -663,6 +663,7 @@
     <string name="om_editor_font_custom">Berkas font (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Berkas font</string>
     <string name="om_editor_font_invalid">Berkas ini bukan font</string>
+    <string name="om_term_font_not_mono">Huruf pada font ini memiliki lebar yang berbeda dan bisa terlihat melar di terminal. Font monospace terlihat lebih baik.</string>
     <string name="om_editor_line_spacing">Jarak baris</string>
     <string name="om_editor_colors">Warna</string>
     <string name="om_editor_colors_from_theme">Dari tema</string>
