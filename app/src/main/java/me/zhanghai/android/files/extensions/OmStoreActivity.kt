@@ -436,10 +436,6 @@ open class OmStoreActivity : AppActivity() {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    /** The name on a card, with "SHA-256" when its package has one to check it. The version is in the details. */
-    private fun titleText(name: String, sha256: String?): String =
-        if (sha256.isNullOrBlank()) name else "$name  SHA-256"
-
     private fun stylePill(tv: TextView, selected: Boolean) {
         tv.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         tv.setTextColor(if (selected) palette.onAccentColor else palette.textPrimary)
@@ -616,7 +612,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showPluginDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = titleText(m.name, rec.sha256)
+            text = m.name
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -650,7 +646,7 @@ open class OmStoreActivity : AppActivity() {
             setPadding(0, dp(8), 0, 0)
         }
         meta.addView(TextView(this).apply {
-            text = m.permissions.joinToString(" · ").ifEmpty { getString(R.string.om_ext_no_permissions) }
+            text = "v${m.version} · " + m.permissions.joinToString(" · ").ifEmpty { getString(R.string.om_ext_no_permissions) }
             textSize = 11f
             typeface = Typeface.MONOSPACE
             setTextColor(palette.accentColor)
@@ -744,7 +740,7 @@ open class OmStoreActivity : AppActivity() {
             setOnClickListener { showThemeDetailDialog(rec, catalogItem) }
         }
         info.addView(TextView(this).apply {
-            text = titleText(m.name, rec.sha256) + if (isActive) " ✓" else ""
+            text = m.name + if (isActive) " ✓" else ""
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(palette.textPrimary)
@@ -768,7 +764,7 @@ open class OmStoreActivity : AppActivity() {
             setPadding(0, dp(8), 0, 0)
         }
         row.addView(TextView(this).apply {
-            text = getString(R.string.om_ext_theme_icons_format, m.mode, m.icons.size)
+            text = "v${m.version} · " + getString(R.string.om_ext_theme_icons_format, m.mode, m.icons.size)
             textSize = 11.5f
             setTextColor(palette.textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -842,7 +838,7 @@ open class OmStoreActivity : AppActivity() {
                 setOnClickListener { showStoreItemDetailDialog(item, installedPlugin, installedVer) }
             }
             info.addView(TextView(this).apply {
-                text = titleText(item.name, item.sha256)
+                text = item.name
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(palette.textPrimary)
@@ -872,6 +868,7 @@ open class OmStoreActivity : AppActivity() {
             }
             val size = sizeText(item, installedPlugin?.manifest)
             val metaText = listOfNotNull(
+                "v${item.version}",
                 installedVer?.let { installedText(item, it) },
                 size.ifEmpty { null }
             ).joinToString(" · ")
