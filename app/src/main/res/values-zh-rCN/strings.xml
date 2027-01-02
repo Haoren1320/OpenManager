@@ -666,6 +666,7 @@
     <string name="om_editor_font_custom">字体文件（.ttf、.otf）…</string>
     <string name="om_editor_font_custom_name">字体文件</string>
     <string name="om_editor_font_invalid">该文件不是字体</string>
+    <string name="om_term_font_not_mono">该字体不是等宽字体，字符可能会被拉伸</string>
     <string name="om_editor_line_spacing">行距</string>
     <string name="om_editor_colors">颜色</string>
     <string name="om_editor_colors_from_theme">使用主题颜色</string>

@@ -1,3 +1,16 @@
+# OpenManager v3.8.47: elige la letra de la terminal
+
+### 💻 Terminal (#82)
+- **Elige la letra de la terminal**: en la terminal, menú ⋮ › Preferencias › «Fuente». Puedes dejar la predeterminada, usar la del sistema o escoger tu propio archivo `.ttf` u `.otf`. Las monoespaciadas son las que mejor se ven.
+- **Las letras ya no salen estiradas** en los teléfonos que cambian la letra del sistema por otra que no es monoespaciada, como algunos con ColorOS.
+
+### 🎵 OM Music 1.1.1
+- **Ya abre con el teléfono en chino** o en la región de otro país donde no existe YouTube Music. Antes salía «HTTP 400», también con una VPN. Si YouTube está bloqueado en tu red, la VPN sigue haciendo falta.
+- Después de actualizar OpenManager, actualiza también el plugin en la tienda.
+
+### 🧩 Plugins y temas
+- **En cada tarjeta se ve la versión abajo**, y el nombre sale solo, sin «SHA-256».
+
 # OpenManager v3.8.46: RAR con contraseña, OM Music con gestos e instalación a tu medida
 
 ### 🔐 RAR con contraseña

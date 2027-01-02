@@ -729,6 +729,7 @@
     <string name="om_editor_font_custom">Arquivo de fonte (.ttf, .otf)…</string>
     <string name="om_editor_font_custom_name">Arquivo de fonte</string>
     <string name="om_editor_font_invalid">Este arquivo não é uma fonte</string>
+    <string name="om_term_font_not_mono">Esta fonte não é monoespaçada: as letras podem parecer esticadas</string>
     <string name="om_editor_line_spacing">Espaçamento entre linhas</string>
     <string name="om_editor_colors">Cores</string>
     <string name="om_editor_colors_from_theme">As do tema</string>
